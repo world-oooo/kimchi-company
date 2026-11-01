@@ -1,0 +1,49 @@
+import { useEffect, useRef, useState } from 'react';
+import { store, useStore } from '../game/store';
+import { engine } from '../render/engine';
+import { EndScreen } from './EndScreen';
+import { NameScreen } from './NameScreen';
+import { PickScreen } from './PickScreen';
+import { PlayScreen } from './PlayScreen';
+import { TitleScreen } from './TitleScreen';
+
+/** The Pixi canvas is only attached while the map is on screen, which also stops its render loop. */
+function MapHost({ visible }: { visible: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void engine.init().then(() => {
+      if (live) setReady(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  useEffect(() => {
+    const host = ref.current;
+    if (!host || !ready || !visible) return;
+    engine.attach(host);
+    return () => engine.detach(host);
+  }, [ready, visible]);
+  return (
+    <div className={`map-host ${visible ? 'on' : ''}`} ref={ref}>
+      {visible && !ready && <div className="map-loading">지구를 불러오고 있어요</div>}
+    </div>
+  );
+}
+
+export function App() {
+  const s = useStore();
+  const mapOn = s.screen === 'pick' || s.screen === 'play';
+  return (
+    <>
+      <MapHost visible={mapOn} />
+      {s.screen === 'title' && <TitleScreen />}
+      {s.screen === 'name' && <NameScreen />}
+      {s.screen === 'pick' && <PickScreen />}
+      {s.screen === 'play' && s.game && <PlayScreen key={s.game.name + s.game.startCountry} />}
+      {s.screen === 'end' && store.game && <EndScreen />}
+    </>
+  );
+}

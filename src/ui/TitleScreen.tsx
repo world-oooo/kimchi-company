@@ -13,12 +13,12 @@ function Records({ onClose }: { onClose: () => void }) {
         {best ? (
           <dl className="records-list">
             <div>
-              <dt>세계 제패</dt>
+              <dt>세계 1위 달성</dt>
               <dd>{best.wins}번</dd>
             </div>
             <div>
               <dt>가장 빠른 기록</dt>
-              <dd>{best.bestDay}일</dd>
+              <dd>{(best.bestDay / 360).toFixed(1)}년</dd>
             </div>
             <div>
               <dt>최고 별점</dt>
@@ -30,7 +30,7 @@ function Records({ onClose }: { onClose: () => void }) {
             </div>
           </dl>
         ) : (
-          <p className="dim">아직 세계를 제패한 적이 없어요</p>
+          <p className="dim">아직 세계 1위에 오른 적이 없어요</p>
         )}
         <button className="btn ghost" onClick={onClose}>
           닫기
@@ -45,7 +45,7 @@ export function TitleScreen() {
   const [sheet, setSheet] = useState<null | 'records' | 'settings'>(null);
   const saved = s.savedSummary();
   return (
-    <div className="title" style={{ backgroundImage: `url(${asset('images/moments/title.webp')})` }}>
+    <div className="title" style={{ backgroundImage: `url(${asset('images/moments/title_ceo.webp')})` }}>
       <div className="title-shade" />
       <div className="title-body">
         <h1 className="logo">

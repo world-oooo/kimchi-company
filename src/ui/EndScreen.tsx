@@ -1,25 +1,39 @@
 import { josa } from '../data/korean';
-import { TOTAL_POP } from '../data/world';
-import { useStore } from '../game/store';
-import { marketCap } from '../sim/company';
-import { hasProduct } from '../sim/market';
 import { KIMCHIS } from '../data/kimchis';
-import { HistoryGraph } from './Graph';
-import { asset, eok, people, won } from './util';
+import { useStore } from '../game/store';
+import { companyValue, founderOf, founderVote, listed, marketCap } from '../sim/equity';
+import { netOf, trailing } from '../sim/finance';
+import { hasProduct } from '../sim/market';
+import type { EndReason, GameState } from '../sim/types';
+import { LedgerChart } from './Graph';
+import { asset, eok, people, percent } from './util';
+
+function copyOf(game: GameState, reason: EndReason, years: string): { title: string; body: string; image: string } {
+  const t = game.totals;
+  switch (reason) {
+    case 'goal':
+      return { title: '세계 1위 김치 기업', body: `주식회사 ${josa(game.name, '이', '가')} ${years}년 만에 ${t.active}개국에서 ${people(t.i + t.d)}명이 사 먹는 다국적 기업이 됐어요.`, image: 'win' };
+    case 'delisted':
+      return { title: '상장폐지', body: `${years}년째, 자본잠식을 벗어나지 못해 거래가 멈췄어요. 창고에는 팔리지 않은 김치가 남았어요.`, image: 'crash' };
+    case 'dismissed':
+      return { title: '대표이사 해임', body: `${years}년째, 이사회가 대표를 바꾸기로 의결했어요. 지분이 절반이 안 되니 막을 방법이 없었어요. 회사는 새 대표와 함께 계속 가요.`, image: 'dismissal' };
+    case 'takeover':
+      return { title: '경영권 상실', body: `${years}년째, 임시주주총회 표 대결에서 졌어요. 새 대주주가 이사회를 바꾸고 회사를 가져갔어요.`, image: 'takeover' };
+    default:
+      return { title: '부도', body: `${years}년째, 은행이 더는 돈을 빌려주지 않아요. 공장 문이 닫히고 ${people(t.i + t.d)}명의 식탁에서 김치가 사라졌어요.`, image: 'lose' };
+  }
+}
 
 export function EndScreen() {
   const s = useStore();
   const game = s.game!;
   const end = game.end!;
   const t = game.totals;
-  const copy = end.won
-    ? { title: '세계 김치 제패', body: `주식회사 ${josa(game.name, '이', '가')} ${end.day}일 만에 인류 전부를 단골로 만들었어요. 이제 세계의 식탁에 김치가 없는 날은 없어요.`, image: 'win' }
-    : end.reason === 'delisted'
-      ? { title: '상장폐지', body: `${end.day}일째, 관리종목에서 벗어나지 못하고 거래가 멈췄어요. 창고에는 팔리지 않은 김치가 남았어요.`, image: 'lose' }
-      : end.reason === 'switched'
-        ? { title: '대항마에 밀렸어요', body: `${end.day}일째, 마지막 고객까지 경쟁사 제품으로 넘어갔어요. 단골 ${people(t.d)}명만 남아 옛 맛을 그리워해요.`, image: 'lose' }
-        : { title: '고객이 사라졌어요', body: `${end.day}일째, 소문을 내 줄 고객이 한 명도 남지 않았어요. 아직 김치를 모르는 사람 ${people(t.h)}명은 끝내 이 맛을 모르게 됐어요.`, image: 'lose' };
-
+  const y = trailing(game);
+  const years = (end.day / 360).toFixed(1);
+  const copy = copyOf(game, end.reason, years);
+  const stake = founderVote(game);
+  const worth = (founderOf(game).shares * game.equity.price) / 10000;
   return (
     <div className={`end ${end.won ? 'won' : 'lost'}`}>
       <div className="end-photo" style={{ backgroundImage: `url(${asset(`images/moments/${copy.image}.webp`)})` }} />
@@ -36,43 +50,52 @@ export function EndScreen() {
             ))}
           </p>
         )}
+        <p className="end-founder">
+          창업자 지분 <b>{percent(stake, 1)}</b> · 평가액 <b>{eok(worth)}</b>
+          <small>{stake >= 0.5 ? '경영권을 지킨 채로 끝났어요' : '회사를 키우는 동안 지분 대부분을 내줬어요'}</small>
+        </p>
         <div className="end-numbers">
           <div>
-            <span>걸린 날</span>
-            <b>{end.day}일</b>
+            <span>걸린 시간</span>
+            <b>{years}년</b>
           </div>
           <div>
-            <span>단골</span>
-            <b>{people(t.d)}</b>
+            <span>연 매출</span>
+            <b>{eok(y.revenue)}</b>
           </div>
           <div>
-            <span>세계 단골 비율</span>
-            <b>{Math.round((t.d / TOTAL_POP) * 100)}%</b>
+            <span>연 순이익</span>
+            <b>{eok(netOf(y))}</b>
           </div>
           <div>
-            <span>최종 주가</span>
-            <b>{won(game.company.price)}</b>
+            <span>{listed(game) ? '시가총액' : '기업가치'}</span>
+            <b>{eok(listed(game) ? marketCap(game) : companyValue(game))}</b>
           </div>
           <div>
-            <span>시가총액</span>
-            <b>{eok(marketCap(game))}</b>
+            <span>진출 국가</span>
+            <b>{t.active}개국</b>
+          </div>
+          <div>
+            <span>세계 고객</span>
+            <b>{people(t.i + t.d)}</b>
+          </div>
+          <div>
+            <span>공장</span>
+            <b>{game.sites.filter((x) => x.kind === 'factory').length}곳</b>
           </div>
           <div>
             <span>개발한 김치</span>
             <b>{KIMCHIS.filter((p) => hasProduct(game, p.id)).length}종</b>
           </div>
-          <div>
-            <span>현지 법인</span>
-            <b>{game.corps.length}개</b>
-          </div>
-          <div>
-            <span>점수</span>
-            <b>{end.score.toLocaleString('ko-KR')}</b>
-          </div>
         </div>
-        <HistoryGraph history={game.history} height={150} />
+        <LedgerChart ledgers={game.finance.ledgers} height={150} />
         <div className="end-actions">
-          <button className="btn primary" onClick={() => s.newGameFlow()}>
+          {end.won && (
+            <button className="btn primary" onClick={() => s.continueAfterGoal()}>
+              계속 경영하기
+            </button>
+          )}
+          <button className={`btn ${end.won ? 'ghost' : 'primary'}`} onClick={() => s.newGameFlow()}>
             다시 하기
           </button>
           <button

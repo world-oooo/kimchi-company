@@ -1,23 +1,22 @@
 import { useSyncExternalStore } from 'react';
 import { audio } from '../audio/audio';
-import { KIMCHI } from '../data/kimchis';
-import { TRAITS } from '../data/traits';
+import { PROJECT } from '../data/rnd';
 import { COUNTRIES, countryIndex } from '../data/world';
 import { engine } from '../render/engine';
 import { newGame } from '../sim/init';
-import { applyAction, stepDay } from '../sim/step';
-import type { FeedEvent, FlagName, GameAction, GameState, MomentId, NewsItem } from '../sim/types';
+import { applyAction, keepGoing, stepDay } from '../sim/step';
+import type { FeedEvent, GameAction, GameState, MomentData, MomentId, NewsItem } from '../sim/types';
 
 export type Screen = 'title' | 'name' | 'pick' | 'play' | 'end';
-export type Panel = null | 'evolve' | 'world' | 'settings';
+export type Panel = null | 'office' | 'settings';
+export type OfficeTab = 'home' | 'global' | 'sales' | 'ops' | 'rnd' | 'people' | 'finance' | 'stock' | 'rivals' | 'news';
 export type Speed = 1 | 2 | 3;
 
-export const DAYS_PER_SECOND: Record<Speed, number> = { 1: 0.6, 2: 1.5, 3: 3.4 };
+export const DAYS_PER_SECOND: Record<Speed, number> = { 1: 1.5, 2: 4, 3: 10 };
 
 export interface Settings {
   sfx: number;
   music: number;
-  autoPop: boolean;
   tips: boolean;
 }
 
@@ -40,8 +39,6 @@ export interface Setup {
   hqAt: [number, number] | null;
 }
 
-export type WorldTab = 'stats' | 'stock' | 'news';
-
 export interface Toast {
   id: number;
   text: string;
@@ -51,11 +48,13 @@ export interface Toast {
 export interface Moment {
   id: MomentId;
   country?: number;
-  trait?: string;
+  project?: string;
+  data?: MomentData;
 }
 
-const SAVE_KEY = 'kimchi-company/save/v2';
-const PROFILE_KEY = 'kimchi-company/profile/v2';
+const SAVE_KEY = 'kimchi-company/save/v4';
+const PROFILE_KEY = 'kimchi-company/profile/v4';
+const MOMENTS_KEY = 'kimchi-company/moments/v4';
 const SETTINGS_KEY = 'kimchi-company/settings/v1';
 
 function readJson<T>(key: string, fallback: T): T {
@@ -67,19 +66,11 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-const GOV_CAPTION: Partial<Record<FlagName, { text: string; color: number }>> = {
-  AIRPORT: { text: '항공 수입 금지', color: 0xffc7a8 },
-  PORT: { text: '항구 통관 중단', color: 0xffc7a8 },
-  BORDER: { text: '국경 봉쇄', color: 0xffc7a8 },
-  MARTIAL: { text: '비상 규제', color: 0xffe08a },
-  CONQUERED: { text: '시장 장악', color: 0xffe08a },
-};
-
 class GameStore {
   screen: Screen = 'title';
   panel: Panel = null;
   setup: Setup = { name: '', hq: countryIndex.get('KOR')!, hqAt: null };
-  worldTab: WorldTab = 'stats';
+  officeTab: OfficeTab = 'home';
   /** A report opened again from the market card. New reports come from the game's own queue. */
   reading: number | null = null;
   game: GameState | null = null;
@@ -93,7 +84,7 @@ class GameStore {
   ticker: NewsItem[] = [];
   /** Bumped when the CASH counter should jump. */
   cashPulse = 0;
-  settings: Settings = readJson(SETTINGS_KEY, { sfx: 0.8, music: 0.55, autoPop: false, tips: true });
+  settings: Settings = readJson(SETTINGS_KEY, { sfx: 0.8, music: 0.55, tips: true });
   profile: Profile = readJson(PROFILE_KEY, { best: null, tipsSeen: [] });
 
   private accumulator = 0;
@@ -102,6 +93,7 @@ class GameStore {
   private lastFrame = 0;
   private lastSaveDay = 0;
   private toastId = 1;
+  private lastProposal = 0;
   private endTimer = 0;
 
   subscribe = (fn: () => void) => {
@@ -119,13 +111,12 @@ class GameStore {
   /** Time stands still while a decision is on screen. */
   get timeRunning() {
     const g = this.game;
-    return this.screen === 'play' && !this.paused && !this.panel && this.moments.length === 0 && this.reading === null && !!g && !g.decision && g.reportQueue.length === 0 && g.status === 'playing';
+    return this.screen === 'play' && !this.paused && !this.panel && this.moments.length === 0 && this.reading === null && !!g && g.desk.length === 0 && g.reportQueue.length === 0 && g.status === 'playing';
   }
 
   start() {
     engine.getGame = () => this.game;
     engine.getDayFloat = this.dayFloat;
-    engine.events.onPopBubble = (id) => this.dispatch({ type: 'pop', bubble: id });
     engine.events.onHoverCountry = (k) => {
       this.hover = k;
       if (this.screen === 'pick') this.notify();
@@ -150,10 +141,9 @@ class GameStore {
     if (this.timeRunning) {
       this.accumulator += dt * DAYS_PER_SECOND[this.speed];
       let guard = 0;
-      while (this.accumulator >= 1 && guard++ < 6 && game.status === 'playing') {
+      while (this.accumulator >= 1 && guard++ < 6 && game.status === 'playing' && this.timeRunning) {
         this.accumulator -= 1;
         stepDay(game);
-        if (this.settings.autoPop) this.autoPop();
         changed = true;
         audio.setTension(game.totals.i, game.totals.d);
         if (game.day - this.lastSaveDay >= 25) this.save();
@@ -163,16 +153,16 @@ class GameStore {
       for (const ev of game.feed.splice(0)) this.handleFeed(ev);
       changed = true;
     }
+    if (game.inbox.length && game.inbox[game.inbox.length - 1].id !== this.lastProposal) {
+      const p = game.inbox[game.inbox.length - 1];
+      if (p.id > this.lastProposal) this.toast(`결재함에 기안이 올라왔어요: ${p.title}`, 'info');
+      this.lastProposal = p.id;
+    }
     if (game.status === 'ended' && this.screen === 'play') {
       this.endTimer += dt;
       if (this.endTimer > 1.2) this.finishGame();
     }
     if (changed) this.notify();
-  }
-
-  private autoPop() {
-    const game = this.game!;
-    for (const b of [...game.bubbles]) if (game.day - b.born >= 1) applyAction(game, { type: 'pop', bubble: b.id });
   }
 
   private handleFeed(ev: FeedEvent) {
@@ -182,7 +172,10 @@ class GameStore {
         if (ev.item.level === 2) audio.sfx('major');
         break;
       case 'moment':
-        this.moments.push({ id: ev.id, country: ev.country, trait: ev.trait });
+        this.moments.push({ id: ev.id, country: ev.country, project: ev.project, data: ev.data });
+        break;
+      case 'stamp':
+        audio.sfx('combo');
         break;
       case 'toast':
         this.toast(ev.text, ev.tone);
@@ -193,29 +186,6 @@ class GameStore {
         audio.sfx('enter');
         break;
       }
-      case 'gov': {
-        const cap = GOV_CAPTION[ev.flag];
-        if (cap) {
-          if (COUNTRIES[ev.country].pop > 2e7 || ev.country === this.selected) engine.caption(ev.country, cap.text, cap.color);
-          audio.sfx(ev.flag === 'CONQUERED' ? 'conquest' : 'close');
-        }
-        break;
-      }
-      case 'trended':
-        this.toast(`유행 발생: ${TRAITS[ev.trait].name}`, 'info');
-        audio.sfx('mutate');
-        break;
-      case 'evolved':
-        audio.sfx('evolve');
-        break;
-      case 'combo':
-        audio.sfx('combo');
-        break;
-      case 'cash':
-        engine.popFx(ev.u, ev.v, ev.amount, ev.kind);
-        audio.sfx(ev.kind === 'blue' ? 'popBlue' : ev.kind === 'red' ? 'popRed' : 'pop');
-        this.cashPulse++;
-        break;
       case 'informantArrived': {
         const [u, v] = COUNTRIES[ev.country].label;
         engine.ring(u, v, 0xffffff, 40, 0.9);
@@ -228,34 +198,13 @@ class GameStore {
         audio.sfx('combo');
         break;
       }
-      case 'shipment': {
-        const c = this.game!.countries[ev.country];
-        engine.ring(c.seedU, c.seedV, 0xff3b30, 70, 1.2);
-        this.toast(`${COUNTRIES[ev.country].name}에 ${KIMCHI[ev.product].name} 도착`, 'good');
-        audio.sfx('enter');
-        break;
-      }
       case 'built':
         this.toast(`${COUNTRIES[ev.country].name} ${ev.kind === 'lab' ? '연구소가 문을 열었어요' : '공장이 돌아가기 시작했어요'}`, 'good');
         audio.sfx('combo');
         break;
       case 'developed':
-        this.toast(`개발 완료: ${TRAITS[ev.trait].name.replace(' 개발', '')}`, 'good');
+        this.toast(`개발 완료: ${PROJECT[ev.project].name}`, 'good');
         audio.sfx('evolve');
-        break;
-      case 'corpFounded': {
-        const [u, v] = COUNTRIES[ev.country].label;
-        engine.ring(u, v, 0xffe08a, 80, 1.3);
-        audio.sfx('combo');
-        break;
-      }
-      case 'corpDividend':
-        this.toast(`현지 법인 배당 +${ev.amount}억`, 'good');
-        this.cashPulse++;
-        break;
-      case 'rating':
-        this.toast(`${COUNTRIES[ev.country].name} 법인 평가: ${ev.label}`, ev.up ? 'good' : 'bad');
-        audio.sfx(ev.up ? 'combo' : 'close');
         break;
       case 'stock':
         audio.sfx(ev.up ? 'combo' : 'close');
@@ -298,7 +247,7 @@ class GameStore {
     if (ok) {
       if (game.feed.length) for (const ev of game.feed.splice(0)) this.handleFeed(ev);
       this.notify();
-    } else if (a.type !== 'pop') audio.sfx('deny');
+    } else audio.sfx('deny');
     return ok;
   }
 
@@ -327,9 +276,28 @@ class GameStore {
     this.go('name');
   }
 
-  openWorld(tab: WorldTab) {
-    this.worldTab = tab;
-    this.setPanel('world');
+  openOffice(tab: OfficeTab) {
+    this.officeTab = tab;
+    this.setPanel('office');
+  }
+
+  /** After winning the player can go on running the company. */
+  continueAfterGoal() {
+    const game = this.game;
+    if (!game) return;
+    keepGoing(game);
+    this.endTimer = 0;
+    this.go('play');
+  }
+
+  /** Leaves head office and opens a country's sheet on the map. */
+  showCountry(k: number) {
+    this.panel = null;
+    this.selected = k;
+    engine.setSelected(k);
+    engine.focusCountry(k);
+    audio.sfx('click');
+    this.notify();
   }
 
   openReport(k: number) {
@@ -386,8 +354,9 @@ class GameStore {
     this.ticker = [];
     this.selected = -1;
     this.reading = null;
-    this.worldTab = 'stats';
+    this.officeTab = 'home';
     this.endTimer = 0;
+    this.lastProposal = game.inbox.reduce((m, p) => Math.max(m, p.id), 0);
     audio.startMusic();
     audio.setTension(game.totals.i, game.totals.d);
     this.go('play');
@@ -440,6 +409,7 @@ class GameStore {
     this.lastSaveDay = game.day;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({ ...game, feed: [] }));
+      localStorage.setItem(MOMENTS_KEY, JSON.stringify(this.moments));
     } catch {
       this.toast('저장 공간이 부족해 자동 저장에 실패했어요', 'info');
     }
@@ -463,6 +433,13 @@ class GameStore {
       const game = JSON.parse(raw) as GameState;
       game.feed = [];
       this.loadGame(game);
+      try {
+        const pending: unknown = JSON.parse(localStorage.getItem(MOMENTS_KEY) ?? '[]');
+        this.moments = Array.isArray(pending) ? (pending as Moment[]) : [];
+      } catch {
+        this.moments = [];
+      }
+      this.notify();
     } catch {
       localStorage.removeItem(SAVE_KEY);
       this.toast('저장된 게임을 읽지 못했어요', 'info');
@@ -532,7 +509,7 @@ class GameStore {
       return;
     }
     // A paper waits for an answer; its own buttons take the keyboard.
-    if (this.game?.decision) return;
+    if (this.game?.desk.length) return;
     if (this.reading !== null || this.game?.reportQueue.length) {
       if (e.key === 'Escape') this.closeReport();
       return;
@@ -550,12 +527,8 @@ class GameStore {
       case 'e':
       case 'E':
       case 'ㄷ':
-        this.setPanel(this.panel === 'evolve' ? null : 'evolve');
-        break;
-      case 'w':
-      case 'W':
-      case 'ㅈ':
-        this.setPanel(this.panel === 'world' ? null : 'world');
+        if (this.panel === 'office') this.setPanel(null);
+        else this.openOffice('home');
         break;
       case 'Escape':
         this.setPanel(this.panel ? null : 'settings');

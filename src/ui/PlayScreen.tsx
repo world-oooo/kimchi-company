@@ -1,28 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { TRAITS, ALL_TRAITS } from '../data/traits';
-import { COUNTRIES, TOTAL_POP } from '../data/world';
-import { store, useStore, type Speed } from '../game/store';
-import { engine } from '../render/engine';
-import { isOverheated, priceChange } from '../sim/company';
-import { OPINIONS, RATINGS } from '../sim/constants';
-import { informantLimit } from '../sim/market';
-import { canEvolve, evolveCost, isUnlocked, rivalFraction } from '../sim/stats';
+import { TOTAL_POP } from '../data/world';
+import { store, useStore, type OfficeTab, type Speed } from '../game/store';
+import { companyValue, listed, marketCap, priceChange } from '../sim/equity';
+import { netOf, trailing } from '../sim/finance';
 import type { GameState, NewsItem } from '../sim/types';
-import { countryTags, PopulationBar, RatingChip, Routes, StatusChips } from './CountryFacts';
-import { DecisionModal } from './DecisionModal';
-import { EvolvePanel } from './EvolvePanel';
+import { DocModal } from './DocModal';
 import { Icon } from './Icon';
-import { MarketCard } from './MarketCard';
+import { MarketSheet } from './MarketSheet';
 import { MomentModal } from './MomentModal';
+import { agenda } from './office/Home';
+import { OFFICE_TABS, Office } from './office/Office';
 import { ReportModal } from './ReportModal';
 import { SettingsPanel } from './SettingsPanel';
 import { Tips } from './Tips';
-import { asset, dateOf, people, percent, won } from './util';
-import { WorldPanel } from './WorldPanel';
+import { asset, dateOf, eok, people, percent, won } from './util';
 
 const SCROLL_PX_PER_SEC = 120;
 
-/** Headlines scroll across the top like a news crawl. The next one starts when this one has passed. */
 function NewsBar({ game }: { game: GameState }) {
   const [item, setItem] = useState<NewsItem | null>(null);
   const [open, setOpen] = useState(false);
@@ -61,7 +55,7 @@ function NewsBar({ game }: { game: GameState }) {
 
   return (
     <div className="news-bar">
-      <button className="news-tab" onClick={() => store.openWorld('news')} title="소식 보기" style={{ backgroundImage: `linear-gradient(rgba(5, 40, 30, 0.2), rgba(5, 40, 30, 0.55)), url(${asset('map/earth.webp')})` }}>
+      <button className="news-tab" onClick={() => store.openOffice('news')} title="소식 보기" style={{ backgroundImage: `linear-gradient(rgba(5, 40, 30, 0.2), rgba(5, 40, 30, 0.55)), url(${asset('map/earth.webp')})` }}>
         뉴스
       </button>
       <div className="news-track" ref={track}>
@@ -101,17 +95,9 @@ const SPEEDS: { v: Speed; label: string }[] = [
   { v: 3, label: '3배속' },
 ];
 
-/** What the exchange and analysts are saying about the company right now. */
-export function companyLabel(game: GameState): { label: string; rating: number; title: string } {
-  if (game.company.watch >= 0) return { label: '관리종목', rating: 0, title: '상장폐지 위기예요' };
-  if (isOverheated(game)) return { label: '과열', rating: 1, title: '단기간에 너무 올라 거래소가 투자경고를 냈어요' };
-  return { label: RATINGS[game.company.rating], rating: game.company.rating, title: `증권가 투자의견: ${OPINIONS[game.company.rating]}` };
-}
-
 function TimeBox({ game }: { game: GameState }) {
   const s = useStore();
   const change = priceChange(game);
-  const label = companyLabel(game);
   return (
     <div className="time-box">
       <div className="time-top">
@@ -139,209 +125,82 @@ function TimeBox({ game }: { game: GameState }) {
           </button>
         ))}
       </div>
-      <button className={`ticker ${change >= 0 ? 'up' : 'down'}`} onClick={() => s.openWorld('stock')} title={label.title}>
-        <Icon name="stock" size="1.2em" />
-        주가
-        <b>{won(game.company.price)}</b>
-        <em>
-          {change >= 0 ? '▲' : '▼'} {Math.abs(change * 100).toFixed(1)}%
-        </em>
-        <RatingChip rating={label.rating} label={label.label} />
+      <button className={`ticker ${game.cash < 0 ? 'down' : 'up'}`} onClick={() => s.openOffice('finance')} title="재무실 열기">
+        <Icon name="coins" size="1.2em" />
+        현금
+        <b>{eok(game.cash)}</b>
+      </button>
+      <button className={`ticker ${change >= 0 ? 'up' : 'down'}`} onClick={() => s.openOffice('stock')} title="주식·IR 열기">
+        <Icon name="candles" size="1.2em" />
+        {listed(game) ? '주가' : '기업가치'}
+        <b>{listed(game) ? won(game.equity.price) : eok(companyValue(game))}</b>
+        {listed(game) && (
+          <em>
+            {change >= 0 ? '▲' : '▼'} {Math.abs(change * 100).toFixed(1)}%
+          </em>
+        )}
       </button>
     </div>
   );
 }
 
-function KimchiBox({ game }: { game: GameState }) {
+/** Nothing on the main screen but the Earth, this strip and the way into head office. */
+function WorldStrip({ game }: { game: GameState }) {
   const s = useStore();
-  const options = ALL_TRAITS.filter((t) => !game.traits[t.id] && !game.devs.some((d) => d.trait === t.id) && isUnlocked(game, t));
-  const cheapest = options.length ? Math.min(...options.map((t) => evolveCost(game, t))) : 0;
-  const affordable = options.filter((t) => canEvolve(game, t)).length;
-  const fill = cheapest > 0 ? Math.min(1, game.cash / cheapest) : 1;
-  const last = useRef(game.cash);
-  const [gain, setGain] = useState<{ id: number; n: number } | null>(null);
-  useEffect(() => {
-    const delta = game.cash - last.current;
-    last.current = game.cash;
-    if (delta > 0) setGain({ id: performance.now(), n: delta });
-  }, [game.cash]);
-  return (
-    <button className={`hud-corner kimchi-box ${affordable > 0 ? 'ready' : ''}`} onClick={() => s.setPanel('evolve')} title="김치 개량 (E)">
-      <span className="corner-head">
-        김치
-        <span className="corner-tag red">
-          <Icon name="chili" size="1.15em" />
-        </span>
-        {affordable > 0 && <em>{affordable}개 개량 가능</em>}
-      </span>
-      <span className="corner-bar red">
-        <i style={{ width: `${fill * 100}%` }} />
-        <span className="corner-value">
-          <Icon name="coins" size="1.2em" />
-          <b>{game.cash}억</b>
-          {gain && (
-            <small key={gain.id} className="plus">
-              +{gain.n}억
-            </small>
-          )}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-function RivalBox({ game }: { game: GameState }) {
-  const s = useStore();
-  const rival = rivalFraction(game);
-  return (
-    <button className={`hud-corner rival-box-mini ${game.rivalDeployed ? 'done' : ''}`} onClick={() => s.openWorld('stats')} title="세계 시장 (W)">
-      <span className="corner-head">
-        세계
-        <span className="corner-tag blue">
-          <Icon name="jar" size="1.15em" />
-        </span>
-        <em>{game.rivalDeployed ? '경쟁사 대항마 출시' : game.rivalStarted ? '경쟁사 대항마 개발 중' : game.detected ? '곧 개발 시작' : '아직 아무도 신경 안 써요'}</em>
-      </span>
-      <span className="corner-bar blue">
-        <i style={{ width: percent(rival, 1) }} />
-        <span className="corner-value">
-          <Icon name="jar" size="1.1em" />
-          <b>{percent(rival)}</b>
-        </span>
-      </span>
-    </button>
-  );
-}
-
-/** The street market changes as kimchi takes it over. */
-function marketFor(customers: number, loyal: number, population: number): string {
-  const reached = (customers + loyal) / population;
-  const name = reached > 0.55 ? 'market_full' : reached > 0.08 ? 'market_mid' : 'market_new';
-  return asset(`images/thumbs/${name}.webp`);
-}
-
-function CenterBox({ game }: { game: GameState }) {
-  const s = useStore();
-  const k = s.selected;
   const t = game.totals;
-  const row = k >= 0 ? game.countries[k] : { h: t.h, i: t.i, d: t.d, c: t.c };
-  const population = k >= 0 ? COUNTRIES[k].pop : TOTAL_POP;
-  const name = k >= 0 ? COUNTRIES[k].name : '세계 시장';
-  // Three columns of full ten-digit counts do not fit, so they shorten once the switched column appears.
-  const count = (n: number) => (row.c > 0 ? people(n) : Math.round(n).toLocaleString('ko-KR'));
+  const year = trailing(game);
+  const next = agenda(game)[0];
   return (
-    <div className="center-box">
-      <img className="city" src={marketFor(row.i, row.d, population)} alt="" draggable={false} />
-      <div className="center-body">
-        <div className="center-title">
-          <h3>{name}</h3>
-          {k >= 0 ? (
-            <>
-              <span className="center-tags">{countryTags(k).join(' · ')}</span>
-              <Routes k={k} game={game} />
-              <button
-                className="center-close"
-                aria-label="세계 시장 보기"
-                onClick={() => {
-                  s.selected = -1;
-                  engine.setSelected(-1);
-                  s.notify();
-                }}
-              >
-                ×
-              </button>
-            </>
-          ) : (
-            <span className="center-tags">진출 {t.active}개국 / 전체 {COUNTRIES.length}개국</span>
-          )}
-          <button className="center-more" onClick={() => s.openWorld('stats')} aria-label="세계 시장 열기" title="세계 시장">
-            •••
+    <div className="world-strip">
+      <nav className="hq-dock" aria-label="본사">
+        {OFFICE_TABS.filter((x) => x.id !== 'news').map((x) => (
+          <button key={x.id} onClick={() => s.openOffice(x.id)} title={x.label}>
+            <Icon name={x.icon} size="1.5em" />
+            <span>{x.short}</span>
+            {x.id === 'home' && game.inbox.length > 0 && <i className="dock-badge">{game.inbox.length}</i>}
           </button>
-        </div>
-        <div className="center-stats">
-          <div className="big-stat">
-            <Icon name="customer" size="1.7em" />
-            <div>
-              <span>고객</span>
-              <b>{count(row.i)}</b>
-            </div>
-          </div>
-          <div className="big-stat">
-            <Icon name="loyal" size="1.7em" />
-            <div>
-              <span>단골</span>
-              <b>{count(row.d)}</b>
-            </div>
-          </div>
-          {row.c > 0 && (
-            <div className="big-stat rival">
-              <Icon name="jar" size="1.6em" />
-              <div>
-                <span>이탈</span>
-                <b>{count(row.c)}</b>
-              </div>
-            </div>
+        ))}
+      </nav>
+      <div className="world-read">
+        <div className="wr-nums">
+          <span>
+            세계 고객 <b>{people(t.i + t.d)}명</b>
+          </span>
+          <span>
+            진출 <b>{t.active}개국</b>
+          </span>
+          <span>
+            최근 1년 매출 <b>{eok(year.revenue)}</b>
+          </span>
+          <span className={netOf(year) < 0 ? 'neg' : ''}>
+            순이익 <b>{eok(netOf(year))}</b>
+          </span>
+          {listed(game) && (
+            <span>
+              시총 <b>{eok(marketCap(game))}</b>
+            </span>
           )}
         </div>
-        {k >= 0 && <StatusChips k={k} game={game} />}
-        <PopulationBar h={row.h} i={row.i} d={row.d} c={row.c} />
+        <div className="wr-bar" title="세계 인구 중 김치를 사 먹는 사람">
+          <i className="wr-loyal" style={{ width: percent(t.d / TOTAL_POP, 2) }} />
+          <i className="wr-cust" style={{ width: percent(t.i / TOTAL_POP, 2) }} />
+          <i className="wr-rival" style={{ width: percent(t.c / TOTAL_POP, 2) }} />
+        </div>
+        <div className="wr-legend">
+          <i className="k-loyal" />
+          우리 단골
+          <i className="k-cust" />
+          우리 고객
+          <i className="k-rival" />
+          경쟁사 고객
+          {next && (
+            <button className="wr-next" onClick={() => s.openOffice('home')}>
+              <Icon name={next.icon} size="1.1em" />
+              {next.text} <b>D-{Math.max(0, next.day - game.day)}</b>
+            </button>
+          )}
+        </div>
       </div>
-    </div>
-  );
-}
-
-/** Who is out in the field and what is on the bench. */
-function SideList({ game }: { game: GameState }) {
-  const s = useStore();
-  const select = (k: number) => {
-    s.selected = k;
-    engine.setSelected(k);
-    engine.focusCountry(k);
-    s.notify();
-  };
-  const hasLab = game.sites.some((x) => x.kind === 'lab');
-  return (
-    <div className="actives">
-      <p>
-        정보원 {game.informants.length}/{informantLimit(game)}
-      </p>
-      {game.informants.map((a) => (
-        <button key={a.id} className={`agent-row ${game.day >= a.arrive ? 'on' : ''}`} onClick={() => select(a.country)}>
-          <Icon name="informant" size="1.4em" />
-          <span>
-            {COUNTRIES[a.country].name}
-            <small>{a.reportOn - game.day}일 뒤 보고</small>
-          </span>
-        </button>
-      ))}
-      {game.informants.length === 0 && <span className="agent-hint">나라를 누르면 정보원을 보낼 수 있어요</span>}
-      <p>연구소</p>
-      {!hasLab && <span className="agent-hint">아직 없어요. 나라를 눌러 연구소를 지으면 새 김치를 개발해요</span>}
-      {game.sites
-        .filter((x) => x.kind === 'lab' && x.readyOn > game.day)
-        .map((x) => (
-          <span key={x.country} className="agent-hint">
-            {COUNTRIES[x.country].name} 연구소 짓는 중 · {x.readyOn - game.day}일
-          </span>
-        ))}
-      {game.devs.map((d) => (
-        <button key={d.trait} className="agent-row on" onClick={() => s.setPanel('evolve')}>
-          <Icon name={TRAITS[d.trait].icon} size="1.4em" />
-          <span>
-            {TRAITS[d.trait].name.replace(' 개발', '')}
-            <small>{d.done - game.day}일 남음</small>
-          </span>
-        </button>
-      ))}
-      {hasLab && game.devs.length === 0 && game.sites.some((x) => x.kind === 'lab' && x.readyOn <= game.day) && (
-        <button className="agent-row" onClick={() => s.setPanel('evolve')}>
-          <Icon name="lab" size="1.4em" />
-          <span>
-            비어 있어요
-            <small>새 김치 개발하기</small>
-          </span>
-        </button>
-      )}
     </div>
   );
 }
@@ -355,7 +214,6 @@ export function PlayScreen() {
       <div className="hud">
         <NewsBar game={game} />
         <TimeBox game={game} />
-        <SideList game={game} />
         <div className="toasts" aria-live="polite">
           {s.toasts.map((x) => (
             <div key={x.id} className={`toast ${x.tone}`}>
@@ -364,17 +222,14 @@ export function PlayScreen() {
           ))}
         </div>
         <Tips game={game} />
-        <KimchiBox game={game} />
-        {s.selected >= 0 && <MarketCard k={s.selected} game={game} />}
-        <CenterBox game={game} />
-        <RivalBox game={game} />
+        {s.selected >= 0 && !s.panel && <MarketSheet k={s.selected} game={game} />}
+        <WorldStrip game={game} />
       </div>
-      {s.panel === 'evolve' && <EvolvePanel game={game} />}
-      {s.panel === 'world' && <WorldPanel game={game} />}
+      {s.panel === 'office' && <Office game={game} tab={s.officeTab as OfficeTab} />}
       {s.panel === 'settings' && <SettingsPanel inGame onClose={() => s.setPanel(null)} />}
       {s.moments.length > 0 && <MomentModal moment={s.moments[0]} game={game} />}
-      {s.moments.length === 0 && game.decision && <DecisionModal id={game.decision} game={game} />}
-      {s.moments.length === 0 && !game.decision && reportCountry !== undefined && <ReportModal k={reportCountry} game={game} />}
+      {s.moments.length === 0 && game.desk.length > 0 && <DocModal key={game.desk[0].id} doc={game.desk[0]} game={game} />}
+      {s.moments.length === 0 && game.desk.length === 0 && reportCountry !== undefined && <ReportModal k={reportCountry} game={game} />}
       {game.status === 'ended' && <div className="ending-veil" />}
     </>
   );

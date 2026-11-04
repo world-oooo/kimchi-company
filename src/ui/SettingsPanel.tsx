@@ -16,13 +16,6 @@ export function SettingsPanel({ onClose, inGame }: { onClose: () => void; inGame
           <input type="range" min={0} max={1} step={0.05} value={set.music} onChange={(e) => s.updateSettings({ music: Number(e.target.value) })} />
         </label>
         <label className="check">
-          <input type="checkbox" checked={set.autoPop} onChange={(e) => s.updateSettings({ autoPop: e.target.checked })} />
-          <span>
-            핀 자동 수집
-            <small>누르기 어려울 때 쓰세요. 나타나고 하루 뒤에 저절로 모여요.</small>
-          </span>
-        </label>
-        <label className="check">
           <input type="checkbox" checked={set.tips} onChange={(e) => s.updateSettings({ tips: e.target.checked })} />
           <span>
             도움말 보기
@@ -32,7 +25,7 @@ export function SettingsPanel({ onClose, inGame }: { onClose: () => void; inGame
         <p className="keys">
           마우스 휠로 확대, 끌어서 이동. <kbd>스페이스</kbd> 일시정지 <kbd>1</kbd>
           <kbd>2</kbd>
-          <kbd>3</kbd> 속도 <kbd>E</kbd> 김치 <kbd>W</kbd> 세계 시장 <kbd>Esc</kbd> 닫기
+          <kbd>3</kbd> 속도 <kbd>E</kbd> 본사 경영실 <kbd>Esc</kbd> 닫기
         </p>
         <div className="sheet-actions">
           {inGame && (

@@ -2478,17 +2478,6 @@ figcaption i:first-child {
   color: #8fd2ff;
 }
 
-/* A stack of papers: the same frame as a news moment, with the choices taking the place of OK. */
-.moment.decision {
-  width: calc(var(--u) * 48);
-}
-.moment.decision img {
-  height: auto;
-  align-self: stretch;
-}
-.moment.decision .moment-text {
-  padding-bottom: calc(var(--u) * 1);
-}
 .decision-tag {
   width: max-content;
   padding: 0 calc(var(--u) * 0.45);
@@ -2496,40 +2485,6 @@ figcaption i:first-child {
   font-weight: 700;
   color: #fff !important;
   background: var(--red);
-}
-.decision-options {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--u) * 0.35);
-  margin-top: calc(var(--u) * 0.4);
-}
-.decision-option {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: calc(var(--u) * 0.45) calc(var(--u) * 0.7);
-  text-align: left;
-  background: var(--hud-2);
-  border: 1px solid var(--hud-line);
-}
-.decision-option strong {
-  font-size: calc(var(--u) * 0.96);
-  font-weight: 700;
-}
-.decision-option span {
-  font-size: calc(var(--u) * 0.78);
-  color: var(--bone-2);
-}
-.decision-option:hover:not(:disabled),
-.decision-option:focus-visible {
-  background: var(--red);
-}
-.decision-option:hover:not(:disabled) span,
-.decision-option:focus-visible span {
-  color: #fff;
-}
-.decision-option:disabled {
-  opacity: 0.5;
 }
 
 .w-tabs {

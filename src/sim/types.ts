@@ -1,60 +1,13 @@
-export type Tab = 'product' | 'route' | 'taste' | 'biz';
-// Vocabulary. A country's people are h (not yet reached), i (customers, who spread the word),
-// d (loyal regulars, who just keep buying) and c (lost to the rival product).
-// buzz spreads the word, hype gets the company noticed and earns more, addict turns customers into regulars.
+// Vocabulary. A country's people are h (does not buy from us), i (customers, buy now and then),
+// d (regulars, buy every week) and c (customers of a competitor). Money is always in 억 won,
+// shares in 만 주, share prices in won.
 export type KimchiId = 'baechu' | 'geotjeori' | 'kkakdugi' | 'chonggak' | 'yeolmu' | 'oisobagi' | 'pa' | 'gat' | 'baek' | 'dongchimi' | 'mukeunji' | 'cup' | 'bul';
-export type EnvKey = 'hot' | 'cold' | 'rich' | 'poor' | 'urban' | 'rural' | 'humid' | 'arid';
 
-/** What an upgrade or a past decision adds to the company. Everything is additive. */
-export interface Effects {
-  buzz?: number;
-  hype?: number;
-  addict?: number;
-  trend?: number;
-  env?: Partial<Record<EnvKey, number>>;
-  air?: number;
-  sea?: number;
-  land?: number;
-  hop?: number;
-  /** Fractional change to research speed. -0.1 means 10% slower, and these stack multiplicatively. */
-  research?: number;
-  /** Fractional change to the amount of research the rival needs. */
-  rivalReq?: number;
-  cashOrange?: number;
-  cashRed?: number;
-  cashBlue?: number;
-  devolve?: number;
-  /** Extra informant slots. */
-  informants?: number;
-  /** Share of the informant's research time removed. */
-  reportSpeed?: number;
-}
-
-export interface TraitDef {
-  id: string;
-  tab: Tab;
-  name: string;
-  desc: string;
-  icon: string;
-  cost: number;
-  /** Any one of these must be evolved first. Empty means it can always be evolved. */
-  parents: string[];
-  /** Honeycomb position. x is in hex widths, odd rows are shifted half a hex by the renderer. */
-  q: number;
-  r: number;
-  fx: Effects;
-  /** Share of rival progress wiped out when this is evolved. */
-  knock?: number;
-  /** Days of laboratory work. The trait only takes effect when the work is done. */
-  rd?: number;
-  /** The kimchi this work adds to the range. */
-  product?: KimchiId;
-}
-
-/** One kimchi in the range. */
 export interface KimchiDef {
   id: KimchiId;
   name: string;
+  /** What ordinary people call it in a report. 깍두기 reads as 무김치. */
+  family: string;
   tagline: string;
   /** Heat and fermentation 0..1. */
   spice: number;
@@ -66,83 +19,70 @@ export interface KimchiDef {
   shelf: number;
   /** A cold watery kimchi that does better where it is hot. */
   cool?: boolean;
+  /** Raw material cost against plain cabbage kimchi. */
+  material: number;
 }
 
-export interface ComboDef {
-  id: string;
-  name: string;
-  desc: string;
-  needs: string[];
-  fx: Effects;
+/** How a company is present in a country, least committed first (the Uppsala establishment chain). */
+export type EntryMode = 'none' | 'importer' | 'license' | 'jv' | 'branch';
+export type ChannelId = 'grocer' | 'mart' | 'club' | 'online' | 'food';
+export type ResearchLevel = 1 | 2 | 3;
+/** 0 저가, 1 표준, 2 프리미엄 */
+export type Tier = 0 | 1 | 2;
+
+export interface Intel {
+  level: ResearchLevel;
+  day: number;
+  /** What the informant believes each kimchi scores here, in KIMCHIS order. */
+  est: number[];
 }
 
-export interface KimchiStats {
-  buzz: number;
-  hype: number;
-  addict: number;
-  trend: number;
-  env: Record<EnvKey, number>;
-  air: number;
-  sea: number;
-  land: number;
-  hop: number;
-  researchMul: number;
-  rivalReqMul: number;
-  cashOrange: number;
-  cashRed: number;
-  cashBlue: number;
-  devolve: number;
-  informants: number;
-  reportSpeed: number;
+export interface Book {
+  revenue: number;
+  profit: number;
+  kg: number;
 }
-
-/** Government measures, stored per country as bit flags. */
-export const FLAG = {
-  ALERT: 1,
-  SCREENING: 2,
-  CAMPAIGN: 4,
-  INSPECTION: 8,
-  AIRPORT: 16,
-  PORT: 32,
-  BORDER: 64,
-  STREET: 128,
-  MARTIAL: 256,
-  CONQUERED: 512,
-} as const;
-export type FlagName = keyof typeof FLAG;
-
-/** What the company has in a country, kept on the country so the daily loop can read it cheaply. */
-export const SITE = { LAB: 1, FACTORY: 2, CORP: 4 } as const;
 
 export interface CountryState {
-  /** Not yet reached, customers, regulars, switched head counts. */
   h: number;
   i: number;
   d: number;
   c: number;
-  panic: number;
-  flags: number;
   /** Day of the first sale, -1 if never. */
   firstDay: number;
-  /** Map position of the first sale, where the red front spreads from. */
+  /** Map position of the first sale, where the front spreads from. */
   seedU: number;
   seedV: number;
   seedR: number;
-  /** Personal offset to government thresholds so countries do not all act at once. */
-  jitter: number;
-  newI: number;
-  newD: number;
-  /** This game's taste of the market. Starts from data/markets.ts with a little jitter. */
-  spice: number;
-  sour: number;
-  /** The kimchi on sale here. Null means the kimchi the company started with. */
-  sent: KimchiId | null;
-  /** How well what is on sale suits this market, 0..1. See market.ts. */
-  fit: number;
-  /** Day the informant's report arrived, -1 if none has. */
-  report: number;
-  /** SITE bits for what is standing here. */
-  sites: number;
+  /** True taste, in KIMCHIS order. Nobody knows this until an informant comes back. */
+  prefs: number[];
+  /** What the market will pay, 0 thrifty .. 1 pays for quality. */
+  thrift: number;
+  /** Strength of local makers. Buying one lowers it. */
+  comp: number;
+  intel: Intel | null;
+
+  mode: EntryMode;
+  /** Day the current mode started. Foreignness wears off from here. */
+  modeDay: number;
+  channels: ChannelId[];
+  lineup: KimchiId[];
+  tier: Tier;
+  /** Monthly advertising budget. */
+  ad: number;
+  /** Advertising goodwill, 0..1 (Nerlove-Arrow). */
+  brand: number;
+  /** Open import ban until this day. */
+  banUntil: number;
+  /** Share of demand filled yesterday. */
+  fill: number;
+  /** Cached daily so the UI and finance read the same numbers. */
+  appeal: number;
+  coverage: number;
+  potential: number;
+  /** This month so far, and last month. */
+  now: Book;
+  last: Book;
 }
 
 export interface Transit {
@@ -157,18 +97,6 @@ export interface Transit {
   customers: boolean;
 }
 
-export type BubbleKind = 'orange' | 'red' | 'blue';
-export interface Bubble {
-  id: number;
-  kind: BubbleKind;
-  country: number;
-  u: number;
-  v: number;
-  born: number;
-  expires: number;
-  value: number;
-}
-
 export type NewsLevel = 0 | 1 | 2;
 export interface NewsItem {
   id: number;
@@ -179,51 +107,50 @@ export interface NewsItem {
   country?: number;
 }
 
-export type ModKind = 'air' | 'sea' | 'spread' | 'research' | 'panic';
-export interface Modifier {
-  kind: ModKind;
-  /** -1 applies everywhere */
-  country: number;
-  mul: number;
-  until: number;
-}
-
-export type MomentId = 'detect' | 'rival_start' | 'import_ban' | 'conquest' | 'rival_launch' | 'corp_open' | 'factory_open' | 'new_recipe' | 'watchlist';
-
+export type MomentId =
+  | 'first_export'
+  | 'first_branch'
+  | 'factory_open'
+  | 'new_recipe'
+  | 'cash_short'
+  | 'watchlist'
+  | 'goal'
+  | 'invested'
+  | 'listed'
+  | 'kospi'
+  | 'earnings'
+  | 'agm'
+  | 'union'
+  | 'strike'
+  | 'warning'
+  | 'raid'
+  | 'egm_won'
+  | 'rival_bought';
 export type SiteKind = 'lab' | 'factory';
+export type MomentData = Record<string, number | string>;
 
 export type FeedEvent =
   | { t: 'news'; item: NewsItem }
-  | { t: 'moment'; id: MomentId; country?: number; trait?: string }
+  | { t: 'moment'; id: MomentId; country?: number; project?: string; data?: MomentData }
   | { t: 'toast'; text: string; tone: 'good' | 'bad' | 'info' }
   | { t: 'entered'; country: number }
-  | { t: 'gov'; country: number; flag: FlagName }
-  | { t: 'trended'; trait: string }
-  | { t: 'evolved'; trait: string }
-  | { t: 'combo'; id: string }
-  | { t: 'cash'; amount: number; u: number; v: number; kind: BubbleKind }
   | { t: 'informantArrived'; country: number }
   | { t: 'report'; country: number }
-  | { t: 'shipment'; country: number; product: KimchiId; opened: boolean }
   | { t: 'built'; kind: SiteKind; country: number }
-  | { t: 'developed'; trait: string }
-  | { t: 'corpFounded'; country: number }
-  | { t: 'corpDividend'; amount: number }
-  | { t: 'rating'; country: number; label: string; up: boolean }
-  | { t: 'stock'; up: boolean };
+  | { t: 'developed'; project: string }
+  | { t: 'stock'; up: boolean }
+  | { t: 'stamp' };
 
 export interface HistoryPoint {
   day: number;
   customers: number;
   loyal: number;
-  healthy: number;
-  switched: number;
   rival: number;
   countries: number;
-  buzz: number;
-  hype: number;
-  addict: number;
   price: number;
+  cash: number;
+  revenue: number;
+  net: number;
 }
 
 export interface WorldTotals {
@@ -231,18 +158,15 @@ export interface WorldTotals {
   i: number;
   d: number;
   c: number;
-  /** Countries that have ever bought. */
-  touched: number;
-  /** Countries with customers right now. */
+  /** Countries we are present in. */
   active: number;
-  conquered: number;
-  newI: number;
-  newD: number;
 }
+
+export type EndReason = 'goal' | 'bankrupt' | 'delisted' | 'dismissed' | 'takeover';
 
 export interface EndInfo {
   won: boolean;
-  reason: 'domination' | 'switched' | 'burnout' | 'delisted';
+  reason: EndReason;
   day: number;
   stars: number;
   score: number;
@@ -251,169 +175,506 @@ export interface EndInfo {
 export interface Informant {
   id: number;
   country: number;
+  level: ResearchLevel;
   depart: number;
   arrive: number;
-  /** Day the finished report reaches head office. */
   reportOn: number;
-}
-
-export interface Shipment {
-  id: number;
-  country: number;
-  product: KimchiId;
-  from: number;
-  depart: number;
-  arrive: number;
 }
 
 export interface Site {
   kind: SiteKind;
   country: number;
-  /** Day construction finishes. */
   readyOn: number;
+  /** Tons a day, for a factory. */
+  cap: number;
+  /** Book value. */
+  value: number;
+  /** Tons a day being added, and the day the new line starts. The old line keeps running meanwhile. */
+  adding?: number;
+  addOn?: number;
+  /** Production plan: 'auto' follows the head of production's forecast, a number is a fixed share of capacity. */
+  plan: 'auto' | number;
+  /** Kilos in the cold store by age in days. Empty for a laboratory. */
+  stock: number[];
+  /** What the stock cost to make, in 억. */
+  stockValue: number;
+  /** Kilos made today, and the smoothed kilos shipped a day. */
+  made: number;
+  flow: number;
 }
 
 export interface Dev {
-  trait: string;
+  project: string;
   lab: number;
   start: number;
   done: number;
 }
 
-/** A local listed company. Its shares move on how this market is really going. */
-export interface Corp {
-  country: number;
-  founded: number;
-  price: number;
-  /** Recent prices, one every few days, for the line and the change on screen. */
-  history: number[];
-  peak: number;
-  /** Share of it the parent still owns, 0.5..1. */
-  stake: number;
-  /** Temporary mood from capital injections and bad news. */
-  mood: number;
-  /** Index into RATINGS. */
-  rating: number;
-  /** Consecutive days at the lowest rating. */
-  dangerDays: number;
-  /** Earliest day of the next capital injection or share sale. */
-  nextDeal: number;
-  /** Day of the last rating headline, so they do not flood the news. */
-  newsDay: number;
+/** One month of the income statement and the cash flow statement. */
+export interface Ledger {
+  day: number;
+  revenue: number;
+  /** Trade spend and listing fees, netted from sales the way accountants do it. */
+  trade: number;
+  /** Raw material and packaging of what was sold. */
+  material: number;
+  factoryPay: number;
+  /** Plant upkeep and utilities. */
+  factoryCost: number;
+  /** Kimchi that went sour in the cold store. */
+  writeoff: number;
+  freight: number;
+  tariff: number;
+  marketing: number;
+  /** Office staff and executives. */
+  officePay: number;
+  rnd: number;
+  /** Rent, fees, research trips and everything else at head office and the subsidiaries. */
+  overhead: number;
+  depreciation: number;
+  interest: number;
+  fxLoss: number;
+  /** One-off gains and losses outside the business: fines, settlements, subsidies. */
+  extra: number;
+  tax: number;
+  /** A joint venture partner's half of the profit. */
+  partner: number;
+  net: number;
+  /** Cash moved by operations, investment and financing this month, and the balance at month end. */
+  cashOp: number;
+  cashInv: number;
+  cashFin: number;
+  cashEnd: number;
 }
 
-export interface CompanyState {
+export type LedgerKey = Exclude<keyof Ledger, 'day' | 'net' | 'cashOp' | 'cashInv' | 'cashFin' | 'cashEnd'>;
+
+export interface Bond {
+  id: number;
+  amount: number;
+  rate: number;
+  due: number;
+}
+
+export interface FinanceState {
+  /** Sold but not paid yet. */
+  receivable: number;
+  /** Bought from farmers and suppliers but not paid yet. */
+  payable: number;
+  /** Bank loans. */
+  debt: number;
+  bonds: Bond[];
+  /** What was paid over the book value of companies bought. */
+  goodwill: number;
+  /** Money the owners have put in. */
+  capital: number;
+  /** Everything earned and kept so far. */
+  retained: number;
+  /** Consecutive days over the credit line. */
+  brokeDays: number;
+  royaltyRate: number;
+  hedged: boolean;
+  /** Extra on the bank's base rate after a rate shock, fading back to zero. */
+  rateShift: number;
+  /** This month so far. */
+  now: Ledger;
+  ledgers: Ledger[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------------------------
+export type ExecRole = 'global' | 'sales' | 'marketing' | 'ops' | 'rnd' | 'finance';
+export type TraitId = 'bold' | 'careful' | 'networker' | 'analyst' | 'frugal' | 'star';
+
+export interface Candidate {
+  id: number;
+  role: ExecRole;
+  name: string;
+  /** Index into the portrait sheets. */
+  face: number;
+  age: number;
+  /** 0..1 */
+  skill: number;
+  trait: TraitId;
+  /** 억 a year. */
+  salary: number;
+  career: string;
+  /** Chance of turning the offer down. */
+  picky: number;
+}
+
+export interface Exec extends Candidate {
+  since: number;
+  morale: number;
+  /** Stock options held, in 만 주, and the price they were granted at. */
+  options: number;
+  strike: number;
+  /** Day the options were granted; they can be exercised two years later. */
+  optionDay?: number;
+}
+
+export interface Headcount {
+  factory: number;
+  sales: number;
+  rnd: number;
+  admin: number;
+  global: number;
+  total: number;
+  /** 억 a year. */
+  factoryPay: number;
+  officePay: number;
+}
+
+export interface PeopleState {
+  execs: Exec[];
+  candidates: Candidate[];
+  /** Day the candidate lists are renewed. */
+  refresh: number;
+  /** Pay against the industry average: 0.9, 1, 1.1 or 1.2. */
+  wage: number;
+  /** Raises won by the union, compounding on top of the wage level. */
+  raise: number;
+  morale: number;
+  union: boolean;
+  strikeUntil: number;
+  /** Last year a wage deal was settled. */
+  talksYear: number;
+  /** Smoothed tons a day the factories need people for. */
+  crew: number;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Operations
+// ---------------------------------------------------------------------------------------------
+export interface OpsState {
+  /** Days of demand the cold stores aim to hold. */
+  target: number;
+  /** Share of raw material bought on contract, and the index price the contract was signed at. */
+  contract: number;
+  contractPrice: number;
+  /** A new share signed for next January, -1 if none. */
+  contractNext: number;
+  /** Spot index of the basket at home and abroad, 1 is a normal year. */
+  rawHome: number;
+  rawWorld: number;
+  /** A shock on top of the season that fades. */
+  shock: number;
+  /** Smoothed noise on demand, shared by the world. */
+  wobble: number;
+  incidents: number;
+  lastIncident: number;
+  /** Kilos made and written off this month, for the waste rate. */
+  madeMonth: number;
+  wasteMonth: number;
+  wasteLast: number;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shares and governance
+// ---------------------------------------------------------------------------------------------
+export type HolderKind = 'founder' | 'vc' | 'raider' | 'ally' | 'rival';
+
+/** A named shareholder. Everyone not named is the public float. */
+export interface Holder {
+  id: number;
+  kind: HolderKind;
+  name: string;
+  shares: number;
+  /** 억 paid for the stake. */
+  cost: number;
+  day: number;
+  seat: boolean;
+  /** A venture investor's listing deadline, -1 if none. */
+  deadline: number;
+  /** Day the stake may be sold after listing. */
+  lockup: number;
+  /** Index into rivals when a rival holds the stake, -1 otherwise. */
+  rival: number;
+}
+
+export type DirectorKind = 'ceo' | 'inside' | 'vc' | 'outside' | 'raider' | 'rival';
+
+export interface Director {
+  id: number;
+  name: string;
+  face: number;
+  kind: DirectorKind;
+  /** Holder the director sits for, -1 if none. */
+  holder: number;
+  since: number;
+}
+
+export interface Ipo {
+  stage: 'review' | 'book';
+  start: number;
+  ready: number;
+  /** A big underwriter charges more and pulls in more demand. */
+  big: boolean;
+}
+
+export interface Raid {
+  holder: number;
+  start: number;
+  stage: 'buying' | 'egm';
+  /** Day of the extraordinary meeting, -1 until one is called. */
+  egm: number;
+  /** What the defence has added to the public's support for management. */
+  support: number;
+}
+
+export interface AgmItem {
+  title: string;
+  /** Share of the votes cast that said yes. */
+  yes: number;
+  passed: boolean;
+  note: string;
+}
+
+export interface AgmResult {
+  year: number;
+  turnout: number;
+  dividend: number;
+  items: AgmItem[];
+}
+
+export type Listing = 'private' | 'kosdaq' | 'kospi';
+
+export interface EquityState {
+  /** 만 주 outstanding. */
+  shares: number;
+  holders: Holder[];
+  listing: Listing;
+  ipo: Ipo | null;
+  /** Day the move to the KOSPI completes, -1 if none is under way. */
+  kospiOn: number;
+  listedDay: number;
+  offerPrice: number;
+  /** Won per share, or what a share would fetch while private. */
   price: number;
   prev: number;
-  /** 1 is neutral. News, scandals and decisions push it around and it drifts back. */
+  peak: number;
+  /** 1 is neutral. News, results and decisions push it around and it drifts back. */
   sentiment: number;
-  /** Shares in units of 100 million. Issuing more dilutes the price. */
-  shares: number;
-  nextRaise: number;
-  nextDividend: number;
-  /** Consecutive days under the warning line. */
-  lowDays: number;
+  /** The stock market index, 1 at the start, and its slow average. */
+  index: number;
+  indexAvg: number;
+  /** Daily closes for the chart. */
+  tape: number[];
+  board: Director[];
+  /** The board's faith in the chief executive, 0..100. */
+  confidence: number;
+  /** 0 none, 1 warned, 2 ultimatum. */
+  warned: number;
+  /** Funding rounds taken: 'A', 'B', 'pre'. */
+  rounds: string[];
+  /** No new term sheet before this day. */
+  nextOffer: number;
+  lastRights: number;
+  /** No new listing attempt before this day. */
+  ipoRetry: number;
+  /** Share of a year's profit paid out at the annual meeting. */
+  payout: number;
+  raid: Raid | null;
+  raidCooldown: number;
+  /** Credit grade, 0 AAA .. 9 D. */
+  credit: number;
   /** Day the company went on the watch list, -1 if it is not on it. */
   watch: number;
-  /** Consecutive days back above the line while on the watch list. */
-  recoverDays: number;
-  /** Index into RATINGS, what the analysts currently say. */
-  rating: number;
-  ratingDay: number;
-  /** Highest price milestone already announced. */
+  sunkDays: number;
   mark: number;
-  peak: number;
+  /** Analysts' opinion 0..4 and when it last changed. */
+  opinion: number;
+  opinionDay: number;
+  /** Governance the market can see: outside directors, steady dividends, no scandal. 0..1 */
+  governance: number;
+  lastAgm: AgmResult | null;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Results
+// ---------------------------------------------------------------------------------------------
+export interface Quarter {
+  /** 0 is the first quarter of the game. */
+  n: number;
+  day: number;
+  revenue: number;
+  /** Operating profit. */
+  op: number;
+  net: number;
+  consRev: number;
+  consOp: number;
+  /** Move in the share price on the day, as a fraction. */
+  reaction: number;
+  released: boolean;
+}
+
+export interface PlanState {
+  year: number;
+  revenue: number;
+  op: number;
+  /** 0 conservative .. 3 aggressive */
+  level: number;
+}
+
+export interface EarningsState {
+  quarters: Quarter[];
+  /** Business plans by year; the market treats a listed company's plan as guidance. */
+  plans: PlanState[];
+  /** How far the market believes our guidance, 0..1. */
+  credibility: number;
+  /** The analysts' numbers for the quarter under way. */
+  cons: { rev: number; op: number } | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Competitors
+// ---------------------------------------------------------------------------------------------
+export type RivalStyle = 'incumbent' | 'global' | 'value';
+
+export interface Rival {
+  id: number;
+  name: string;
+  region: string;
+  style: RivalStyle;
+  /** Strength in each region, 0..1. */
+  presence: Record<string, number>;
+  /** 만 주 */
+  shares: number;
+  /** Market value and yearly revenue, 억. */
+  value: number;
+  revenue: number;
+  acquired: boolean;
+  /** Region it is pushing into now. */
+  focus: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The desk
+// ---------------------------------------------------------------------------------------------
+/** An executive's draft waiting for the chief executive's seal. Time keeps running. */
+export interface Proposal {
+  id: number;
+  role: ExecRole;
+  day: number;
+  expires: number;
+  title: string;
+  body: string;
+  /** What the executive expects to happen. */
+  effect: string;
+  cost: number;
+  action: GameAction;
+}
+
+/** A paper only the chief executive can decide. Time stops until it is answered. */
+export interface Doc {
+  id: number;
+  kind: string;
+  day: number;
+  data: Record<string, number | string>;
+}
+
+export type CampaignId = 'drama' | 'sns' | 'sports';
+
 export interface GameState {
-  version: 2;
+  version: 4;
   rng: number;
   nextId: number;
   day: number;
   status: 'playing' | 'ended';
   end?: EndInfo;
+  /** Goal already reached and the player chose to keep running the company. */
+  goalDone: boolean;
 
   name: string;
-  /** Where head office is. */
   startCountry: number;
-  /** The kimchi the company started with, on sale wherever nothing else has been sent. */
-  kimchi: KimchiId;
 
   cash: number;
-  /** Fractional money waiting to become whole 억. */
-  cashFrac: number;
-  cashEarned: number;
-  traits: Record<string, 'evolved' | 'trended'>;
-  /** Everything that has happened to the range, newest last. */
-  evolutionLog: { trait: string; day: number; how: 'evolved' | 'trended' | 'devolved' }[];
-  evolvedCount: Record<Tab, number>;
-  devolvedCount: Record<Tab, number>;
-  combos: string[];
-  stats: KimchiStats;
+  finance: FinanceState;
+  equity: EquityState;
+  people: PeopleState;
+  ops: OpsState;
+  earnings: EarningsState;
+  rivals: Rival[];
 
+  /** Cost of a reefer container, 1 is normal. */
+  freightIndex: number;
+  /** Value of foreign money per region against ours, 1 is normal. */
+  fx: Record<string, number>;
+  /** Days of operating experience per region. */
+  experience: Record<string, number>;
+
+  /** Finished R&D projects. */
+  done: Record<string, true>;
   countries: CountryState[];
   transits: Transit[];
-  bubbles: Bubble[];
-  mods: Modifier[];
-
-  suspicion: number;
-  detected: boolean;
-  detectedDay: number;
-  rivalStarted: boolean;
-  rivalStartDay: number;
-  rival: number;
-  rivalRate: number;
-  rivalDeployed: boolean;
-  rivalDeployDay: number;
-  rivalMilestone: number;
-
-  fear: number;
-  worldFirst: Partial<Record<'loyalty' | 'airport' | 'port' | 'border' | 'conquest' | 'martial' | 'factory' | 'recipe', number>>;
-
   totals: WorldTotals;
   informants: Informant[];
-  /** Kimchi on its way to a market. */
-  shipments: Shipment[];
-  /** Laboratories and factories, including those still being built. Head office is always a factory. */
+  /** Extra research teams hired. */
+  teams: number;
   sites: Site[];
-  /** Work in progress at the laboratories. */
   devs: Dev[];
-  /** Local companies, one per country at most. */
-  corps: Corp[];
-  company: CompanyState;
+  /** Countries with a regional headquarters. */
+  regionalHq: number[];
+
   /** Reports waiting to be read. Time stops until the first one is dealt with. */
   reportQueue: number[];
-  /** A paper waiting on the CEO's desk. Time stops until it is signed. */
-  decision: string | null;
-  /** The country a paper is about, when it is about one. */
-  decisionCountry: number;
-  decisionsSeen: string[];
+  inbox: Proposal[];
+  desk: Doc[];
+  /** Day each executive will next put something in the tray. */
+  nextProposal: Record<string, number>;
+  docsSeen: string[];
   nextDecisionDay: number;
-  /** Lasting effects of past decisions. */
-  perks: Effects[];
+  nextEventDay: number;
+  nextFlavorDay: number;
+  /** Temporary multipliers on sales, by country (-1 is the whole world). */
+  mods: { country: number; mul: number; until: number }[];
   history: HistoryPoint[];
   newsLog: NewsItem[];
-  eventCooldowns: Record<string, number>;
-  flavorSeen: Record<string, number>;
-  nextFlavorDay: number;
-  nextEventDay: number;
+  warned: Record<string, boolean>;
 
   /** Drained by the UI each frame and never saved. */
   feed: FeedEvent[];
 }
 
 export type GameAction =
-  | { type: 'informant'; country: number }
+  | { type: 'informant'; country: number; level: ResearchLevel }
   | { type: 'recall'; country: number }
-  | { type: 'ship'; country: number; product: KimchiId }
   | { type: 'closeReport' }
-  | { type: 'found'; country: number }
+  | { type: 'hireTeam' }
+  | { type: 'enter'; country: number; mode: EntryMode }
+  | { type: 'exit'; country: number }
+  | { type: 'channel'; country: number; channel: ChannelId }
+  | { type: 'lineup'; country: number; kimchi: KimchiId }
+  | { type: 'tier'; country: number; tier: Tier }
+  | { type: 'ad'; country: number; amount: number }
+  | { type: 'campaign'; id: CampaignId }
   | { type: 'build'; kind: SiteKind; country: number }
-  | { type: 'support'; country: number }
-  | { type: 'sellStake'; country: number }
-  | { type: 'raise' }
-  | { type: 'dividend' }
-  | { type: 'decide'; id: string; choice: number }
-  | { type: 'evolve'; trait: string }
-  | { type: 'devolve'; trait: string }
-  | { type: 'pop'; bubble: number };
+  | { type: 'expand'; country: number }
+  | { type: 'expandAll'; countries: number[] }
+  | { type: 'output'; country: number; plan: 'auto' | number }
+  | { type: 'target'; days: number }
+  | { type: 'contract'; share: number }
+  | { type: 'research'; project: string }
+  | { type: 'acquire'; country: number }
+  | { type: 'regionalHq'; country: number }
+  | { type: 'hire'; candidate: number }
+  | { type: 'fire'; role: ExecRole }
+  | { type: 'scout'; role: ExecRole }
+  | { type: 'grant'; role: ExecRole }
+  | { type: 'wage'; level: number }
+  | { type: 'borrow'; amount: number }
+  | { type: 'repay'; amount: number }
+  | { type: 'bond'; amount: number }
+  | { type: 'royalty'; rate: number }
+  | { type: 'hedge'; on: boolean }
+  | { type: 'ipo'; big: boolean }
+  | { type: 'kospi' }
+  | { type: 'rights'; share: number }
+  | { type: 'buyback'; share: number }
+  | { type: 'payout'; ratio: number }
+  | { type: 'defend'; how: 'knight' | 'persuade' }
+  | { type: 'buyRival'; rival: number }
+  | { type: 'approve'; id: number }
+  | { type: 'reject'; id: number }
+  | { type: 'answer'; id: number; choice: number };

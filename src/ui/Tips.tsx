@@ -1,4 +1,5 @@
 import { useStore } from '../game/store';
+import { ipoReady, listed } from '../sim/equity';
 import type { GameState } from '../sim/types';
 
 interface Tip {
@@ -8,21 +9,20 @@ interface Tip {
 }
 
 const TIPS: Tip[] = [
-  { id: 'start', when: () => true, text: '배추김치 한 가지로 시작했어요. 나라를 눌러 정보원을 보내면 며칠 뒤 시장 보고서가 와요. 보고서를 보고 어떤 김치를 보낼지 정하세요.' },
-  { id: 'pin', when: (g) => g.bubbles.length > 0, text: '지도에 뜬 핀을 누르면 자금을 얻어요. 오래 두면 사라져요.' },
-  { id: 'lab', when: (g) => g.cash >= 10 && !g.sites.some((x) => x.kind === 'lab'), text: '자금이 모였어요. 나라를 눌러 연구소를 지으세요. 연구소가 있어야 깍두기, 열무김치 같은 새 김치를 개발할 수 있어요.' },
-  { id: 'product', when: (g) => g.sites.some((x) => x.kind === 'lab' && x.readyOn <= g.day), text: '연구소가 문을 열었어요. 왼쪽 아래를 눌러 제품 탭에서 새 김치를 개발하세요.' },
-  { id: 'evolve', when: (g) => g.cash >= 9 && Object.keys(g.traits).length === 0, text: '왼쪽 아래를 누르거나 E 키로 유통과 맛을 개량하세요. 개량 화면에서는 시간이 멈춰요.' },
-  { id: 'importers', when: (g) => g.day > 60 && g.countries.some((c) => c.firstDay >= 0 && c.sent === null), text: '김치를 직접 보내지 않은 나라에서는 수입상이 조금씩만 팔아요. 보고서를 받아 직접 보내면 대형 매장에 들어가요.' },
-  { id: 'corp', when: (g) => g.day > 150 && g.corps.length === 0 && g.countries.some((c) => c.report >= 0 && c.i > 1e6), text: '잘 팔리는 나라에 현지 법인을 세우세요. 판매가 늘고, 현지 주가가 오르내리고, 매달 배당이 들어와요.' },
-  { id: 'stock', when: (g) => g.day > 180, text: '오른쪽 위 주가를 누르면 주식 화면이 열려요. 유상증자로 자금을 끌어올 수 있지만 주식이 늘어 주가가 내려가요.' },
-  { id: 'addict', when: (g) => g.detected, text: '중독성은 세계에 다 퍼진 뒤에 올리세요. 고객은 소문을 내지만 단골은 조용히 사 먹기만 해요. 너무 일찍 굳히면 입소문이 멈춰요.' },
-  { id: 'rival', when: (g) => g.rivalStarted && g.rival > 3, text: '경쟁사 대항마가 나오면 고객이 떠나요. 경영 탭의 레시피 특허와 개편으로 늦추세요.' },
+  { id: 'start', when: () => true, text: '당신은 이 회사의 대표이사예요. 지분 100%, 공장 하나, 배추김치 하나로 시작해요. 아래 "인사" 버튼에서 본부장부터 영입하세요. 본부장이 생기면 그 부서가 기안을 올려요.' },
+  { id: 'map', when: (g) => g.day > 10, text: '나라를 누르면 시장 카드가 열려요. 정보원을 보내면 그 나라가 어떤 김치를 좋아하는지 보고서가 와요.' },
+  { id: 'tray', when: (g) => g.inbox.length > 0, text: '결재함에 기안이 올라왔어요. 대표이사실에서 승인하면 바로 집행돼요. 30일이 지나면 폐기돼요.' },
+  { id: 'capacity', when: (g) => g.countries.some((c) => c.mode !== 'none' && c.mode !== 'license' && c.fill < 0.92), text: '김치가 모자라요. 매대가 비면 단골이 떠나요. 생산본부에서 증설하거나, 돈이 모자라면 재무실에서 빌리세요.' },
+  { id: 'lab', when: (g) => g.day > 120 && !g.sites.some((x) => x.kind === 'lab'), text: '배추김치를 싫어하는 나라에는 다른 김치가 필요해요. 김치연구소를 지으세요.' },
+  { id: 'plan', when: (g) => g.desk.some((d) => d.kind === 'plan'), text: '사업계획은 이사회와 시장에 하는 약속이에요. 크게 약속하면 주가가 바로 오르지만, 못 지키면 크게 떨어져요.' },
+  { id: 'vc', when: (g) => g.equity.rounds.length > 0, text: '투자를 받으면 돈은 생기지만 지분이 줄어요. 창업자 쪽 의결권이 절반 아래로 내려가면 이사회가 대표를 해임할 수 있어요.' },
+  { id: 'ipo', when: (g) => ipoReady(g), text: '상장 요건을 채웠어요. 주식·IR에서 상장을 추진하면 공모로 큰돈이 들어와요.' },
+  { id: 'listed', when: (g) => listed(g), text: '상장사가 됐어요. 분기마다 실적이 컨센서스와 비교되고, 3월마다 주주총회가 열려요. 배당 정책은 주식·IR에서 정해요.' },
 ];
 
 export function Tips({ game }: { game: GameState }) {
   const s = useStore();
-  if (!s.settings.tips || !s.timeRunning) return null;
+  if (!s.settings.tips || s.panel) return null;
   const tip = TIPS.find((t) => !s.profile.tipsSeen.includes(t.id) && t.when(game));
   if (!tip) return null;
   return (

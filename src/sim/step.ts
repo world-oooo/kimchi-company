@@ -1,173 +1,93 @@
-import { COMBOS } from '../data/kimchis';
-import { ALL_TRAITS, CHILDREN, TRAITS } from '../data/traits';
-import { COUNTRIES, TOTAL_POP } from '../data/world';
-import { CASH, COMPANY, END, HISTORY_EVERY, STARS, TREND } from './constants';
-import { canDividend, canRaise, DECISION, payDividend, raiseCapital, stepCompany, stepDecisions } from './company';
-import { stepEvents, stepFlavor } from './events';
-import { noteFirstLoyalty, stepAwareness, stepGovernments, stepRival } from './humans';
-import { build, found, recallInformant, refreshFit, sellStake, sendInformant, ship, startDev, stepCorps, stepInformants, stepShipments, stepSites, support } from './market';
-import { pushNews } from './news';
-import { chance, pick, random, weighted } from './rng';
-import { refreshTotals, spawnBubble, stepBorders, stepInternal } from './spread';
-import { canEvolve, computeStats, devolveCost, evolveCost, isHoldingChildren, isUnlocked, rivalFraction, rivalRequired } from './stats';
-import { stepTransits } from './transit';
-import type { GameAction, GameState } from './types';
+// One day of the company, in order, and every decision the player can make.
+import { EQUITY, GOAL, HISTORY_EVERY, MONTH, YEAR } from './constants';
+import { stepAdoption } from './adoption';
+import { answer, stepEvents, stepPapers } from './desk';
+import { stepEarnings } from './earnings';
+import { buyback, defend, founderWorth, holdAgm, listed, moveToKospi, rights, setPayout, startIpo, stepBoard, stepDeadlines, stepFunding, stepListing, stepRaid, stepStock } from './equity';
+import { borrow, closeMonth, issueBond, repay, settle, stepSolvency, trailing } from './finance';
+import { acquire, build, enter, exitMarket, expand, hireTeam, recallInformant, research, runCampaign, sendInformant, setAd, setRegionalHq, setTier, stepCosts, stepDevs, stepInformants, stepSites, stepSpill, stepWorld, toggleChannel, toggleLineup } from './ops';
+import { fire, grantOptions, hire, scout, setWage, stepPayroll, stepPeople } from './people';
+import { closeOpsMonth, setContract, setOutput, setTarget, stepAging, stepPlantCosts, stepProduction, stepQuality, stepRaw, stepSales, stepTransits } from './production';
+import { sign, stepProposals, turnDown } from './proposals';
+import { buyRival, stepRivals } from './rivals';
+import type { EndReason, GameAction, GameState } from './types';
 
 export function stepDay(s: GameState) {
   if (s.status !== 'playing') return;
   s.day++;
-  stepInternal(s);
-  stepBorders(s);
+  stepWorld(s);
+  stepRaw(s);
+  stepAdoption(s);
+  stepProduction(s);
+  stepSales(s);
+  stepAging(s);
+  stepPlantCosts(s);
+  stepPayroll(s);
+  stepCosts(s);
+  stepSpill(s);
   stepTransits(s);
-  stepShipments(s);
-  refreshTotals(s);
-  stepAwareness(s);
-  stepGovernments(s);
-  stepRival(s);
-  stepCash(s);
-  stepTrend(s);
-  stepEvents(s);
-  stepFlavor(s);
+  settle(s);
   stepInformants(s);
   stepSites(s);
   stepDevs(s);
-  stepCorps(s);
-  stepCompany(s);
-  stepDecisions(s);
-  noteFirstLoyalty(s);
+  stepEvents(s);
+  stepStock(s);
+  stepListing(s);
+  stepProposals(s);
+  stepPapers(s);
+  stepPeople(s);
+  if (stepRaid(s)) return finish(s, false, 'takeover');
+  if (s.day % MONTH === 0) {
+    closeMonth(s);
+    closeOpsMonth(s);
+    stepQuality(s);
+    stepRivals(s);
+    stepFunding(s);
+    stepDeadlines(s);
+    s.warned.capacity = false;
+    if (s.day % YEAR === 90 && listed(s)) holdAgm(s);
+    checkGoal(s);
+    if (s.status !== 'playing') return;
+    if (stepBoard(s)) return finish(s, false, 'dismissed');
+  }
+  stepEarnings(s);
   if (s.day % HISTORY_EVERY === 0) recordHistory(s);
-  checkEnd(s);
+  if (stepSolvency(s)) finish(s, false, 'bankrupt');
+  else if (s.equity.watch >= 0 && s.day - s.equity.watch >= EQUITY.watchDays) finish(s, false, 'delisted');
 }
 
 function recordHistory(s: GameState) {
   const t = s.totals;
-  s.history.push({ day: s.day, customers: t.i, loyal: t.d, healthy: t.h, switched: t.c, rival: rivalFraction(s), countries: t.active, buzz: s.stats.buzz, hype: s.stats.hype, addict: s.stats.addict, price: s.company.price });
+  const last = s.finance.ledgers[s.finance.ledgers.length - 1];
+  s.history.push({ day: s.day, customers: t.i, loyal: t.d, rival: t.c, countries: t.active, price: s.equity.price, cash: s.cash, revenue: last?.revenue ?? 0, net: last?.net ?? 0 });
+  if (s.history.length > 1200) s.history.splice(0, 2);
 }
 
-function addCash(s: GameState, amount: number) {
-  s.cashFrac += amount;
-  const whole = Math.floor(s.cashFrac);
-  if (whole > 0) {
-    s.cashFrac -= whole;
-    s.cash += whole;
-    s.cashEarned += whole;
-  }
+export const goalProgress = (s: GameState) => ({
+  revenue: trailing(s).revenue / GOAL.revenue,
+  countries: s.totals.active / GOAL.countries,
+  customers: (s.totals.i + s.totals.d) / GOAL.customers,
+});
+
+function checkGoal(s: GameState) {
+  if (s.goalDone) return;
+  s.totals.active = s.countries.filter((c) => c.mode !== 'none').length;
+  const g = goalProgress(s);
+  if (g.revenue >= 1 && g.countries >= 1 && g.customers >= 1) finish(s, true, 'goal');
 }
 
-function stepCash(s: GameState) {
-  const t = s.totals;
-  const st = s.stats;
-  if (t.i > 0) {
-    const fromCustomers = Math.log10(1 + t.newI) * CASH.perCustomerLog * (1 + Math.max(0, st.hype) * CASH.hypeBoost);
-    const fromLoyaltys = Math.log10(1 + t.newD) * CASH.perLoyalLog * (1 + st.addict * CASH.addictBoost);
-    const fromBase = Math.log10(1 + t.i) * CASH.perBaseLog;
-    addCash(s, CASH.tick + fromCustomers + fromLoyaltys + fromBase + salesRevenue(s) * CASH.revenue);
-
-    if (chance(s, Math.min(CASH.orangeMax, CASH.orangeBase + CASH.orangePerCountry * t.active))) {
-      const weights = s.countries.map((c) => Math.sqrt(c.i));
-      const k = weighted(s, weights);
-      if (k >= 0) {
-        const hypeBonus = st.hype >= 30 ? 2 : st.hype >= 12 ? 1 : 0;
-        spawnBubble(s, 'orange', k, CASH.orangeValue + st.cashOrange + hypeBonus + (random(s) < 0.35 ? 1 : 0));
-      }
-    }
-    if (s.rivalStarted && chance(s, CASH.blueChance)) {
-      const weights = COUNTRIES.map((c, k) => (s.countries[k].flags & 512 ? 0 : c.lab));
-      const k = weighted(s, weights);
-      if (k >= 0) spawnBubble(s, 'blue', k, CASH.blueValue + st.cashBlue);
-    }
-  }
-  s.bubbles = s.bubbles.filter((b) => b.expires > s.day);
-}
-
-/** Money from what is actually selling: more people, richer people, and a kimchi they really like. */
-export function salesRevenue(s: GameState): number {
-  let total = 0;
-  for (let k = 0; k < s.countries.length; k++) {
-    const c = s.countries[k];
-    const buyers = c.i + 1.5 * c.d;
-    if (buyers <= 0) continue;
-    total += Math.sqrt(buyers / 1e8) * (0.5 + COUNTRIES[k].rich) * c.fit;
-  }
-  return total;
-}
-
-function stepTrend(s: GameState) {
-  const t = s.totals;
-  if (t.i <= 0 || s.stats.trend <= 0) return;
-  const p = TREND.perDay * s.stats.trend * (1 + TREND.sizeBonus * Math.log10(1 + t.i));
-  if (!chance(s, p)) return;
-  const options = ALL_TRAITS.filter((x) => x.tab === 'taste' && !s.traits[x.id] && isUnlocked(s, x));
-  if (!options.length) return;
-  const trait = pick(s, options);
-  s.traits[trait.id] = 'trended';
-  s.evolutionLog.push({ trait: trait.id, day: s.day, how: 'trended' });
-  refreshStats(s);
-  checkCombos(s);
-  s.feed.push({ t: 'trended', trait: trait.id });
-  pushNews(s, `SNS에서 유행 시작: 소비자들이 직접 만든 "${trait.name}" 인기`, 1);
-}
-
-/** Finished work at the laboratories. */
-function stepDevs(s: GameState) {
-  for (let i = s.devs.length - 1; i >= 0; i--) {
-    const dev = s.devs[i];
-    if (s.day < dev.done) continue;
-    s.devs.splice(i, 1);
-    const t = TRAITS[dev.trait];
-    s.traits[t.id] = 'evolved';
-    s.evolutionLog.push({ trait: t.id, day: s.day, how: 'evolved' });
-    s.evolvedCount[t.tab]++;
-    refreshStats(s);
-    s.feed.push({ t: 'developed', trait: t.id });
-    pushNews(s, `${s.name} ${COUNTRIES[dev.lab].name} 연구소, ${t.name.replace(' 개발', '')} 개발 완료`, 1, dev.lab);
-    if (s.worldFirst.recipe === undefined) {
-      s.worldFirst.recipe = s.day;
-      s.feed.push({ t: 'moment', id: 'new_recipe', country: dev.lab, trait: t.id });
-    }
-  }
-}
-
-function refreshStats(s: GameState) {
-  s.stats = computeStats(s);
-  refreshFit(s);
-}
-
-function checkCombos(s: GameState) {
-  for (const combo of COMBOS) {
-    if (s.combos.includes(combo.id)) continue;
-    if (combo.needs.every((id) => s.traits[id])) {
-      s.combos.push(combo.id);
-      refreshStats(s);
-      s.feed.push({ t: 'combo', id: combo.id });
-      s.feed.push({ t: 'toast', text: `조합 발견: ${combo.name}. ${combo.desc}`, tone: 'good' });
-    }
-  }
-}
-
-function checkEnd(s: GameState) {
-  const t = s.totals;
-  if (t.d >= TOTAL_POP * END.winShare) {
-    for (const c of s.countries) {
-      c.d += c.h + c.i + c.c;
-      c.h = c.i = c.c = 0;
-    }
-    refreshTotals(s);
-    return finish(s, true, 'domination');
-  }
-  if (s.company.watch >= 0 && s.day - s.company.watch >= COMPANY.watchDays) return finish(s, false, 'delisted');
-  // Anyone switched at all means the rival did it, even if a late trend switched it off again.
-  if (t.i <= 0 && !s.transits.some((x) => x.customers) && !s.shipments.length) return finish(s, false, t.c > 0 ? 'switched' : 'burnout');
-  // A rival on sale with nothing left to win back: nobody should have to watch an empty map run out.
-  if (s.rivalDeployed && t.i < TOTAL_POP * END.lostCustomers && t.h < TOTAL_POP * END.lostUnreached) finish(s, false, 'switched');
-}
-
-function finish(s: GameState, won: boolean, reason: 'domination' | 'switched' | 'burnout' | 'delisted') {
+function finish(s: GameState, won: boolean, reason: EndReason) {
   s.status = 'ended';
-  const stars = won ? (s.day <= STARS.three ? 3 : s.day <= STARS.two ? 2 : 1) : 0;
-  const score = won ? Math.round(2 * (1000 + Math.max(0, 1200 - s.day) * 2)) : Math.round((s.totals.d / 8e9) * 1600);
-  s.end = { won, reason, day: s.day, stars, score };
+  const stars = won ? (s.day <= GOAL.starThree ? 3 : s.day <= GOAL.starTwo ? 2 : 1) : 0;
+  // The score is what the founder's own shares are worth at the end, in 억.
+  s.end = { won, reason, day: s.day, stars, score: Math.round(founderWorth(s)) };
   recordHistory(s);
+}
+
+/** Having reached the goal, the player can go on running the company. */
+export function keepGoing(s: GameState) {
+  s.status = 'playing';
+  s.goalDone = true;
 }
 
 /** Every player decision goes through here. Returns false when the action is not allowed. */
@@ -175,88 +95,96 @@ export function applyAction(s: GameState, a: GameAction): boolean {
   if (s.status !== 'playing') return false;
   switch (a.type) {
     case 'informant':
-      return sendInformant(s, a.country);
+      return sendInformant(s, a.country, a.level);
     case 'recall':
       return recallInformant(s, a.country);
-    case 'ship': {
-      const done = ship(s, a.country, a.product);
-      // Choosing what to send answers the report that asked.
-      if (done && s.reportQueue[0] === a.country) s.reportQueue.shift();
-      return done;
-    }
     case 'closeReport':
       return s.reportQueue.shift() !== undefined;
-    case 'found':
-      return found(s, a.country);
+    case 'hireTeam':
+      return hireTeam(s);
+    case 'enter':
+      return refreshActive(s, enter(s, a.country, a.mode));
+    case 'exit':
+      return refreshActive(s, exitMarket(s, a.country));
+    case 'channel':
+      return toggleChannel(s, a.country, a.channel);
+    case 'lineup':
+      return toggleLineup(s, a.country, a.kimchi);
+    case 'tier':
+      return setTier(s, a.country, a.tier);
+    case 'ad':
+      return setAd(s, a.country, a.amount);
+    case 'campaign':
+      return runCampaign(s, a.id);
     case 'build':
       return build(s, a.kind, a.country);
-    case 'support':
-      return support(s, a.country);
-    case 'sellStake':
-      return sellStake(s, a.country);
-    case 'raise':
-      if (!canRaise(s)) return false;
-      raiseCapital(s);
-      s.feed.push({ t: 'stock', up: false });
-      return true;
-    case 'dividend':
-      if (!canDividend(s)) return false;
-      payDividend(s);
-      s.feed.push({ t: 'stock', up: true });
-      return true;
-    case 'decide': {
-      if (s.decision !== a.id) return false;
-      const option = DECISION[a.id].options[a.choice];
-      if (!option) return false;
-      const cost = option.cost?.(s) ?? 0;
-      if (cost > s.cash) return false;
-      s.cash -= cost;
-      option.apply?.(s);
-      s.decision = null;
-      s.decisionCountry = -1;
-      refreshStats(s);
-      return true;
-    }
-    case 'evolve': {
-      const t = TRAITS[a.trait];
-      if (!t || !canEvolve(s, t)) return false;
-      s.cash -= evolveCost(s, t);
-      if (t.rd) {
-        startDev(s, t);
-        return true;
-      }
-      s.traits[t.id] = 'evolved';
-      s.evolutionLog.push({ trait: t.id, day: s.day, how: 'evolved' });
-      s.evolvedCount[t.tab]++;
-      if (t.knock) s.rival = Math.max(0, s.rival - rivalRequired(s) * t.knock);
-      refreshStats(s);
-      checkCombos(s);
-      s.feed.push({ t: 'evolved', trait: t.id });
+    case 'expand':
+      return expand(s, a.country);
+    case 'expandAll':
+      return a.countries.map((k) => expand(s, k)).some(Boolean);
+    case 'output':
+      return setOutput(s, a.country, a.plan);
+    case 'target':
+      return setTarget(s, a.days);
+    case 'contract':
+      return setContract(s, a.share);
+    case 'research':
+      return research(s, a.project);
+    case 'acquire':
+      return refreshActive(s, acquire(s, a.country));
+    case 'regionalHq':
+      return setRegionalHq(s, a.country);
+    case 'hire':
+      return hire(s, a.candidate);
+    case 'fire':
+      return fire(s, a.role);
+    case 'scout':
+      return scout(s, a.role);
+    case 'grant':
+      return grantOptions(s, a.role);
+    case 'wage':
+      return setWage(s, a.level);
+    case 'borrow':
+      return borrow(s, a.amount);
+    case 'repay':
+      return repay(s, a.amount);
+    case 'bond': {
+      if (!issueBond(s, a.amount)) return false;
+      // The money from a bond goes first to the dearer bank loan.
+      if (s.finance.debt > 0) repay(s, Math.min(s.finance.debt, a.amount));
       return true;
     }
-    case 'devolve': {
-      const t = TRAITS[a.trait];
-      if (!t || !s.traits[t.id] || t.rd) return false;
-      if (isHoldingChildren(s, t, CHILDREN[t.id] ?? [])) return false;
-      const cost = devolveCost(s, t);
-      if (cost > s.cash) return false;
-      s.cash -= cost;
-      if (s.traits[t.id] === 'evolved') s.evolvedCount[t.tab]--;
-      delete s.traits[t.id];
-      s.evolutionLog.push({ trait: t.id, day: s.day, how: 'devolved' });
-      s.devolvedCount[t.tab]++;
-      refreshStats(s);
+    case 'royalty':
+      if (!(a.rate >= 0 && a.rate <= 0.1)) return false;
+      s.finance.royaltyRate = a.rate;
       return true;
-    }
-    case 'pop': {
-      const index = s.bubbles.findIndex((b) => b.id === a.bubble);
-      if (index < 0) return false;
-      const b = s.bubbles[index];
-      s.bubbles.splice(index, 1);
-      addCash(s, b.value);
-      if (b.kind === 'blue') s.rival = Math.max(0, s.rival - rivalRequired(s) * 0.002);
-      s.feed.push({ t: 'cash', amount: b.value, u: b.u, v: b.v, kind: b.kind });
+    case 'hedge':
+      s.finance.hedged = a.on;
       return true;
-    }
+    case 'ipo':
+      return startIpo(s, a.big);
+    case 'kospi':
+      return moveToKospi(s);
+    case 'rights':
+      return rights(s, a.share);
+    case 'buyback':
+      return buyback(s, a.share);
+    case 'payout':
+      return setPayout(s, a.ratio);
+    case 'defend':
+      return defend(s, a.how);
+    case 'buyRival':
+      return refreshActive(s, buyRival(s, a.rival));
+    case 'approve':
+      return sign(s, a.id, (x) => applyAction(s, x));
+    case 'reject':
+      return turnDown(s, a.id);
+    case 'answer':
+      return answer(s, a.id, a.choice);
   }
+}
+
+function refreshActive(s: GameState, done: boolean): boolean {
+  if (done) s.totals.active = s.countries.filter((c) => c.mode !== 'none').length;
+  return done;
 }

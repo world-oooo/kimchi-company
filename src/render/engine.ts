@@ -14,12 +14,11 @@ import {
 } from 'pixi.js';
 import { COUNTRIES, COUNTRY_COUNT, MAP_ASPECT, WORLD } from '../data/world';
 import { Graphics } from 'pixi.js';
-import { FLAG, type Bubble, type GameState, type Transit } from '../sim/types';
+import type { GameState, Transit } from '../sim/types';
 import { MAP_FRAGMENT, MAP_VERTEX } from './mapShader';
 import { buildSeaGrid, routeLengths, seaRoute } from './sea';
-import { siteBadgeTexture, airportBadge, dotTexture, pinTexture, pixelTexture, planeTexture, portBadge, ringTexture, shipTexture } from './sprites';
+import { siteBadgeTexture, airportBadge, pixelTexture, planeTexture, portBadge, ringTexture, shipTexture } from './sprites';
 
-const PIN_BALL_OFFSET = 47;
 const CAPTION_LIFE = 2.6;
 const W = WORLD.width;
 const H = WORLD.height;
@@ -81,11 +80,6 @@ interface Trace {
 const TRACE_DAYS = 320;
 const MAX_TRACES = 170;
 
-interface BubbleView {
-  sprite: Sprite;
-  age: number;
-  base: number;
-}
 
 interface Effect {
   sprite: Sprite | Text;
@@ -95,7 +89,6 @@ interface Effect {
 }
 
 export interface EngineEvents {
-  onPopBubble?: (id: number) => void;
   onClickCountry?: (k: number, u: number, v: number) => void;
   onHoverCountry?: (k: number) => void;
 }
@@ -111,7 +104,6 @@ export class MapEngine {
   private transports = new Container();
   private markers = new Container();
   private labels = new Container();
-  private bubblesLayer = new Container();
   private fx = new Container();
 
   private ids!: Uint8Array;
@@ -122,9 +114,7 @@ export class MapEngine {
   private planeTex!: Texture;
   private shipTex!: Texture;
   private pixelTex!: Texture;
-  private dotTex!: Texture;
   private ringTex!: Texture;
-  private pinTex!: Record<Bubble['kind'], Texture>;
   private badgeTex!: { air: Texture; airClosed: Texture; sea: Texture; seaClosed: Texture };
   private informantTex!: Texture;
   private informantViews = new Map<number, Sprite>();
@@ -135,7 +125,6 @@ export class MapEngine {
   private knownTransits = new Set<number>();
 
   private transitViews = new Map<number, TransitView>();
-  private bubbleViews = new Map<number, BubbleView>();
   private effects: Effect[] = [];
   private markerSprites: { sprite: Sprite; country: number; kind: 'air' | 'sea' }[] = [];
   private labelViews = new Map<number, Text>();
@@ -231,17 +220,15 @@ export class MapEngine {
       },
     });
     const mesh = new Mesh({ geometry, shader });
-    this.world.addChild(mesh, this.traceLayer, this.markers, this.transports, this.labels, this.fx, this.bubblesLayer);
+    this.world.addChild(mesh, this.traceLayer, this.markers, this.transports, this.labels, this.fx);
     this.app.stage.addChild(this.world);
 
     this.planeTex = planeTexture();
     this.shipTex = shipTexture();
     this.pixelTex = pixelTexture();
-    this.dotTex = dotTexture();
     this.ringTex = ringTexture();
     const glyph = (name: string) => fetch(asset(`icons/${name}.webp`)).then((r) => r.blob()).then(createImageBitmap);
-    const [chili, jar, informant, hq, lab, factory, corp] = await Promise.all(['chili', 'jar', 'informant', 'hq', 'lab', 'factory', 'corp'].map(glyph));
-    this.pinTex = { orange: pinTexture('orange'), red: pinTexture('red', chili), blue: pinTexture('blue', jar) };
+    const [informant, hq, lab, factory, corp] = await Promise.all(['informant', 'hq', 'lab', 'factory', 'corp'].map(glyph));
     this.informantTex = siteBadgeTexture(informant, '#ffffff');
     this.siteTex = { hq: siteBadgeTexture(hq, '#ffe08a'), lab: siteBadgeTexture(lab, '#7fd4ff'), factory: siteBadgeTexture(factory, '#c9d4dc'), corp: siteBadgeTexture(corp, '#ff8d7d') };
     this.badgeTex = { air: airportBadge(false), airClosed: airportBadge(true), sea: portBadge(false), seaClosed: portBadge(true) };
@@ -352,23 +339,6 @@ export class MapEngine {
     return -1;
   }
 
-  private bubbleAt(sx: number, sy: number): number {
-    const game = this.getGame();
-    if (!game) return -1;
-    let best = -1;
-    let bestD = 34 * this.uiScale() + 4;
-    for (const b of game.bubbles) {
-      const px = b.u * W * this.zoom + this.x;
-      const py = b.v * H * this.zoom + this.y - PIN_BALL_OFFSET * this.uiScale() * this.pinSize(b);
-      const d = Math.hypot(px - sx, py - sy);
-      if (d < bestD) {
-        bestD = d;
-        best = b.id;
-      }
-    }
-    return best;
-  }
-
   private bindInput() {
     const el = this.app.canvas;
     el.style.touchAction = 'none';
@@ -393,12 +363,6 @@ export class MapEngine {
       this.moved = 0;
       this.lastPointer = p;
       this.velX = this.velY = 0;
-      // Bubbles fire on press, because they are moving targets and a click can feel late.
-      const id = this.bubbleAt(p[0], p[1]);
-      if (id >= 0) {
-        this.events.onPopBubble?.(id);
-        this.pointerDown = false;
-      }
     });
 
     el.addEventListener('pointermove', (e) => {
@@ -433,7 +397,7 @@ export class MapEngine {
           this.hover = k;
           this.events.onHoverCountry?.(k);
         }
-        el.style.cursor = this.bubbleAt(p[0], p[1]) >= 0 || k >= 0 ? 'pointer' : 'grab';
+        el.style.cursor = k >= 0 ? 'pointer' : 'grab';
       }
     });
 
@@ -512,7 +476,6 @@ export class MapEngine {
     this.updateTraces(game);
     this.updateInformants(game);
     this.updateSites(game);
-    this.updateBubbles(game, dt);
     this.updateMarkers(game);
     this.updateLabels();
     this.updateEffects(dt);
@@ -530,7 +493,8 @@ export class MapEngine {
       let loyal = 0;
       let switched = 0;
       if (c) {
-        const touched = c.i + c.d + c.c;
+        const touched = c.i + c.d;
+        // Our own reach only. A tenth of a country buying already reads as a real presence on the map.
         buzz = touched > 0 ? Math.max(0.02, Math.pow(touched / pop, 0.42)) : 0;
         loyal = c.d > 0 ? Math.pow(c.d / pop, 0.6) : 0;
         switched = c.c > 0 ? Math.pow(c.c / pop, 0.6) : 0;
@@ -664,7 +628,7 @@ export class MapEngine {
         if (site.kind === 'factory' && site.country === game.startCountry) continue;
         add(site.country, site.kind, site.readyOn <= game.day);
       }
-      for (const corp of game.corps) add(corp.country, 'corp', true);
+      for (const c of game.countries.keys()) if (c !== game.startCountry && (game.countries[c].mode === 'branch' || game.countries[c].mode === 'jv')) add(c, 'corp', true);
       for (const [k, marks] of byCountry) place(k, marks);
     }
     for (const [key, sprite] of this.siteViews) {
@@ -751,47 +715,6 @@ export class MapEngine {
   }
 
   // -------------------------------------------------------------------------------------------
-  // Bubbles
-  // -------------------------------------------------------------------------------------------
-  private pinSize(b: Bubble) {
-    return b.kind === 'red' ? 1.08 : 1;
-  }
-
-  private updateBubbles(game: GameState | null, dt: number) {
-    const seen = new Set<number>();
-    if (game) {
-      const now = this.getDayFloat();
-      const ui = this.uiScale();
-      for (const b of game.bubbles) {
-        seen.add(b.id);
-        let view = this.bubbleViews.get(b.id);
-        if (!view) {
-          const sprite = new Sprite(this.pinTex[b.kind]);
-          sprite.anchor.set(0.5, 0.97);
-          sprite.position.set(b.u * W, b.v * H);
-          this.bubblesLayer.addChild(sprite);
-          view = { sprite, age: 0, base: 0.48 * this.pinSize(b) };
-          this.bubbleViews.set(b.id, view);
-        }
-        view.age += dt;
-        // Drops in with an overshoot, bobs while waiting, flickers when about to vanish unseen.
-        const a = Math.min(1, view.age / 0.3);
-        const pop = 1 - Math.pow(1 - a, 3) + Math.sin(a * Math.PI) * 0.3;
-        const bob = 1 + Math.sin(this.elapsed * 3 + b.id) * 0.03;
-        const left = b.expires - now;
-        view.sprite.alpha = left < 3 ? 0.55 + 0.45 * Math.sin(this.elapsed * 14) : 1;
-        view.sprite.scale.set((view.base * ui * pop * bob) / this.zoom);
-      }
-    }
-    for (const [id, view] of this.bubbleViews) {
-      if (!seen.has(id)) {
-        view.sprite.destroy();
-        this.bubbleViews.delete(id);
-      }
-    }
-  }
-
-  // -------------------------------------------------------------------------------------------
   // Airport and port dots, which turn red and dim when closed
   // -------------------------------------------------------------------------------------------
   private buildMarkers() {
@@ -812,8 +735,10 @@ export class MapEngine {
   private updateMarkers(game: GameState | null) {
     const scale = (0.3 * this.uiScale() * Math.pow(this.zoom / this.minZoom(), 0.3)) / this.zoom;
     for (const m of this.markerSprites) {
-      const flags = game?.countries[m.country].flags ?? 0;
-      const closed = (flags & (m.kind === 'air' ? FLAG.AIRPORT : FLAG.PORT)) !== 0;
+      const c = game?.countries[m.country];
+      // The main screen is the Earth: only markets the company is in show their ports.
+      m.sprite.visible = !!c && c.mode !== 'none';
+      const closed = !!c && !!game && c.banUntil > game.day;
       const tex = m.kind === 'air' ? (closed ? this.badgeTex.airClosed : this.badgeTex.air) : closed ? this.badgeTex.seaClosed : this.badgeTex.sea;
       if (m.sprite.texture !== tex) m.sprite.texture = tex;
       m.sprite.scale.set(scale);
@@ -885,40 +810,6 @@ export class MapEngine {
     });
   }
 
-  popFx(tipU: number, tipV: number, amount: number, kind: Bubble['kind']) {
-    const u = tipU;
-    const v = tipV - (PIN_BALL_OFFSET * this.uiScale()) / (this.zoom * H);
-    const color = kind === 'orange' ? 0xffb347 : kind === 'red' ? 0xff4b45 : 0x5fe6e0;
-    this.ring(u, v, color, 34, 0.45);
-    const count = 12;
-    for (let i = 0; i < count; i++) {
-      const sprite = new Sprite(this.dotTex);
-      sprite.anchor.set(0.5);
-      sprite.tint = color;
-      sprite.position.set(u * W, v * H);
-      const angle = (i / count) * Math.PI * 2 + Math.random();
-      const speed = 26 + Math.random() * 30;
-      this.addEffect(sprite, 0.5 + Math.random() * 0.2, (e, t) => {
-        const eased = 1 - Math.pow(1 - t, 2.4);
-        e.sprite.position.set(u * W + (Math.cos(angle) * speed * eased) / this.zoom, v * H + (Math.sin(angle) * speed * eased) / this.zoom);
-        e.sprite.scale.set((0.2 * (1 - t)) / this.zoom);
-        e.sprite.alpha = 1 - t * t;
-      });
-    }
-    const label = new Text({
-      text: `+${amount}억`,
-      style: { fontFamily: 'Black Han Sans', fontSize: 26, fill: color, stroke: { color: 0x05080e, width: 5 } },
-      resolution: 2,
-    });
-    label.anchor.set(0.5);
-    label.position.set(u * W, v * H);
-    this.addEffect(label, 1, (e, t) => {
-      e.sprite.position.y = v * H - (38 * (1 - Math.pow(1 - t, 3))) / this.zoom;
-      e.sprite.scale.set(1 / this.zoom);
-      e.sprite.alpha = t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
-    });
-  }
-
   /** A short floating caption at a country, used for import bans and new markets. */
   caption(k: number, text: string, color: number) {
     // Words on the map are the exception. Late in a game this would otherwise bury everything.
@@ -953,8 +844,6 @@ export class MapEngine {
     this.knownTransits.clear();
     for (const t of this.traces) t.line.destroy();
     this.traces.length = 0;
-    for (const v of this.bubbleViews.values()) v.sprite.destroy();
-    this.bubbleViews.clear();
     for (const e of this.effects) e.sprite.destroy();
     this.effects.length = 0;
     this.dataBuf.fill(0);

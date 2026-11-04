@@ -6,6 +6,8 @@ import '@fontsource/ibm-plex-sans-kr/700.css';
 import '@fontsource/black-han-sans/400.css';
 import '@fontsource/noto-serif-kr/600.css';
 import './ui/styles.css';
+import './ui/office.css';
+import './ui/ceo.css';
 import { App } from './ui/App';
 import { audio } from './audio/audio';
 import { store } from './game/store';

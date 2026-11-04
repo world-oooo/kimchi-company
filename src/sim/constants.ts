@@ -1,264 +1,465 @@
-import type { Effects, EnvKey } from './types';
+// Every balance number in the simulation lives here. docs/조사.md says where each one came from and
+// which are plain game estimates.
+import type { CampaignId } from './types';
 
-/** Every balance number in the simulation lives here. */
-export const BASE_ENV: Record<EnvKey, number> = { poor: 1, rich: 0.35, urban: 1, rural: 1, humid: 1, arid: 1, hot: 0.45, cold: 0.45 };
-
-/** What the company has on day zero, before any upgrade. */
 export const FOUNDING = {
-  fx: { buzz: 1, trend: 0.5, env: { cold: 0.12, hot: 0.12 } } as Effects,
-  cash: 6,
+  /** Paid-in capital, 억. */
+  cash: 150,
   /** A kimchi maker does not start from one customer; it starts from its home town. */
-  customers: 100,
-  /** Sales at home run this much faster than the table says. */
-  homeSpread: 1.6,
+  customers: 60000,
+  regulars: 12000,
+  /** Tons a day at the first factory. Daesang's LA plant makes 8. */
+  factoryCap: 6,
+  factoryValue: 40,
+  /** 만 주, at a par value that makes the book worth what was paid in. */
+  shares: 300,
 } as const;
 
-export const SPREAD = {
-  base: 0.06,
-  perBuzz: 0.0095,
-  /** Sweep of remaining healthy people once a country is mostly loyal, so the end does not drag. */
-  mopLoyal: 0.45,
-  mopPower: 5,
-  /** Below this many people a group is rounded away. */
+/** Bass (1969) diffusion, per year. Published averages are p 0.03, q 0.38; game time runs about 3x faster. */
+export const DIFFUSION = {
+  p: 0.05,
+  pBrand: 0.9,
+  q: 1.05,
+  /** Years a customer takes to become a regular at a perfect taste score. */
+  loyalRate: 0.45,
+  /** Share of customers lost per year even when nothing is wrong. */
+  churn: 0.06,
+  /** How fast people leave once a market shrinks below what we hold, per day. */
+  shrink: 0.012,
+  /** Rivals grow at this rate per year toward their share. */
+  rival: 0.32,
   dust: 0.5,
 } as const;
 
-export const LOYALTY = {
-  scale: 0.00026,
-  power: 1.5,
-  healthShield: 0.4,
-  inspectionShield: 0.85,
+export const DEMAND = {
+  /** Kilos per year: someone who buys now and then, and a regular. */
+  customerKg: 1.2,
+  regularKg: 6,
+  /** Consumption scale at the poorest and richest incomes. */
+  incomeLow: 0.3,
+  incomeHigh: 1,
+  /** Where people already eat kimchi every day. */
+  homeBoost: 1.1,
+  /** Share of a market that could ever buy, at a perfect score. */
+  ceiling: 0.9,
+  tasteCurve: 1.7,
 } as const;
 
-export const CROSS = {
-  landBase: 0.05,
-  landTrait: 0.1,
-  closedBorder: 0.08,
-  hopBase: 0.0012,
-  hopTrait: 0.02,
-  /** How customers a country must feel before people carry it abroad. */
-  fracPower: 0.45,
-  /** Chance per day, at full world fear, that refugee boats reach a country still untouched. */
-  refugees: 0.018,
+export const PRICE = {
+  /** Won per kilo on the shelf, before tier and kimchi. */
+  shelfLow: 3600,
+  shelfHigh: 13000,
+  tierMul: [0.78, 1, 1.4] as readonly number[],
+  retailMargin: 0.34,
+  importerMargin: 0.34,
+  licensedRoyalty: 0.07,
+  /** Won per kilo of ingredients for plain cabbage kimchi in a normal year, and of packaging. Labour is on the payroll. */
+  material: 2200,
+  packaging: 260,
+  /** Won per kg by reefer. Base handling plus a full world of distance. */
+  freightBase: 140,
+  freightWorld: 1700,
 } as const;
 
-export const TRANSIT = {
-  airPerDay: 0.14,
-  seaPerDay: 0.05,
-  airDaysMin: 1.2,
-  airDaysPerWorld: 7,
-  seaDaysMin: 5,
-  seaDaysPerWorld: 42,
-  buzzBase: 0.62,
-  screening: 0.6,
-  seedChance: 0.8,
-  extraCustomers: 12,
-  maxActive: 30,
-} as const;
-
-export const DETECT = {
-  base: 0.0034,
-  perHype: 0.0028,
-  perAddict: 0.009,
-  scaleExp: 0.3,
-  loyaltyKick: 0.035,
-} as const;
-
-export const RIVAL = {
-  /** Research units needed for a rival at multiplier 1. */
-  required: 100,
-  /** Units per day at full funding with everyone alive. */
-  dailyAtFull: 1.26,
-  fundFloor: 0.26,
-  hypeWeight: 1 / 55,
-  addictWeight: 1 / 30,
-  fearWeight: 0.7,
-  martialBonus: 1.08,
-  inspectionBonus: 1.1,
-  treatBase: 0.03,
-  treatHealth: 0.07,
-  vaccinate: 0.015,
-  /** Treatment keeps getting faster after release, so a lost game does not drag. */
-  treatAccelDays: 35,
-  /** Share of switched customers who drift back each day once the rival has been pushed out. */
-  returnRate: 0.006,
-  returnLoyal: 8,
-  /** A country's last few leavers come back all at once, so a slow tail cannot hold up the ending. */
-  returnAll: 0.002,
-  /** A rival that has launched once and been pushed out comes back faster. */
-  relaunch: 1.5,
-  startDelayMin: 4,
-  startDelayMax: 14,
-} as const;
-
-export const GOV = {
-  panicRise: 0.03,
-  panicFall: 0.006,
-  buzzWeight: 0.55,
-  hypeWeight: 1 / 26,
-  addictWeight: 1 / 16,
-  loyalWeight: 3.4,
-  fearWeight: 0.62,
-  isolatedBonus: 0.3,
-  healthBonus: 0.35,
-  thresholds: { ALERT: 0.05, SCREENING: 0.11, CAMPAIGN: 0.2, INSPECTION: 0.3, AIRPORT: 0.4, PORT: 0.47, BORDER: 0.56, STREET: 0.62, MARTIAL: 0.8 },
-  conquestLoyal: 0.55,
-  campaignSpread: 0.9,
-  martialSpread: 0.72,
-  conqueredSpread: 1.12,
-} as const;
-
-export const CASH = {
-  tick: 0.12,
-  perCustomerLog: 0.038,
-  perLoyalLog: 0.04,
-  /** Income from simply having customers, so a quiet company that has finished spreading can still upgrade. */
-  perBaseLog: 0.03,
-  /** Sales actually coming in, per day, for a fully sold rich market of a hundred million at a perfect fit. */
-  revenue: 0.05,
-  hypeBoost: 1 / 45,
-  addictBoost: 1 / 60,
-  orangeBase: 0.15,
-  orangePerCountry: 0.003,
-  orangeMax: 0.27,
-  blueChance: 0.05,
-  orangeValue: 1,
-  /** Share of newly customers countries that pay out a red pin. 173 countries is a lot more than the genre expects. */
-  redChance: 0.55,
-  redValue: 1,
-  blueValue: 2,
-  bubbleLife: 14,
-  maxBubbles: 14,
+export const SHIPPING = {
+  /** Days from the factory: base plus map distance. The far side of the world is about 45. */
+  base: 3,
+  perWorld: 78,
+  freshFloor: 0.35,
 } as const;
 
 export const INFORMANT = {
-  baseSlots: 3,
-  cost: 3,
-  costStep: 1,
+  baseSlots: 2,
+  teamCost: 6,
+  maxTeams: 6,
   travelMin: 2,
   travelPerWorld: 6,
-  /** Days spent walking the shops before the report is written. */
-  researchMin: 14,
-  researchMax: 22,
+  /** cost, days of field work, how far off the report can be */
+  levels: {
+    1: { name: '문헌 조사', desc: '공개 통계와 수입 자료를 읽어요. 빠르고 싸지만 많이 틀려요.', cost: 1, days: 12, noise: 0.28 },
+    2: { name: '현장 조사', desc: '정보원이 매장을 돌고 사람을 만나요.', cost: 3, days: 30, noise: 0.14 },
+    3: { name: '소비자 패널', desc: '현지인 패널 시식 평가예요. 비싸지만 거의 정확해요.', cost: 9, days: 55, noise: 0.04 },
+  },
+  /** Extra error far from home, before experience in the region wears it down. */
+  distanceNoise: 0.12,
 } as const;
 
-export const MARKET = {
-  /** How much a market's taste differs from the table, game to game. */
-  jitter: 0.1,
-  /** Spread multiplier is rateBase + rateFit * fit, so a fit of 0.44 changes nothing. */
-  rateBase: 0.45,
-  rateFit: 1.25,
-  /** Conversion to regulars, the same way. */
-  loyalBase: 0.6,
-  loyalFit: 0.9,
-  /** Sales where the company has not shipped directly yet. */
-  importersOnly: 0.6,
-  /** Share of the spread lost to strong local makers. */
-  compDrag: 0.25,
-  spiceWeight: 0.6,
-  sourWeight: 0.28,
-  priceWeight: 0.12,
-  halalPenalty: 0.45,
-  plantPenalty: 0.5,
-  labelPenalty: 0.85,
-  /** Days from the nearest factory: base plus map distance. The far side of the world is about 45. */
-  travelBase: 3,
-  travelPerWorld: 78,
-  freshFloor: 0.4,
-  labBonus: 0.08,
-  shipFirst: 1,
-  shipAgain: 2,
-  openCustomers: 20,
+export const ENTRY = {
+  importerFee: 0.6,
+  licenseFee: 1.5,
+  /** Setup of a sales company: base + income + market size. */
+  branchBase: 3,
+  branchRich: 8,
+  branchPop: 2.4,
+  /** Monthly running cost before staff, the same shape. Staff are on the payroll. */
+  monthlyBase: 0.06,
+  monthlyRich: 0.35,
+  monthlyPop: 0.08,
+  /** Share of setup and running costs a joint venture partner pays, and the profit they take. */
+  jvShare: 0.5,
+  coverage: { none: 0, importer: 0.05, license: 0.34, jv: 0.1, branch: 0.1 } as Record<string, number>,
+  /** Cost of being a foreigner: extra overhead that decays with years in the market (Zaheer 1995). */
+  foreignPremium: 0.45,
+  foreignYears: 2.5,
+  /** Exit costs this share of what going in cost. */
+  exitCost: 0.4,
+  listing: 0.25,
+  regionalHqCost: 40,
+  regionalHqMonthly: 0.8,
+  /** Running costs in the region under a regional headquarters. */
+  regionalHqSaving: 0.28,
 } as const;
+
+/** coverage gained, share of sales given back as promotions, fee to get on the shelf. */
+export const CHANNELS: Record<string, { name: string; icon: string; coverage: number; trade: number; slotting: number; note: string }> = {
+  grocer: { name: '아시아 식품점', icon: 'stall', coverage: 0.05, trade: 0.03, slotting: 0.1, note: '한인과 아시아 교민이 먼저 사요' },
+  mart: { name: '대형마트', icon: 'supermarket', coverage: 0.32, trade: 0.16, slotting: 1.6, note: '입점비가 크고 판촉비를 계속 내요' },
+  club: { name: '창고형·편의점', icon: 'cartbox', coverage: 0.16, trade: 0.12, slotting: 1, note: '대용량이나 소포장이 필요해요' },
+  online: { name: '온라인', icon: 'laptop', coverage: 0.1, trade: 0.06, slotting: 0.3, note: '싸게 시작해요. 택배비가 들어요' },
+  food: { name: '식당·급식', icon: 'plate', coverage: 0.12, trade: 0.05, slotting: 0.5, note: '납품 단가는 낮아도 많이 나가요' },
+};
+export const CHANNEL_IDS = Object.keys(CHANNELS) as ('grocer' | 'mart' | 'club' | 'online' | 'food')[];
+
+export const AD = {
+  /** Monthly decay of goodwill. */
+  decay: 0.07,
+  /** Spend that buys half of the maximum monthly goodwill gain, for 10 million rich people. */
+  half: 0.9,
+  gain: 0.22,
+  /** Importers and licensees do their own marketing. */
+  unmanaged: 0.3,
+  spill: 0.002,
+} as const;
+
+/** One-off campaigns run from head office. Cost is a share of the last year's sales, at least `min` 억. */
+export const CAMPAIGNS: Record<CampaignId, { name: string; icon: string; regions: string[]; gain: number; cost: number; min: number; note: string }> = {
+  drama: { name: 'K-드라마 간접광고', icon: 'micstar', regions: ['eastasia', 'seasia', 'latam', 'mena'], gain: 0.08, cost: 0.02, min: 5, note: '아시아와 중남미에서 드라마 속 김치를 본 사람이 사러 와요' },
+  sns: { name: 'SNS 먹방 챌린지', icon: 'phoneheart', regions: ['northam', 'westeu', 'oceania'], gain: 0.07, cost: 0.015, min: 3, note: '북미, 유럽, 오세아니아의 젊은 소비자에게 퍼져요' },
+  sports: { name: '세계 스포츠 후원', icon: 'globemedal', regions: ['eastasia', 'seasia', 'southasia', 'mena', 'westeu', 'easteu', 'northam', 'latam', 'africa', 'oceania'], gain: 0.035, cost: 0.03, min: 10, note: '모든 권역의 인지도가 조금씩 올라요' },
+};
+export const CAMPAIGN_GAP = 360;
 
 export const SITES = {
-  factoryBase: 12,
-  factoryRich: 18,
-  factoryStep: 3,
-  factoryDays: 40,
-  /** Sales multiplier in a country with its own factory. */
-  factorySpread: 1.1,
-  labBase: 6,
-  labRich: 8,
-  labStep: 10,
-  labDays: 20,
-  /** R&D speed of a lab, by how rich its country is. */
+  factoryStep: 5,
+  /** 억 per ton a day, at the poorest and richest countries. LA: about 200억 for 5.5 t/day. */
+  capexLow: 6,
+  capexHigh: 14,
+  factoryDays: 270,
+  expandDays: 120,
+  /** Monthly upkeep as a share of book value, and months of straight-line depreciation. */
+  upkeep: 0.004,
+  lifeMonths: 180,
+  labBase: 10,
+  labRich: 18,
+  labStep: 8,
+  labDays: 90,
+  labMonthly: 0.3,
   labSpeedBase: 0.6,
-  labSpeedRich: 0.9,
+  labSpeedRich: 0.7,
+  /** Taste score gained in the region a lab sits in, from local adaptation. */
+  labBonus: 0.06,
 } as const;
 
-export const CORP = {
-  baseCost: 6,
-  richCost: 12,
-  popCost: 2,
-  /** Sales and regulation in a country with a local company. */
-  spread: 1.2,
-  panic: 0.85,
-  ipoPrice: 10000,
+export const ACQUIRE = {
+  base: 30,
+  perPop: 40,
+  /** Local strength removed, tons a day bought, and people who come along. */
+  compCut: 0.45,
+  cap: 6,
+  customers: 0.06,
+  /** Share of the price that is the plant; the rest is goodwill. */
+  plant: 0.5,
+} as const;
+
+// ---------------------------------------------------------------------------------------------
+// Production and the cold store
+// ---------------------------------------------------------------------------------------------
+export const STORE = {
+  /** Days kimchi keeps in a 0°C cold store (cut cabbage kimchi: 42 days at 0°C, 19 at 4°C). */
+  life: 40,
+  starter: 1.6,
+  ambient: 2.5,
+  maxAge: 120,
+  /** Days of demand in the cold store on the first day. */
+  startDays: 7,
+  /** What the plan aims to hold: tight, normal, ample. */
+  targets: [4, 7, 12] as readonly number[],
+  /** Days until suppliers are paid. */
+  payableDays: 30,
+  /** Days of shipments the plan looks back on. */
+  flowDays: 14,
+} as const;
+
+export const RAW = {
+  /** Korean cabbage basket by month. Highland summer cabbage peaks in September; autumn cabbage crashes it in November. */
+  homeMonths: [1.0, 0.98, 0.95, 0.93, 0.9, 0.95, 1.12, 1.38, 1.6, 1.2, 0.78, 0.84] as readonly number[],
+  worldSeason: 0.06,
+  noise: 0.012,
+  revert: 0.04,
+  shockDecay: 0.012,
+  /** Farmers take a premium for carrying the price risk. */
+  contractPremium: 1.08,
+  maxContract: 0.8,
+} as const;
+
+export const SEASON = {
+  /** Packaged kimchi demand by month. In East Asia people who give up making their own buy it in kimchi-making season. */
+  eastasia: [1.0, 0.95, 0.95, 0.95, 0.95, 0.97, 1.0, 1.02, 1.05, 1.1, 1.25, 1.15] as readonly number[],
+  other: [0.98, 0.96, 0.98, 1.0, 1.0, 0.97, 0.95, 0.95, 1.0, 1.02, 1.05, 1.12] as readonly number[],
+  /** Extra home demand per point the cabbage index stands above 1.2: buying beats making it. */
+  cabbage: 0.5,
+  wobble: 0.06,
+} as const;
+
+export const QUALITY = {
+  /** Chance a month, per running plant, of a food-safety problem at an average plant. */
+  monthly: 0.012,
+  hotAt: 0.92,
+  hot: 1.6,
+  haccp: 0.5,
+  cooldown: 120,
+} as const;
+
+// ---------------------------------------------------------------------------------------------
+// People
+// ---------------------------------------------------------------------------------------------
+export const PEOPLE = {
+  /** A vacant seat is covered by the chief executive at this skill. */
+  vacant: 0.3,
+  candidates: 3,
+  refreshDays: 90,
+  scoutCost: 1.5,
+  /** Of the first year's salary. */
+  headhunterFee: 0.3,
+  severance: 0.5,
+  /** 억 a year for an executive of skill 0 and 1. */
+  salaryLow: 0.5,
+  salaryHigh: 4.5,
+  /** About 15,000 people made 467,000 tons in 2018: a tenth of a ton each a day. */
+  workersPerTon: 10,
+  automation: 0.6,
+  /** Share of a plant's full crew kept on when it runs slow. */
+  minCrew: 0.3,
+  /** 억 a year for a factory worker at the poorest and richest incomes. */
+  workerLow: 0.06,
+  workerHigh: 0.42,
+  office: 1.4,
+  researcher: 1.5,
+  salesHome: 6,
+  salesBranch: 3,
+  salesChannel: 1,
+  salesAgent: 1,
+  rndPerLab: 8,
+  adminBase: 4,
+  adminPer: 40,
+  listedAdmin: 6,
+  globalBase: 2,
+  globalPerTeam: 3,
+  wages: [0.9, 1, 1.1, 1.2] as readonly number[],
+  unionAt: 120,
+  unionChance: 0.05,
+  strikeLow: 5,
+  strikeHigh: 15,
+  /** Chance a month that a rival comes for an executive. */
+  poach: 0.025,
+  /** Bonus on a year's salary when the plan is met. */
+  bonus: 0.3,
+  /** Shares in one option grant, as a share of those outstanding. */
+  optionGrant: 0.004,
+} as const;
+
+/** How far an executive at skill 1 (or 0) moves a number from where an average one leaves it. */
+export const EXEC_EFFECT = {
+  coverage: 0.12,
+  trade: 0.15,
+  slotting: 0.2,
+  ads: 0.3,
+  crew: 0.15,
+  forecast: 0.18,
+  incident: 0.5,
+  capex: 0.1,
+  rndDays: 0.25,
+  rndCost: 0.1,
+  rate: 0.3,
+  valuation: 0.1,
+  audit: 0.5,
+  intelDays: 0.2,
+  intelNoise: 0.3,
+  foreign: 0.25,
+  entry: 0.1,
+} as const;
+
+export const PROPOSAL = {
+  gapLow: 25,
+  gapHigh: 50,
+  life: 30,
+  /** Months of the current losses a new plant must leave covered by cash and the bank line. */
+  runway: 6,
+  rejectMood: 0.03,
+  approveMood: 0.02,
+} as const;
+
+// ---------------------------------------------------------------------------------------------
+// Money
+// ---------------------------------------------------------------------------------------------
+export const FINANCE = {
+  /** Days retailers take to pay. */
+  receivableDays: 45,
+  /** Head office running cost besides people, 억 a month: base, per country, per agent, and a share of sales. */
+  hqBase: 0.35,
+  hqPerCountry: 0.12,
+  hqPerAgent: 0.02,
+  hqRevenue: 0.012,
+  homeTax: 0.24,
+  /** Corporate tax abroad runs from low to high with income. */
+  taxLow: 0.15,
+  taxHigh: 0.28,
+  withholding: 0.1,
+  hedgeCost: 0.006,
+  /** Above this royalty the tax office starts to look (Coca-Cola and the like). */
+  safeRoyalty: 0.05,
+  auditPerYear: 0.5,
+  auditFine: 4,
+  rateBase: 0.045,
+  rateRisk: 0.07,
+  minLine: 60,
+  ebitdaLine: 3,
+  /** Banks lend against plant and receivables too (facility loans). */
+  assetLine: 0.4,
+  receivableLine: 0.3,
+  /** A plant can be financed up to this share of its cost with the plant itself as collateral, while
+   *  all debt stays within this many years of EBITDA. */
+  facilityShare: 0.6,
+  maxLeverage: 4,
+  /** Days over the credit line before the bank calls it. */
+  brokeDays: 45,
+  /** Corporate bond coupon: base plus a spread by credit grade, AAA .. D. Only BBB and better can issue. */
+  bondBase: 0.03,
+  bondSpread: [0.004, 0.006, 0.012, 0.03, 0.05, 0.07, 0.1, 0.12, 0.15, 0.2] as readonly number[],
+  bondGrade: 3,
+  bondYears: 3,
+} as const;
+
+export const CREDIT_NAMES = ['AAA', 'AA', 'A', 'BBB', 'BB', 'B', 'CCC', 'CC', 'C', 'D'] as const;
+
+export const FX = { noise: 0.0035, revert: 0.003 } as const;
+
+export const RAW_SHOCKS = { heat: [0.35, 0.65] as readonly number[] } as const;
+
+// ---------------------------------------------------------------------------------------------
+// Shares and governance
+// ---------------------------------------------------------------------------------------------
+export const EQUITY = {
+  rounds: {
+    A: { monthly: 3, yearly: 0, after: 180, stake: [0.15, 0.25] as readonly number[], seat: true },
+    B: { monthly: 10, yearly: 0, after: 360, stake: [0.12, 0.2] as readonly number[], seat: true },
+    pre: { monthly: 0, yearly: 80, after: 270, stake: [0.06, 0.1] as readonly number[], seat: false },
+  } as Record<string, { monthly: number; yearly: number; after: number; stake: readonly number[]; seat: boolean }>,
+  /** Sales multiple venture investors pay, for no growth and for doubling every year. */
+  psLow: 2,
+  psHigh: 8,
+  deadlineYears: 5,
+  offerDays: 30,
+  redeemPremium: 1.2,
+  extendShare: 0.1,
+  haggle: 1.2,
+  declineWait: 150,
+  ipo: {
+    months: 12,
+    profit: 20,
+    value: 90,
+    revenueAlt: 300,
+    valueAlt: 500,
+    prep: 3,
+    reviewDays: 90,
+    feeBig: 0.03,
+    feeSmall: 0.02,
+    sizes: [0.1, 0.2, 0.3] as readonly number[],
+    /** Offer price against the value analysts put on a share. */
+    discount: 0.8,
+    lockup: 180,
+    vcSell: 0.2,
+    /** The first day trades between 60% and 400% of the offer price (rule since June 2023). */
+    firstLow: 0.6,
+    firstHigh: 4,
+    retryDays: 180,
+  },
+  kospi: { cap: 10000, revenue: 1000, cost: 5, days: 90, mood: 0.08 },
+  rights: { shares: [0.1, 0.2] as readonly number[], discount: 0.15, gap: 360, mood: -0.06, approve: 45 },
+  buyback: { shares: [0.01, 0.03] as readonly number[], premium: 0.02, mood: 0.04 },
+  payouts: [0, 0.1, 0.2, 0.3, 0.5] as readonly number[],
+  confidence: { start: 70, warn: 40, ultimatum: 25, fire: 15, pull: 0.35 },
+  /** The board signs off big moves above this confidence. */
+  approve: 35,
+  raid: { founder: 0.4, exposed: 0.3, pb: 1.2, drop: 0.4, chance: 0.04, exposedChance: 0.05, buyLow: 0.01, buyHigh: 0.025, egmAt: 0.15, egmDays: 60, cooldown: 720 },
+  knight: { share: 0.1, discount: 0.1 },
+  persuadeCost: 2,
+  turnout: 0.6,
+  index: { vol: 0.011, drift: 0.05, crash: 0.0006 },
   drift: 0.05,
-  noise: 0.05,
-  moodDecay: 0.012,
-  /** Monthly payout in 억 at a stake of 100%, for a fully sold market of a hundred million rich people. */
-  dividend: 2.2,
-  dividendEvery: 30,
-  supportMood: 0.3,
-  supportGap: 30,
-  sellStep: 0.1,
-  sellFloor: 0.5,
-  sellHit: 0.94,
-  sellGap: 60,
-  /** Days at the lowest rating before the crisis lands on the CEO's desk. */
-  dangerDays: 45,
-  newsGap: 25,
+  noise: 0.02,
+  sentimentDecay: 0.006,
+  peLow: 8,
+  peHigh: 40,
+  bookFloor: 0.8,
+  salesFloor: 0.35,
+  /** Negative equity for this long means the watch list, and this long on it means delisting. */
+  sunkDays: 60,
+  watchDays: 180,
+  marks: [10000, 20000, 50000, 100000, 200000, 500000] as readonly number[],
+} as const;
+
+export const EARNINGS = {
+  releaseDelay: 7,
+  /** Beyond 10% either way the papers call it a surprise or a shock. */
+  surprise: 0.1,
+  revWeight: 0.32,
+  opWeight: 0.12,
+  maxUp: 0.15,
+  maxDown: 0.2,
+  levels: [0.92, 1, 1.12, 1.25] as readonly number[],
+  levelNames: ['보수적', '기본', '도전적', '공격적'] as readonly string[],
+  /** Day of the year the plan for next year is due. */
+  planDay: 330,
+  guidanceMood: 0.35,
+  credibilityStart: 0.6,
+} as const;
+
+export const RIVAL = {
+  /** Weight of local makers and named rivals against what we offer. */
+  compWeight: 0.32,
+  globalWeight: 0.42,
+  /** Monthly growth at home and in the focus region, how hard they chase where we grow, and slow spread elsewhere. */
+  home: 0.0022,
+  chase: 0.012,
+  spread: 0.0006,
+  cap: 0.6,
+  priceWar: 0.86,
+  priceWarDays: 150,
+  /** Takeover premium, plant size bought, and the home share above which the antitrust office says no. */
+  premium: 1.3,
+  factoryLow: 6,
+  factoryHigh: 30,
+  antitrust: 0.4,
+} as const;
+
+/** What we are playing for, checked every month. */
+export const GOAL = {
+  revenue: 20000,
+  countries: 50,
+  customers: 200000000,
+  starThree: 360 * 10,
+  starTwo: 360 * 15,
 } as const;
 
 /** What analysts say, worst first. */
 export const RATINGS = ['위험', '주의', '보통', '좋음', '매우 좋음'] as const;
-export const RATING_LINES = [0.28, 0.42, 0.58, 0.75] as const;
 export const OPINIONS = ['매도', '비중 축소', '중립', '매수', '강력 매수'] as const;
 
-export const COMPANY = {
-  ipoPrice: 10000,
-  baseValue: 10000,
-  shareValue: 62000,
-  loyalWeight: 1.6,
-  drift: 0.05,
-  noise: 0.024,
-  sentimentDecay: 0.008,
-  rivalPressure: 0.55,
-  lostPressure: 0.9,
-  raiseShares: 1.1,
-  raiseSentiment: 0.04,
-  raiseDiv: 2500,
-  raiseMin: 2,
-  raiseGapDays: 60,
-  dividendDiv: 6000,
-  dividendSentiment: 0.1,
-  dividendGapDays: 90,
-  /** Below this for delistDays puts the company on the watch list; watchDays there without recovering delists it. */
-  delistPrice: 2000,
-  delistDays: 30,
-  watchDays: 90,
-  recoverDays: 45,
-  /** Up this much in a month and the exchange starts warning about overheating. */
-  overheat: 0.6,
-  marks: [20000, 30000, 50000, 70000, 100000],
-  /** Won per person per day, only used to show revenue. */
-  customerSpend: 12,
-  loyalSpend: 30,
-} as const;
-
-export const END = {
-  /** Share of the world who must be regulars to win. The last stragglers do not decide a game. */
-  winShare: 0.999,
-  /** With the rival on sale, this few customers and this few people left to sell to is a lost game. */
-  lostCustomers: 0.0005,
-  lostUnreached: 0.002,
-} as const;
-
-export const TREND = { perDay: 0.0018, sizeBonus: 0.3 } as const;
-
-/** Days to win for 3 and 2 stars. */
-export const STARS = { three: 520, two: 800 } as const;
-export const HISTORY_EVERY = 4;
-export const NEWS_LOG_MAX = 60;
+export const MONTH = 30;
+export const QUARTER = 90;
+export const YEAR = 360;
+export const HISTORY_EVERY = 15;
+export const NEWS_LOG_MAX = 80;
+export const LEDGER_MAX = 120;
+export const TAPE_MAX = 720;

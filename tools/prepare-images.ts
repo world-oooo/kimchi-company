@@ -13,6 +13,11 @@ const SHEETS: Record<string, string[]> = {
   sheet5: ['medal', 'chef', 'ramen', 'probiotic', 'subbox', 'burger', 'chips', 'tray', 'mukbang', 'fridge', 'banchan', 'daily'],
   sheet6: ['park', 'globemedal', 'heartkimchi', 'coins', 'jar', 'customer', 'loyal', 'gavel', 'inspect', 'conquer', 'stock', 'briefcase'],
   sheet7: ['hq', 'lab', 'corp', 'informant', 'report', 'crate', 'halal', 'vegan', 'lowsalt', 'label', 'warn', 'thumbup'],
+  sheet8: ['bank', 'ledger', 'factorygear', 'warehouse', 'supermarket', 'cartbox', 'laptop', 'plate', 'contract', 'jv', 'exchange', 'taxslip'],
+  sheet9: ['billboard', 'survey', 'magnify', 'tastetest', 'pricedown', 'pricecrown', 'customs', 'payroll', 'recall', 'dividend', 'cabbage', 'globe'],
+  sheet10: ['boardtable', 'ballot', 'seal', 'holders', 'bell', 'invest', 'king', 'shield', 'activist', 'calendar', 'scale', 'hourglass'],
+  sheet11: ['fist', 'wage', 'smile', 'headhunt', 'worker', 'exec', 'orgchart', 'option', 'bond', 'rating', 'buyback', 'vote'],
+  sheet12: ['boxes', 'coldstore', 'farm', 'target', 'germ', 'microscope', 'forecast', 'pricewar', 'merger', 'candles', 'earnings', 'shift'],
 };
 
 mkdirSync('public/images/moments', { recursive: true });
@@ -54,6 +59,28 @@ for (const file of readdirSync('assets-src/specimens')) {
 }
 await convertFolder('assets-src/panels', 'public/images/panels', 1280, 76);
 await convertFolder('assets-src/thumbs', 'public/images/thumbs', 360, 78);
+mkdirSync('public/images/regions', { recursive: true });
+await convertFolder('assets-src/regions', 'public/images/regions', 960, 76);
+
+// Portrait sheets: 4 x 3 head-and-shoulders photos each, cut into squares numbered in reading order.
+mkdirSync('public/images/faces', { recursive: true });
+for (let sheet = 0; sheet < 3; sheet++) {
+  const path = `assets-src/faces/faces${sheet + 1}.png`;
+  if (!existsSync(path)) {
+    console.log('missing', path);
+    continue;
+  }
+  const meta = await sharp(path).metadata();
+  const cellW = Math.floor(meta.width! / 4);
+  const cellH = Math.floor(meta.height! / 3);
+  const side = Math.min(cellW, cellH);
+  for (let i = 0; i < 12; i++) {
+    const left = (i % 4) * cellW + Math.floor((cellW - side) / 2);
+    const top = Math.floor(i / 4) * cellH + Math.floor((cellH - side) / 2);
+    await sharp(path).extract({ left, top, width: side, height: side }).resize(256, 256).webp({ quality: 82, effort: 5 }).toFile(`public/images/faces/${sheet * 12 + i}.webp`);
+  }
+  console.log('faces', sheet + 1);
+}
 
 for (const [sheet, names] of Object.entries(SHEETS)) {
   const path = `assets-src/icons/${sheet}.png`;

@@ -24,6 +24,7 @@ export const won = (price: number) => `${Math.round(price).toLocaleString('ko-KR
 
 /** An amount given in 억 won: 3.2억, 1.2조 */
 export function eok(amount: number): string {
+  if (amount < 0) return `-${eok(-amount)}`;
   if (amount >= 10000) return `${(amount / 10000).toFixed(1).replace(/\.0$/, '')}조`;
   if (amount >= 100) return `${Math.round(amount).toLocaleString('ko-KR')}억`;
   return `${amount.toFixed(amount < 10 ? 1 : 0).replace(/\.0$/, '')}억`;

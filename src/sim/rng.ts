@@ -34,3 +34,8 @@ export function weighted(s: GameState, weights: ArrayLike<number>): number {
   for (let i = weights.length - 1; i >= 0; i--) if (weights[i] > 0) return i;
   return -1;
 }
+
+/** Roughly a standard normal draw: the sum of three uniforms, rescaled. */
+export function normal(s: GameState): number {
+  return (random(s) + random(s) + random(s) - 1.5) * 2;
+}

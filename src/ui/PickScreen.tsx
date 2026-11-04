@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { COUNTRIES } from '../data/world';
 import { useStore } from '../game/store';
-import { countryTags, Routes } from './CountryFacts';
+import { regionName } from '../sim/market';
 import { people } from './util';
 
 /** Moving head office before the company starts. Optional, reached from the name screen. */
@@ -21,7 +21,7 @@ export function PickScreen() {
       </button>
       <div className="pick-head">
         <h2>본사를 어느 나라에 둘까요?</h2>
-        <p className="pick-hint">본사 나라에서는 더 빨리 팔려요. 공항과 항구가 많은 나라는 세계로 빨리 나가요.</p>
+        <p className="pick-hint">첫 공장이 여기 서요. 잘사는 나라는 값을 잘 받지만 인건비가 비싸고, 김치를 아는 나라일수록 시작하기 쉬워요.</p>
       </div>
       {c && (
         <div className={`pick-card ${s.selected >= 0 ? 'chosen' : ''}`}>
@@ -29,11 +29,9 @@ export function PickScreen() {
             <strong>{c.name}</strong>
             <span>인구 {people(c.pop)}명</span>
             <span className="tags">
-              {countryTags(k).map((t) => (
-                <em key={t}>{t}</em>
-              ))}
+              <em>{regionName(k)}</em>
+              <em>1인 소득 ${Math.round(c.gdp).toLocaleString('en-US')}</em>
             </span>
-            <Routes k={k} game={null} />
           </div>
           {s.selected >= 0 && (
             <button className="btn primary" onClick={() => s.confirmPick()}>

@@ -11,7 +11,9 @@ export function NameScreen() {
   const [example] = useState(randomName);
   const ready = s.setup.name.trim().length > 0;
 
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
 
   const setName = (name: string) => {
     s.setup = { ...s.setup, name };
@@ -46,7 +48,7 @@ export function NameScreen() {
             }}
           />
         </div>
-        <p className="name-note">배추김치 한 가지로 시작해요. 연구소를 세우면 깍두기, 열무김치 같은 새 김치를 개발할 수 있어요.</p>
+        <p className="name-note">자본금 150억, 창업자 지분 100%, 하루 6톤 공장 하나, 배추김치 한 가지로 시작해요. 본부장을 영입해 결재하고, 투자를 받고, 상장해서 세계 1위 김치 회사로 키워요.</p>
         <div className="name-actions">
           <button
             type="button"

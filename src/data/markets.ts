@@ -1,5 +1,7 @@
 // What each market wants from kimchi. The structure comes from how Korean makers actually sell abroad
 // (docs/조사.md). The numbers are the game's own estimates, not measurements.
+import type { KimchiId } from '../sim/types';
+
 export type RegionId = 'eastasia' | 'seasia' | 'southasia' | 'mena' | 'westeu' | 'easteu' | 'northam' | 'latam' | 'africa' | 'oceania';
 
 export interface MarketProfile {
@@ -61,7 +63,7 @@ const REGION_OF: Record<RegionId, string[]> = {
 
 /** Where a market differs from its region. */
 const COUNTRY_PROFILE: Record<string, Partial<MarketProfile>> = {
-  KOR: { spice: 0.7, sour: 0.7, comp: 0.9, dish: '매일 밥상', rival: '집김치, 대기업 포장김치', note: '김치의 고향이에요. 포장김치 시장은 이미 꽉 찼어요.' },
+  KOR: { spice: 0.7, sour: 0.7, comp: 1.3, dish: '매일 밥상', rival: '집김치, 대기업 포장김치', note: '김치의 고향이에요. 포장김치 시장은 이미 꽉 찼어요.' },
   PRK: { note: '제재 때문에 돈이 오가기 어려워요.' },
   JPN: { spice: 0.2, sour: 0.15, comp: 0.85, dish: '밥반찬, 낫토 곁들임', rival: '아사즈케, 현지 기무치', note: '달고 덜 매운 현지 기무치가 시장을 쥐고 있어요. 수출 1위지만 줄어드는 시장이에요.' },
   CHN: { spice: 0.6, sour: 0.55, comp: 0.9, rival: '파오차이, 값싼 현지 김치', note: '값싼 현지 김치가 많고 파오차이 표기 문제가 있어요. 현지 생산 없이는 값을 못 맞춰요.' },
@@ -95,8 +97,54 @@ const HALAL = new Set(['IDN', 'MYS', 'BRN', 'BGD', 'PAK', 'AFG', 'SAU', 'ARE', '
 /** Countries with an EU-style labelling regime. */
 const STRICT_LABEL = new Set([...REGION_OF.westeu, 'POL', 'CZE', 'SVK', 'HUN', 'ROU', 'BGR', 'LTU', 'LVA', 'EST', 'HRV', 'SVN', 'CYP']);
 
+/**
+ * Kimchi a market is known or likely to take to, and kimchi it pushes away, before each game shakes these up.
+ * Korea, China (radish, Korean Journal study of Chinese residents) and the US (more fermented, more heat,
+ * and radish as the user's own example) lean on sources in docs/조사.md. The rest are game estimates.
+ */
+export const LEANS: Record<string, { love: KimchiId[]; hate?: KimchiId[] }> = {
+  KOR: { love: ['baechu', 'kkakdugi'] },
+  JPN: { love: ['baek', 'oisobagi'], hate: ['bul', 'mukeunji'] },
+  CHN: { love: ['kkakdugi', 'pa'], hate: ['baek'] },
+  TWN: { love: ['geotjeori', 'baek'] },
+  USA: { love: ['kkakdugi'], hate: ['geotjeori', 'dongchimi', 'mukeunji', 'gat', 'yeolmu', 'oisobagi'] },
+  CAN: { love: ['kkakdugi', 'baek'] },
+  MEX: { love: ['bul'], hate: ['baek', 'dongchimi'] },
+  BRA: { love: ['kkakdugi', 'bul'] },
+  GBR: { love: ['baechu', 'pa'] },
+  DEU: { love: ['mukeunji', 'gat'], hate: ['bul', 'geotjeori'] },
+  FRA: { love: ['baek', 'oisobagi'], hate: ['bul'] },
+  ITA: { love: ['baek', 'geotjeori'] },
+  ESP: { love: ['oisobagi', 'baek'] },
+  NLD: { love: ['baechu', 'baek'] },
+  POL: { love: ['mukeunji', 'chonggak'] },
+  RUS: { love: ['mukeunji', 'chonggak'] },
+  VNM: { love: ['geotjeori', 'gat'] },
+  THA: { love: ['bul', 'pa'], hate: ['baek', 'dongchimi'] },
+  IDN: { love: ['bul', 'cup'] },
+  MYS: { love: ['bul', 'yeolmu'] },
+  PHL: { love: ['kkakdugi', 'pa'] },
+  IND: { love: ['bul', 'yeolmu'], hate: ['baek', 'dongchimi'] },
+  SAU: { love: ['cup', 'baek'] },
+  ARE: { love: ['cup', 'oisobagi'] },
+  AUS: { love: ['baechu', 'kkakdugi'] },
+  NGA: { love: ['bul', 'cup'] },
+  ZAF: { love: ['pa', 'kkakdugi'] },
+};
+
+/**
+ * Duty on kimchi, as a share of landed cost, for what Korean law and trade deals roughly give.
+ * Everything here is a game estimate except the lean toward zero under Korea's FTAs; check a customs table before quoting it.
+ */
+const TARIFF_REGION: Record<RegionId, number> = { eastasia: 0.08, seasia: 0.05, southasia: 0.3, mena: 0.08, westeu: 0, easteu: 0.1, northam: 0, latam: 0.12, africa: 0.2, oceania: 0 };
+const TARIFF_COUNTRY: Record<string, number> = { CHN: 0.2, JPN: 0, TWN: 0.2, IND: 0.3, RUS: 0.15, BRA: 0.2, ARG: 0.25, NGA: 0.3, MEX: 0.2, TUR: 0.2 };
+export const tariffOf = (id: string) => TARIFF_COUNTRY[id] ?? TARIFF_REGION[regionOf.get(id)!];
+
 /** War, sanctions or runaway inflation make any investment shaky. */
 const UNSTABLE = new Set(['PRK', 'AFG', 'SYR', 'YEM', 'IRQ', 'LBY', 'SDN', 'SSD', 'SOM', 'CAF', 'COD', 'HTI', 'VEN', 'UKR', 'RUS', 'BLR', 'MMR', 'PSE', 'ERI', 'MLI', 'BFA', 'NER', 'TCD']);
+
+/** Where most households still make their own or a local version is everywhere. Game estimates. */
+const PACKAGED: Record<string, number> = { KOR: 0.28, PRK: 0.2, CHN: 0.6, JPN: 0.8 };
 
 const regionOf = new Map<string, RegionId>();
 for (const [region, ids] of Object.entries(REGION_OF)) for (const id of ids) regionOf.set(id, region as RegionId);
@@ -106,6 +154,8 @@ export interface Market extends MarketProfile {
   halal: boolean;
   strictLabel: boolean;
   unstable: boolean;
+  /** Share of the market that buys kimchi rather than making its own at home. */
+  packaged: number;
 }
 
 export function marketOf(id: string): Market {
@@ -118,6 +168,7 @@ export function marketOf(id: string): Market {
     halal: HALAL.has(id),
     strictLabel: STRICT_LABEL.has(id),
     unstable: UNSTABLE.has(id),
+    packaged: PACKAGED[id] ?? 1,
   };
 }
 

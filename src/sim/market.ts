@@ -1,435 +1,307 @@
-// The market side of the company: finding out what a country wants, sending it the right kimchi,
-// and putting down roots there with laboratories, factories and local companies.
-import { KIMCHI, KIMCHIS } from '../data/kimchis';
-import { REGION_NAMES } from '../data/markets';
-import { COUNTRIES } from '../data/world';
-import { CORP, INFORMANT, MARKET, RATING_LINES, RATINGS, SITES } from './constants';
-import { pushNews } from './news';
-import { chance, random, range } from './rng';
-import { enterMarket, MARKETS, pointIn } from './spread';
-import { freeLab, labSpeed, rivalFraction } from './stats';
-import { wrapDistance } from './transit';
-import { FLAG, SITE, type Corp, type GameState, type KimchiId, type SiteKind, type TraitDef } from './types';
+// One country as a market: what its people like, how far our shelves reach, what a kilo earns, and
+// how far that lets us grow. Everything the player decides about a country ends up in these numbers.
+import { KIMCHI, KIMCHI_INDEX, KIMCHIS } from '../data/kimchis';
+import { LEANS, marketOf, REGION_NAMES, tariffOf } from '../data/markets';
+import { COUNTRIES, WORLD, MAP_ASPECT } from '../data/world';
+import { pick, random } from './rng';
+import { AD, CHANNELS, DEMAND, ENTRY, EXEC_EFFECT, PRICE, RIVAL, SHIPPING, SITES } from './constants';
+import { boost } from './effects';
+import { materialIndex, seasonDemand } from './production';
+import type { CountryState, GameState, KimchiId } from './types';
+
+export const MARKETS = COUNTRIES.map((c) => marketOf(c.id));
+
+const INCOME = COUNTRIES.map((c) => Math.max(0, Math.min(1, (Math.log10(Math.max(300, c.gdp)) - 2.9) / 2)));
+/** 0 is the poorest country in the data, 1 is about Switzerland. */
+export const income = (k: number) => INCOME[k];
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+export const regionName = (k: number) => REGION_NAMES[MARKETS[k].region];
+export const hasDone = (s: GameState, id: string) => !!s.done[id];
+export const hasProduct = (s: GameState, id: KimchiId) => id === 'baechu' || !!s.done[`p_${id}`];
 
 // ---------------------------------------------------------------------------------------------
-// How well a kimchi suits a market
+// Taste
 // ---------------------------------------------------------------------------------------------
-export function hasProduct(s: GameState, id: KimchiId): boolean {
-  return id === s.kimchi || !!s.traits[`p_${id}`];
+/** Each game shakes the tables up a little, so a report is always worth reading. */
+export function rollPrefs(s: GameState, k: number, regionLoves: Record<string, KimchiId[]>): number[] {
+  const m = MARKETS[k];
+  const def = COUNTRIES[k];
+  const lean = LEANS[def.id];
+  const prefs = KIMCHIS.map((p) => {
+    const spice = 1 - Math.min(1, Math.abs(p.spice - m.spice) * 1.5);
+    const sour = 1 - Math.min(1, Math.abs(p.sour - m.sour) * 1.3);
+    let v = 0.12 + 0.34 * spice + 0.14 * sour;
+    if (p.cool) v += 0.1 * def.hot;
+    return v;
+  });
+  const set = (id: KimchiId, v: number) => {
+    prefs[KIMCHI_INDEX[id]] = v;
+  };
+  for (const id of regionLoves[m.region]) prefs[KIMCHI_INDEX[id]] += 0.14;
+  for (let i = 0; i < prefs.length; i++) prefs[i] += (random(s) - 0.5) * 0.14;
+
+  // One game in four the market has moved on from what everyone assumed.
+  const loves = [...(lean?.love ?? [])];
+  if (!loves.length || random(s) < 0.25) loves[0] = pick(s, KIMCHIS).id;
+  loves.forEach((id, i) => set(id, (i === 0 ? 0.86 : 0.68) + random(s) * 0.14));
+  for (const id of lean?.hate ?? []) if (!loves.includes(id)) set(id, 0.06 + random(s) * 0.14);
+  return prefs.map(clamp01);
 }
 
-/** Days this kimchi keeps on the way to the shop. Worth more with every technique that slows the fermentation clock. */
 export function shelfDays(s: GameState, id: KimchiId): number {
   let days = KIMCHI[id].shelf;
-  if (s.traits.coldchain) days *= 1.3;
-  if (s.traits.starter) days *= 1.6;
-  if (s.traits.ambient) days *= 2.5;
+  if (s.done.coldchain) days *= 1.25;
+  if (s.done.starter) days *= 1.6;
+  if (s.done.ambient) days *= 2.5;
   return days;
 }
 
-const shippingDays = (from: number, to: number) => (from === to ? 0 : MARKET.travelBase + wrapDistance(COUNTRIES[from].label as unknown as [number, number], COUNTRIES[to].label as unknown as [number, number]) * MARKET.travelPerWorld);
+export function wrapDistance(a: readonly number[], b: readonly number[]): number {
+  let dx = Math.abs(a[0] - b[0]);
+  if (dx > 0.5) dx = 1 - dx;
+  return Math.hypot(dx, (a[1] - b[1]) * 0.45);
+}
 
-export const readyFactories = (s: GameState) => s.sites.filter((x) => x.kind === 'factory' && x.readyOn <= s.day).map((x) => x.country);
+export const worldDistance = (from: number, to: number) => (from === to ? 0 : wrapDistance(COUNTRIES[from].label, COUNTRIES[to].label));
+export const shippingDays = (from: number, to: number) => (from === to ? 0 : SHIPPING.base + worldDistance(from, to) * SHIPPING.perWorld);
 
-/** The factory closest to a market, which is where its kimchi ships from. */
+export const readyFactories = (s: GameState) => s.sites.filter((x) => x.kind === 'factory' && x.readyOn <= s.day);
+
 export function nearestFactory(s: GameState, k: number): number {
   let best = s.startCountry;
   let bestDays = shippingDays(best, k);
   for (const f of readyFactories(s)) {
-    const days = shippingDays(f, k);
+    const days = shippingDays(f.country, k);
     if (days < bestDays) {
-      best = f;
+      best = f.country;
       bestDays = days;
     }
   }
   return best;
 }
 
-export const travelDays = (s: GameState, k: number) => shippingDays(nearestFactory(s, k), k);
-
-export function fitOf(s: GameState, k: number, id: KimchiId): number {
-  const p = KIMCHI[id];
-  const m = MARKETS[k];
-  const c = s.countries[k];
-  const def = COUNTRIES[k];
-  const spice = 1 - Math.min(1, Math.abs(p.spice - c.spice) * 1.4);
-  const sour = 1 - Math.min(1, Math.abs(p.sour - c.sour) * 1.2);
-  const price = 1 - Math.min(1, Math.abs(p.price - def.rich));
-  // Squared, because a market does not half like a food. Close is fine, far off nobody buys twice.
-  let fit = (MARKET.spiceWeight * spice + MARKET.sourWeight * sour + MARKET.priceWeight * price) ** 2;
-  if (m.halal && !s.traits.halal) fit *= MARKET.halalPenalty;
-  if (p.jeotgal && !s.traits.plant) fit *= 1 - MARKET.plantPenalty * m.plant;
-  if (m.strictLabel && !s.traits.label) fit *= MARKET.labelPenalty;
-  fit *= freshness(s, k, id);
-  if (p.cool) fit += 0.1 * def.hot;
-  if (s.sites.some((x) => x.kind === 'lab' && x.readyOn <= s.day && MARKETS[x.country].region === m.region)) fit += MARKET.labBonus;
-  if (s.traits.sliced && (m.region === 'westeu' || m.region === 'northam' || m.region === 'oceania')) fit += 0.08;
-  if (s.traits.lowsalt && def.rich > 0.7) fit += 0.06;
-  if (s.traits.carrot && (m.region === 'westeu' || m.region === 'easteu')) fit += 0.12;
-  if (s.traits.coriander && (m.region === 'latam' || m.region === 'seasia')) fit += 0.12;
-  if (s.traits.spread && (m.region === 'westeu' || m.region === 'northam')) fit += 0.1;
-  return Math.max(0.05, Math.min(1, fit));
-}
-
 export function freshness(s: GameState, k: number, id: KimchiId): number {
-  const travel = travelDays(s, k);
-  return travel <= 0 ? 1 : Math.max(MARKET.freshFloor, Math.min(1, shelfDays(s, id) / travel));
+  const days = shippingDays(nearestFactory(s, k), k);
+  return days <= 0 ? 1 : Math.max(SHIPPING.freshFloor, Math.min(1, shelfDays(s, id) / days));
 }
 
-export const onSale = (s: GameState, k: number): KimchiId => s.countries[k].sent ?? s.kimchi;
-
-export function refreshFit(s: GameState) {
-  for (let k = 0; k < s.countries.length; k++) s.countries[k].fit = fitOf(s, k, onSale(s, k));
-}
-
-export interface ProductFit {
-  id: KimchiId;
-  fit: number;
-  owned: boolean;
-  developing: boolean;
-}
-
-/** Every kimchi for this market, best first. Used by the report and by the bot. */
-export function rankProducts(s: GameState, k: number): ProductFit[] {
-  return KIMCHIS.map((p) => ({ id: p.id, fit: fitOf(s, k, p.id), owned: hasProduct(s, p.id), developing: s.devs.some((d) => d.trait === `p_${p.id}`) })).sort((a, b) => b.fit - a.fit);
-}
-
-// ---------------------------------------------------------------------------------------------
-// How risky a market is to put money into
-// ---------------------------------------------------------------------------------------------
-/** 0 is safe, 1 is reckless. Income, local competition and whether the place is at war or under sanctions. */
-export function marketRisk(k: number): number {
+/** How much people here would really like this kimchi from us, today. */
+export function tasteScore(s: GameState, k: number, id: KimchiId): number {
   const m = MARKETS[k];
-  return Math.min(1, 0.5 * (1 - COUNTRIES[k].rich) + 0.3 * m.comp + (m.unstable ? 0.4 : 0));
+  const c = s.countries[k];
+  let v = c.prefs[KIMCHI_INDEX[id]];
+  if (KIMCHI[id].jeotgal && !s.done.plant) v *= 1 - 0.5 * m.plant;
+  v *= freshness(s, k, id);
+  if (s.sites.some((x) => x.kind === 'lab' && x.readyOn <= s.day && MARKETS[x.country].region === m.region)) v += SITES.labBonus;
+  if (s.done.sliced && (m.region === 'westeu' || m.region === 'northam' || m.region === 'oceania')) v += 0.06;
+  if (s.done.lowsalt && income(k) > 0.75) v += 0.04;
+  if (s.done.carrot && (m.region === 'westeu' || m.region === 'easteu')) v += 0.08;
+  if (s.done.coriander && (m.region === 'latam' || m.region === 'seasia')) v += 0.08;
+  return clamp01(v);
 }
 
-export const riskRating = (k: number) => {
-  const risk = marketRisk(k);
-  return risk < 0.3 ? 3 : risk < 0.5 ? 2 : risk < 0.7 ? 1 : 0;
+/** The best thing on the shelf, with a little credit for choice. */
+export function appealOf(s: GameState, k: number): number {
+  const line = s.countries[k].lineup;
+  if (!line.length) return 0;
+  const scores = line.map((id) => tasteScore(s, k, id));
+  const best = Math.max(...scores);
+  const choice = scores.filter((v) => v >= best - 0.15).length - 1;
+  return clamp01(best + 0.025 * choice);
+}
+
+export function priceFit(s: GameState, k: number): number {
+  const c = s.countries[k];
+  const ideal = income(k) * 1.6 + c.thrift * 0.5;
+  return Math.max(0.3, 1 - 0.3 * Math.abs(c.tier - ideal));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reach
+// ---------------------------------------------------------------------------------------------
+export const certMissing = (s: GameState, k: number) => {
+  const m = MARKETS[k];
+  return { halal: m.halal && !s.done.halal, label: m.strictLabel && !s.done.label };
 };
 
-// ---------------------------------------------------------------------------------------------
-// Informants: send one, wait, read the report
-// ---------------------------------------------------------------------------------------------
-export const informantLimit = (s: GameState) => INFORMANT.baseSlots + s.stats.informants;
-export const informantCost = (s: GameState) => INFORMANT.cost + INFORMANT.costStep * s.informants.length;
-export const informantIn = (s: GameState, k: number) => s.informants.find((a) => a.country === k);
-
-export function canSendInformant(s: GameState, k: number): boolean {
-  if (s.status !== 'playing' || k < 0 || informantIn(s, k)) return false;
-  // Head office knows its own market.
-  if (k === s.startCountry) return false;
-  return s.informants.length < informantLimit(s) && informantCost(s) <= s.cash;
-}
-
-export function sendInformant(s: GameState, k: number): boolean {
-  if (!canSendInformant(s, k)) return false;
-  const [hu, hv] = COUNTRIES[s.startCountry].label;
-  const [u, v] = COUNTRIES[k].label;
-  const travel = Math.ceil(INFORMANT.travelMin + Math.hypot(u - hu, (v - hv) * 0.62) * INFORMANT.travelPerWorld);
-  const research = range(s, INFORMANT.researchMin, INFORMANT.researchMax) * Math.max(0.3, 1 - s.stats.reportSpeed);
-  s.cash -= informantCost(s);
-  s.informants.push({ id: s.nextId++, country: k, depart: s.day, arrive: s.day + travel, reportOn: s.day + travel + Math.round(research) });
-  return true;
-}
-
-export function recallInformant(s: GameState, k: number): boolean {
-  const i = s.informants.findIndex((a) => a.country === k);
-  if (i < 0) return false;
-  s.informants.splice(i, 1);
-  return true;
-}
-
-export function stepInformants(s: GameState) {
-  for (let i = s.informants.length - 1; i >= 0; i--) {
-    const a = s.informants[i];
-    if (s.day === a.arrive) s.feed.push({ t: 'informantArrived', country: a.country });
-    if (s.day < a.reportOn) continue;
-    s.informants.splice(i, 1);
-    s.countries[a.country].report = s.day;
-    s.reportQueue.push(a.country);
-    s.feed.push({ t: 'report', country: a.country });
-  }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Sending kimchi
-// ---------------------------------------------------------------------------------------------
-export const shipCost = (s: GameState, k: number) => (s.countries[k].firstDay >= 0 && s.countries[k].sent ? MARKET.shipAgain : MARKET.shipFirst);
-
-/** Head office decides for its own market; elsewhere it takes a report to know what to send. */
-export const knowsMarket = (s: GameState, k: number) => k === s.startCountry || s.countries[k].report >= 0;
-
-export function importBlocked(s: GameState, k: number): boolean {
+export function coverageOf(s: GameState, k: number): number {
   const c = s.countries[k];
-  if (c.sites & SITE.FACTORY) return false;
-  const air = COUNTRIES[k].airports.length > 0 && !(c.flags & FLAG.AIRPORT);
-  const sea = COUNTRIES[k].ports.length > 0 && !(c.flags & FLAG.PORT);
-  const land = COUNTRIES[k].neighbors.length > 0 && !(c.flags & FLAG.BORDER);
-  return !air && !sea && !land;
+  if (c.mode === 'none') return 0;
+  if (c.banUntil > s.day && !hasFactory(s, k)) return 0;
+  let v = ENTRY.coverage[c.mode];
+  if (c.mode === 'jv' || c.mode === 'branch') for (const id of c.channels) v += CHANNELS[id].coverage;
+  // A licensee has its own trucks and sells in its own shops, but the rules apply to it as well.
+  const missing = certMissing(s, k);
+  if (missing.halal) v *= 0.45;
+  if (missing.label) v *= 0.72;
+  if (s.done.ambient && income(k) < 0.45) v *= 1.2;
+  if (c.mode === 'jv' || c.mode === 'branch') v *= boost(s, 'sales', EXEC_EFFECT.coverage);
+  return Math.min(0.9, v);
 }
 
-export function canShip(s: GameState, k: number, id: KimchiId): boolean {
-  if (s.status !== 'playing' || !knowsMarket(s, k) || !hasProduct(s, id)) return false;
-  if (importBlocked(s, k) || s.shipments.some((x) => x.country === k)) return false;
-  if (s.countries[k].sent === id || (s.countries[k].sent === null && id === s.kimchi && s.countries[k].firstDay >= 0)) return false;
-  return shipCost(s, k) <= s.cash;
+export const hasFactory = (s: GameState, k: number) => s.sites.some((x) => x.kind === 'factory' && x.country === k && x.readyOn <= s.day);
+
+// ---------------------------------------------------------------------------------------------
+// Competition and how far the market can go
+// ---------------------------------------------------------------------------------------------
+/** How strong the named rivals are together in a region, 0..1. */
+export function regionRival(s: GameState, region: string): number {
+  let v = 0;
+  for (const r of s.rivals) if (!r.acquired) v += r.presence[region] ?? 0;
+  return Math.min(1, v);
 }
 
-export function ship(s: GameState, k: number, id: KimchiId): boolean {
-  if (!canShip(s, k, id)) return false;
-  const from = nearestFactory(s, k);
-  const days = Math.max(1, Math.ceil(shippingDays(from, k)));
-  s.cash -= shipCost(s, k);
-  s.shipments.push({ id: s.nextId++, country: k, product: id, from, depart: s.day, arrive: s.day + days });
-  addVisibleCargo(s, from, k, days);
-  return true;
+export function rivalStrength(s: GameState, k: number): number {
+  return s.countries[k].comp * RIVAL.compWeight + regionRival(s, MARKETS[k].region) * RIVAL.globalWeight;
 }
 
-/** Puts a real ship or plane on the map for the shipment, when the route has one. */
-function addVisibleCargo(s: GameState, from: number, to: number, days: number) {
-  const a = COUNTRIES[from];
-  const b = COUNTRIES[to];
-  const bySea = a.ports.length > 0 && b.ports.length > 0;
-  const byAir = a.airports.length > 0 && b.airports.length > 0;
-  if (!bySea && !byAir) return;
-  const kind = bySea ? 'sea' : 'air';
-  const pointsA = bySea ? a.ports : a.airports;
-  const pointsB = bySea ? b.ports : b.airports;
-  s.transits.push({ id: s.nextId++, kind, from, to, fromPt: Math.floor(random(s) * pointsA.length), toPt: Math.floor(random(s) * pointsB.length), depart: s.day, arrive: s.day + days, customers: false });
-}
-
-export function stepShipments(s: GameState) {
-  for (let i = s.shipments.length - 1; i >= 0; i--) {
-    const sh = s.shipments[i];
-    if (s.day < sh.arrive) continue;
-    s.shipments.splice(i, 1);
-    arrive(s, sh.country, sh.product);
-  }
-}
-
-function arrive(s: GameState, k: number, id: KimchiId) {
+/** Share of kimchi buyers who would pick us over the others, 0..1 (attraction model). */
+export function shareOf(s: GameState, k: number): number {
   const c = s.countries[k];
-  const name = COUNTRIES[k].name;
-  const region = MARKETS[k].region;
-  const opened = c.firstDay < 0;
-  c.sent = id;
-  // Distributors in the same region take the same product until head office knows better.
-  for (let n = 0; n < s.countries.length; n++) {
-    if (n !== k && MARKETS[n].region === region && s.countries[n].report < 0 && n !== s.startCountry) s.countries[n].sent = id;
-  }
-  refreshFit(s);
-  if (c.i <= 0 && c.h > 0) {
-    const [u, v] = pointIn(s, k);
-    enterMarket(s, k, u, v, { count: MARKET.openCustomers });
-  }
-  pushNews(s, opened ? `${s.name}, ${name}에 ${KIMCHI[id].name} 첫 물량 도착` : `${name} 매장 진열대, ${s.name} ${KIMCHI[id].name}으로 교체`, 1, k);
-  s.feed.push({ t: 'shipment', country: k, product: id, opened });
+  const u = c.appeal * (0.45 + c.brand) * priceFit(s, k);
+  const r = rivalStrength(s, k);
+  return u + r > 0 ? u / (u + r) : 0;
 }
 
-export const regionName = (k: number) => REGION_NAMES[MARKETS[k].region];
-
-// ---------------------------------------------------------------------------------------------
-// Laboratories and factories
-// ---------------------------------------------------------------------------------------------
-export const hasSite = (s: GameState, kind: SiteKind, k: number) => s.sites.some((x) => x.kind === kind && x.country === k);
-const siteCount = (s: GameState, kind: SiteKind) => s.sites.filter((x) => x.kind === kind && x.country !== s.startCountry).length + (kind === 'lab' && hasSite(s, 'lab', s.startCountry) ? 1 : 0);
-
-export function siteCost(s: GameState, kind: SiteKind, k: number): number {
-  const rich = COUNTRIES[k].rich;
-  return kind === 'factory' ? Math.round(SITES.factoryBase + SITES.factoryRich * rich + SITES.factoryStep * siteCount(s, kind)) : Math.round(SITES.labBase + SITES.labRich * rich + SITES.labStep * siteCount(s, kind));
+export function modMul(s: GameState, k: number): number {
+  let mul = 1;
+  for (const m of s.mods) if (m.country === -1 || m.country === k) mul *= m.mul;
+  return mul;
 }
 
-export function canBuild(s: GameState, kind: SiteKind, k: number): boolean {
-  if (s.status !== 'playing' || k < 0 || hasSite(s, kind, k)) return false;
-  if (kind === 'factory' && !knowsMarket(s, k)) return false;
-  return siteCost(s, kind, k) <= s.cash;
-}
-
-export function build(s: GameState, kind: SiteKind, k: number): boolean {
-  if (!canBuild(s, kind, k)) return false;
-  s.cash -= siteCost(s, kind, k);
-  s.sites.push({ kind, country: k, readyOn: s.day + (kind === 'factory' ? SITES.factoryDays : SITES.labDays) });
-  return true;
-}
-
-export function stepSites(s: GameState) {
-  for (const site of s.sites) {
-    if (site.readyOn !== s.day) continue;
-    const c = s.countries[site.country];
-    c.sites |= site.kind === 'lab' ? SITE.LAB : SITE.FACTORY;
-    refreshFit(s);
-    const name = COUNTRIES[site.country].name;
-    pushNews(s, site.kind === 'lab' ? `${s.name}, ${name}에 김치 연구소 개소` : `${s.name}, ${name} 김치 공장 준공`, 1, site.country);
-    s.feed.push({ t: 'built', kind: site.kind, country: site.country });
-    if (site.kind === 'factory' && !s.worldFirst.factory) {
-      s.worldFirst.factory = s.day;
-      s.feed.push({ t: 'moment', id: 'factory_open', country: site.country });
-    }
-  }
-}
-
-/** Starts laboratory work on the fastest free bench. The caller has already charged for it. */
-export function startDev(s: GameState, t: TraitDef) {
-  const lab = freeLab(s)!;
-  s.devs.push({ trait: t.id, lab, start: s.day, done: s.day + Math.ceil(t.rd! / labSpeed(lab)) });
-}
-
-// ---------------------------------------------------------------------------------------------
-// Local companies
-// ---------------------------------------------------------------------------------------------
-export const corpIn = (s: GameState, k: number) => s.corps.find((x) => x.country === k);
-export const corpName = (s: GameState, k: number) => `${s.name} ${COUNTRIES[k].name}`;
-
-export function corpCost(k: number): number {
-  const def = COUNTRIES[k];
-  return Math.round(CORP.baseCost + CORP.richCost * def.rich + CORP.popCost * Math.log10(1 + def.pop / 1e6));
-}
-
-export function canFound(s: GameState, k: number): boolean {
-  if (s.status !== 'playing' || k < 0 || corpIn(s, k) || k === s.startCountry) return false;
-  return s.countries[k].report >= 0 && corpCost(k) <= s.cash;
-}
-
-export function found(s: GameState, k: number): boolean {
-  if (!canFound(s, k)) return false;
-  s.cash -= corpCost(k);
-  const c = s.countries[k];
-  c.sites |= SITE.CORP;
-  s.corps.push({ country: k, founded: s.day, price: CORP.ipoPrice, history: [CORP.ipoPrice], peak: CORP.ipoPrice, stake: 1, mood: 0, rating: 2, dangerDays: 0, nextDeal: s.day + CORP.supportGap, newsDay: s.day });
-  if (c.i <= 0 && c.h > 0) {
-    const [u, v] = pointIn(s, k);
-    enterMarket(s, k, u, v, { count: MARKET.openCustomers });
-  }
-  pushNews(s, `${corpName(s, k)} 설립. 현지 증시에 상장해요`, 1, k);
-  s.feed.push({ t: 'corpFounded', country: k });
-  if (s.corps.length === 1) s.feed.push({ t: 'moment', id: 'corp_open', country: k });
-  return true;
-}
-
-const corpShare = (s: GameState, k: number) => {
-  const c = s.countries[k];
-  return Math.min(1, (c.i + 1.6 * c.d) / COUNTRIES[k].pop);
-};
-
-/** How the local business is really going, 0..1. Everything the analysts look at. */
-export function corpScore(s: GameState, corp: Corp): number {
-  const k = corp.country;
+/** People who could end up buying from us with things as they are right now. */
+export function potentialOf(s: GameState, k: number): number {
   const c = s.countries[k];
   const pop = COUNTRIES[k].pop;
-  const momentum = Math.min(1, ((c.newI + c.newD) / pop) * 300);
-  const threat = s.rivalDeployed ? 1 : s.rivalStarted ? Math.min(1, rivalFraction(s)) ** 2 : 0;
-  const regulated = Math.min(1, c.panic);
-  // Regulars keep buying whatever the regulators and the rival do, so a market they hold is a safe one.
-  const held = Math.min(1, c.d / pop);
-  const score = 0.28 + 0.36 * c.fit + 0.14 * momentum + 0.22 * Math.sqrt(corpShare(s, k)) + 0.2 * held - (0.24 * regulated + 0.22 * threat) * (1 - held) - 0.14 * marketRisk(k) + corp.mood;
-  return Math.max(0, Math.min(1, score));
+  if (c.coverage <= 0 || c.appeal <= 0) return 0;
+  const m = pop * DEMAND.ceiling * MARKETS[k].packaged * Math.pow(c.appeal, DEMAND.tasteCurve) * Math.pow(c.coverage, 0.75) * shareOf(s, k) * priceFit(s, k) * modMul(s, k);
+  return Math.min(pop * 0.92, m);
 }
 
-export const ratingOf = (score: number) => {
-  let r = 0;
-  for (const line of RATING_LINES) if (score >= line) r++;
-  return r;
-};
-
-/** The biggest thing dragging a local company down, in the CEO's words. */
-export function corpWorry(s: GameState, corp: Corp): string {
-  const c = s.countries[corp.country];
-  const held = c.d / COUNTRIES[corp.country].pop;
-  if (held > 0.5) return '단골이 시장을 받치고 있어요';
-  if (s.rivalDeployed) return '대항마가 매대를 차지했어요';
-  if (c.fit < 0.35) return '보내는 김치가 입맛에 안 맞아요';
-  if (c.panic > 0.5) return '규제가 심해지고 있어요';
-  if (marketRisk(corp.country) > 0.6) return '나라 사정이 불안해요';
-  if (corpShare(s, corp.country) < 0.05) return '아직 매출이 작아요';
-  return '시장 분위기가 좋아요';
+export function refreshMarket(s: GameState, k: number) {
+  const c = s.countries[k];
+  c.appeal = appealOf(s, k);
+  c.coverage = coverageOf(s, k);
+  c.potential = potentialOf(s, k);
 }
 
-/** What 10% of the company would fetch today, in 억. Worth little until it actually sells kimchi. */
-export function stakeValue(s: GameState, corp: Corp): number {
-  const size = 1 + 1.5 * Math.sqrt(COUNTRIES[corp.country].pop / 1e8);
-  return Math.max(1, Math.round((corp.price / 10000) * size * 1.5 * (0.25 + 1.5 * corpShare(s, corp.country))));
+export function refreshAll(s: GameState) {
+  for (let k = 0; k < s.countries.length; k++) refreshMarket(s, k);
 }
 
-export const supportCost = (s: GameState, corp: Corp) => Math.max(3, stakeValue(s, corp));
-export const canSupport = (s: GameState, corp: Corp) => s.day >= corp.nextDeal && supportCost(s, corp) <= s.cash;
-export const canSellStake = (s: GameState, corp: Corp) => s.day >= corp.nextDeal && corp.stake > CORP.sellFloor + 0.001;
-
-export function support(s: GameState, k: number): boolean {
-  const corp = corpIn(s, k);
-  if (!corp || !canSupport(s, corp)) return false;
-  s.cash -= supportCost(s, corp);
-  corp.mood += CORP.supportMood;
-  corp.dangerDays = 0;
-  corp.nextDeal = s.day + CORP.supportGap;
-  pushNews(s, `${s.name}, ${corpName(s, k)}에 증자 지원`, 0, k);
-  return true;
+// ---------------------------------------------------------------------------------------------
+// Distance (Ghemawat's CAGE). What makes a market expensive to learn and to run.
+// ---------------------------------------------------------------------------------------------
+export interface Cage {
+  culture: number;
+  admin: number;
+  geo: number;
+  econ: number;
+  total: number;
 }
 
-export function sellStake(s: GameState, k: number): boolean {
-  const corp = corpIn(s, k);
-  if (!corp || !canSellStake(s, corp)) return false;
-  const value = stakeValue(s, corp);
-  s.cash += value;
-  s.cashEarned += value;
-  corp.stake = Math.round((corp.stake - CORP.sellStep) * 100) / 100;
-  corp.price *= CORP.sellHit;
-  corp.nextDeal = s.day + CORP.sellGap;
-  pushNews(s, `${s.name}, ${corpName(s, k)} 지분 10% 매각. ${value}억 확보`, 0, k);
-  return true;
+export function cageOf(s: GameState, k: number): Cage {
+  const home = s.startCountry;
+  const same = MARKETS[k].region === MARKETS[home].region;
+  const culture = k === home ? 0 : same ? 0.25 : MARKETS[k].region === 'seasia' || MARKETS[home].region === 'seasia' ? 0.55 : 0.85;
+  const admin = Math.min(1, tariffOf(COUNTRIES[k].id) * 2.5 + (MARKETS[k].strictLabel ? 0.25 : 0) + (MARKETS[k].unstable ? 0.5 : 0));
+  const geo = Math.min(1, worldDistance(home, k) * 1.9);
+  const econ = Math.abs(income(home) - income(k));
+  const raw = culture * 0.4 + admin * 0.2 + geo * 0.2 + econ * 0.2;
+  return { culture, admin, geo, econ, total: raw * (1 - experienceCredit(s, k)) };
 }
 
-export function closeCorp(s: GameState, k: number) {
-  const i = s.corps.findIndex((x) => x.country === k);
-  if (i < 0) return;
-  s.corps.splice(i, 1);
-  s.countries[k].sites &= ~SITE.CORP;
+/** Experience in a region makes the next country in it cheaper to learn (the Uppsala model's whole point). */
+export const experienceCredit = (s: GameState, k: number) => Math.min(0.6, (s.experience[MARKETS[k].region] ?? 0) / 2600);
+
+export function marketRisk(k: number): number {
+  const m = MARKETS[k];
+  return Math.min(1, 0.5 * (1 - income(k)) + 0.3 * m.comp + (m.unstable ? 0.4 : 0));
 }
 
-export function stepCorps(s: GameState) {
-  let payout = 0;
-  for (const corp of s.corps) {
-    const k = corp.country;
-    const score = corpScore(s, corp);
-    const target = CORP.ipoPrice * (0.4 + 1.8 * score) * (1 + 1.2 * Math.sqrt(corpShare(s, k)));
-    corp.price += (target - corp.price) * CORP.drift;
-    corp.price *= 1 + (random(s) - 0.5) * CORP.noise;
-    // Now and then a stock jumps for no reason anyone can explain afterwards.
-    if (chance(s, 0.012)) corp.price *= random(s) < 0.5 ? range(s, 0.82, 0.93) : range(s, 1.08, 1.2);
-    corp.price = Math.max(100, corp.price);
-    if (corp.price > corp.peak) corp.peak = corp.price;
-    corp.mood *= 1 - CORP.moodDecay;
-    if (s.day % 4 === 0) {
-      corp.history.push(corp.price);
-      if (corp.history.length > 90) corp.history.shift();
-    }
+// ---------------------------------------------------------------------------------------------
+// What a kilo earns
+// ---------------------------------------------------------------------------------------------
+/** The kimchi actually moving off the shelf, weighted heavily toward what people like. */
+export function mix(s: GameState, k: number): { id: KimchiId; share: number }[] {
+  const line = s.countries[k].lineup;
+  const w = line.map((id) => Math.pow(tasteScore(s, k, id), 4) + 0.001);
+  const total = w.reduce((a, b) => a + b, 0);
+  return line.map((id, i) => ({ id, share: w[i] / total }));
+}
 
-    const rating = ratingOf(score);
-    if (rating !== corp.rating) {
-      const up = rating > corp.rating;
-      corp.rating = rating;
-      if (s.day - corp.newsDay >= CORP.newsGap) {
-        corp.newsDay = s.day;
-        pushNews(s, up ? `증권가 "${corpName(s, k)} ${RATINGS[rating]}" 평가 상향` : `증권가 "${corpName(s, k)} ${RATINGS[rating]}" 평가 하향. ${corpWorry(s, corp)}`, rating === 0 ? 2 : 1, k);
-        s.feed.push({ t: 'rating', country: k, label: RATINGS[rating], up });
-      }
-    }
-    corp.dangerDays = corp.rating === 0 ? corp.dangerDays + 1 : 0;
-    if (corp.dangerDays >= CORP.dangerDays && !s.decision) {
-      corp.dangerDays = 0;
-      s.decision = 'corp_crisis';
-      s.decisionCountry = k;
-    }
+export function shelfPrice(s: GameState, k: number): number {
+  const base = lerp(PRICE.shelfLow, PRICE.shelfHigh, income(k)) * PRICE.tierMul[s.countries[k].tier];
+  let v = 0;
+  for (const { id, share } of mix(s, k)) v += share * (0.7 + 0.6 * KIMCHI[id].price);
+  return base * v;
+}
 
-    if (s.day % CORP.dividendEvery === 0) {
-      const size = Math.sqrt(COUNTRIES[k].pop / 1e8) * (0.5 + COUNTRIES[k].rich);
-      payout += CORP.dividend * corp.stake * size * corpShare(s, k) * (0.4 + 0.3 * corp.rating);
-    }
+export function tradeRate(c: CountryState): number {
+  if (c.mode !== 'jv' && c.mode !== 'branch') return 0;
+  let weight = 0;
+  let spend = 0;
+  for (const id of c.channels) {
+    weight += CHANNELS[id].coverage;
+    spend += CHANNELS[id].coverage * CHANNELS[id].trade;
   }
-  if (payout >= 0.5) {
-    const amount = Math.max(1, Math.round(payout));
-    s.cash += amount;
-    s.cashEarned += amount;
-    s.feed.push({ t: 'corpDividend', amount });
-  }
+  return weight > 0 ? spend / weight : 0;
+}
+
+/** Won per kilo the company receives before trade spend. */
+export function netPrice(s: GameState, k: number): number {
+  const c = s.countries[k];
+  const wholesale = shelfPrice(s, k) * (1 - PRICE.retailMargin);
+  if (c.mode === 'importer') return wholesale * (1 - PRICE.importerMargin);
+  if (c.mode === 'license') return wholesale * PRICE.licensedRoyalty;
+  return wholesale;
+}
+
+/** Raw material and packaging for a kilo of this country's mix, made at this factory. Labour is on the payroll. */
+export function materialCost(s: GameState, factory: number, k: number): number {
+  let material = 0;
+  for (const { id, share } of mix(s, k)) material += share * KIMCHI[id].material;
+  if (!s.countries[k].lineup.length) material = 1;
+  const cut = s.done.cutting ? 0.88 : 1;
+  return PRICE.material * material * cut * materialIndex(s, factory) + PRICE.packaging;
+}
+
+export function unitCost(s: GameState, factory: number, k: number): { cogs: number; freight: number; tariff: number } {
+  const cogs = materialCost(s, factory, k);
+  if (factory === k) return { cogs, freight: 0, tariff: 0 };
+  const freight = (PRICE.freightBase + PRICE.freightWorld * worldDistance(factory, k)) * s.freightIndex * (s.done.coldchain ? 0.9 : 1);
+  const duty = s.countries[k].mode === 'importer' ? 0 : tariffOf(COUNTRIES[k].id) * (cogs + freight);
+  return { cogs, freight, tariff: duty };
+}
+
+export function consumption(k: number): number {
+  const home = MARKETS[k].region === 'eastasia' ? DEMAND.homeBoost : 1;
+  return lerp(DEMAND.incomeLow, DEMAND.incomeHigh, income(k)) * home;
+}
+
+export function demandKg(s: GameState, k: number): number {
+  const c = s.countries[k];
+  return (((c.i * DEMAND.customerKg + c.d * DEMAND.regularKg) * consumption(k)) / 360) * seasonDemand(s, k);
+}
+
+export const adScale = (k: number) => AD.half * Math.sqrt(COUNTRIES[k].pop / 1e7) * (0.4 + income(k));
+
+/** Puts the front on the map the first time anything sells here. */
+export function openMarket(s: GameState, k: number) {
+  const c = s.countries[k];
+  if (c.firstDay >= 0) return;
+  c.firstDay = s.day;
+  const [u, v, r] = COUNTRIES[k].label;
+  const angle = random(s) * Math.PI * 2;
+  const dist = Math.sqrt(random(s)) * Math.max(0, r - 2);
+  c.seedU = u + (Math.cos(angle) * dist) / WORLD.width;
+  c.seedV = v + (Math.sin(angle) * dist) / WORLD.height;
+  const [x0, y0, x1, y1] = COUNTRIES[k].core;
+  let far = 0.004;
+  for (const cx of [x0, x1]) for (const cy of [y0, y1]) far = Math.max(far, Math.hypot((cx - c.seedU) * MAP_ASPECT, cy - c.seedV));
+  c.seedR = far;
+  s.feed.push({ t: 'entered', country: k });
 }

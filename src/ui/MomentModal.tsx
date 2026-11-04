@@ -1,67 +1,173 @@
-import { useEffect, useRef } from 'react';
 import { josa } from '../data/korean';
-import { TRAITS } from '../data/traits';
+import { useEffect, useRef } from 'react';
+import { PROJECT } from '../data/rnd';
 import { COUNTRIES } from '../data/world';
 import { useStore, type Moment } from '../game/store';
-import { COMPANY } from '../sim/constants';
-import { corpName } from '../sim/market';
+import { EQUITY } from '../sim/constants';
+import { roundName } from '../sim/equity';
+import { creditLine } from '../sim/finance';
 import type { GameState, MomentId } from '../sim/types';
-import { asset } from './util';
+import { asset, eok, percent, won } from './util';
 
-const IMAGE: Partial<Record<MomentId, string>> = { watchlist: 'corp_crisis' };
+const IMAGE: Record<MomentId, string> = {
+  first_export: 'first_export',
+  first_branch: 'corp_open',
+  factory_open: 'factory_open',
+  new_recipe: 'new_recipe',
+  cash_short: 'cash_short',
+  watchlist: 'crash',
+  goal: 'win',
+  invested: 'vc',
+  listed: 'ipo',
+  kospi: 'kospi',
+  earnings: 'earnings',
+  agm: 'agm',
+  union: 'union_talks',
+  strike: 'strike',
+  warning: 'boardroom',
+  raid: 'takeover',
+  egm_won: 'egm',
+  rival_bought: 'conquest',
+};
+
+const num = (m: Moment, key: string) => Number(m.data?.[key] ?? 0);
 
 const COPY: Record<MomentId, (g: GameState, m: Moment, country: string) => { title: string; body: string }> = {
-  detect: (g) => ({
-    title: '속보: 식품 당국이 주목하기 시작',
-    body: `${josa(g.name, '이', '가')} 무섭게 팔린다는 보고가 올라갔어요. 이제부터 나라마다 규제 움직임이 쌓이고, 곧 대기업들이 대항마 개발에 들어가요. 문이 닫히기 전에 더 멀리 가야 해요.`,
+  first_export: (_g, _m, country) => ({
+    title: `첫 수출: ${country}`,
+    body: '수입상이 아시아 식품점에 조금씩 넣어 줘요. 위험이 작은 대신 매장에 거의 닿지 않고 마진도 크게 떼요. 잘 팔리면 판매법인을 세워 직접 팔 때예요.',
   }),
-  rival_start: (g) => ({
-    title: '속보: 경쟁사 대항마 개발 시작',
-    body: `글로벌 식품 대기업들이 ${g.name} 김치를 잡겠다고 손을 잡았어요. 오른쪽 아래 막대가 100%가 되면 대항마가 깔려요. 경영 탭의 레시피 특허와 개편으로 늦출 수 있어요.`,
-  }),
-  import_ban: (_g, _m, country) => ({
-    title: '속보: 첫 수입 금지',
-    body: `${josa(country, '이', '가')} 항공 화물 김치를 막았어요. 다른 나라도 곧 따라 할 거예요. 수입이 다 막힌 나라라도 현지에 공장을 지으면 팔 수 있어요.`,
-  }),
-  conquest: (_g, _m, country) => ({
-    title: '속보: 첫 시장 장악',
-    body: `${country} 식탁이 김치로 넘어왔어요. 이 나라 식품 대기업은 더는 대항마를 연구하지 않아요. 주가도 함께 올라요.`,
-  }),
-  rival_launch: (g) => ({
-    title: '속보: 경쟁사 대항마 출시',
-    body: `값싼 대항마가 세계 매장에 깔리기 시작했어요. ${g.name} 고객이 하나둘 떠나고, 아직 안 먹어 본 사람은 그쪽으로 가요. 레시피를 개편해 시장에서 밀어내거나, 떠나기 전에 단골로 만드세요.`,
-  }),
-  corp_open: (g, m, country) => ({
-    title: `첫 해외 법인: ${corpName(g, m.country!)}`,
-    body: `${country}에 현지 법인이 생겼어요. 이 나라 판매가 늘고 규제도 덜 까다로워져요. 현지 증시에 상장돼 주가가 오르내리고, 증권가가 좋음과 위험으로 평가해요. 매달 배당이 들어와요.`,
+  first_branch: (_g, _m, country) => ({
+    title: `첫 해외 법인: ${country}`,
+    body: '이제 이 나라 매장, 가격, 광고를 직접 정해요. 현지 직원 급여와 법인 운영비가 매달 나가고, 처음 몇 년은 외국 기업이라 비용이 더 들어요.',
   }),
   factory_open: (_g, _m, country) => ({
     title: `해외 공장 준공: ${country}`,
-    body: `김치는 배 위에서도 계속 익어요. 가까운 공장에서 보내면 운송이 짧아져 신선한 김치가 가고, 그 권역 적합도가 올라요. 수입이 막혀도 이 나라 안에서는 계속 팔 수 있어요.`,
+    body: '관세와 운임이 사라지고 김치가 더 신선하게 가요. 현지 생산직을 새로 뽑았어요. 이웃 나라에도 여기서 보내요.',
   }),
   new_recipe: (_g, m) => ({
-    title: `첫 신제품: ${TRAITS[m.trait!].name.replace(' 개발', '')}`,
-    body: '연구소에서 첫 개발이 끝났어요. 이제 시장 보고서에서 이 제품을 골라 보낼 수 있어요. 입맛에 맞는 김치를 보내면 더 빨리 팔리고, 단골도 더 빨리 생기고, 매출도 늘어요.',
+    title: `첫 신제품: ${PROJECT[m.project!].name}`,
+    body: '나라 카드의 판매 제품에서 올릴 수 있어요. 정보원 보고서에서 그 나라가 좋아한다고 한 김치를 올리세요.',
   }),
-  watchlist: (g) => ({
+  cash_short: (g) => ({
+    title: '현금이 바닥났어요',
+    body: `은행이 당좌대출로 메워 주고 있어요. 금리가 높고, 신용한도 ${josa(eok(creditLine(g)), '을', '를')} 넘긴 채 45일이 지나면 부도예요. 재무실에서 돈을 빌리거나 광고와 적자 법인을 줄이세요.`,
+  }),
+  watchlist: () => ({
     title: '속보: 관리종목 지정',
-    body: `${g.name} 주가가 ${COMPANY.delistPrice.toLocaleString('ko-KR')}원 아래로 한 달을 머물렀어요. ${COMPANY.watchDays}일 안에 그 위에서 ${COMPANY.recoverDays}일을 버티지 못하면 상장폐지돼요. 배당으로 주주를 달래고, 팔리는 나라를 늘리세요.`,
+    body: `자본이 마이너스가 되어 관리종목이 됐어요. ${EQUITY.watchDays}일 안에 자본을 플러스로 돌려놓지 못하면 상장폐지돼요. 유상증자는 막혔으니 이익을 내거나 빚을 줄여야 해요.`,
   }),
+  goal: (g) => ({ title: `${g.name}, 세계 1위`, body: '' }),
+  invested: (_g, m) => ({
+    title: `${roundName(String(m.data?.round ?? 'A'))} 투자 유치`,
+    body: `${josa(String(m.data?.investor ?? '투자사'), '이', '가')} ${josa(eok(num(m, 'amount')), '을', '를')} 넣었어요. 투자 뒤 기업가치 ${eok(num(m, 'pre') + num(m, 'amount'))}, 투자사 지분 ${percent(num(m, 'stake'), 1)}. 이사회에 투자사 이사가 들어오고, ${EQUITY.deadlineYears}년 안에 상장하지 못하면 투자금 상환을 요구해요.`,
+  }),
+  listed: (g, m) => {
+    const pop = num(m, 'close') / Math.max(1, num(m, 'offer'));
+    return {
+      title: `${g.name}, 코스닥 상장`,
+      body: `기관 경쟁률 ${num(m, 'demand').toLocaleString('ko-KR')} 대 1. 공모가 ${won(num(m, 'offer'))}에서 첫날 ${won(num(m, 'close'))}으로 마감했어요 (${pop >= 1 ? '+' : ''}${Math.round((pop - 1) * 100)}%). 공모로 ${josa(eok(num(m, 'raised')), '이', '가')} 들어왔어요. 이제 분기마다 실적을 발표하고, 3월마다 주주총회를 열어요.`,
+    };
+  },
+  kospi: (g) => ({ title: `${g.name}, 코스피로`, body: '대형 우량주 시장에 들어왔어요. 기관과 연기금 돈이 들어오고 주가가 덜 흔들려요.' }),
+  earnings: () => ({ title: '실적 발표', body: '' }),
+  agm: () => ({ title: '정기 주주총회', body: '' }),
+  union: (g) => ({
+    title: '노동조합이 생겼어요',
+    body: `${COUNTRIES[g.startCountry].name} 공장 직원들이 노조를 만들었어요. 해마다 4월에 임금 협상 서류가 올라와요. 거부하면 파업으로 공장이 설 수 있어요. 임금 수준과 사기는 인사실에서 봐요.`,
+  }),
+  strike: (_g, m) => ({ title: `파업: ${num(m, 'days')}일 동안 생산 중단`, body: '본국 공장이 멈췄어요. 창고 재고로 버티는 동안 매대가 비면 단골이 떠나요. 다른 나라 공장이 있으면 그쪽에서 보내요.' }),
+  warning: (_g, m) =>
+    num(m, 'level') >= 2
+      ? { title: '이사회의 최후통첩', body: '이사회가 다음 분기까지 실적이 나아지지 않으면 대표를 바꾸겠다고 했어요. 창업자 쪽 의결권이 절반이 넘으면 버틸 수 있어요.' }
+      : { title: '이사회가 경고했어요', body: '성장과 이익이 기대에 못 미친대요. 신임이 더 떨어지면 최후통첩이 와요. 이익률을 끌어올리고 사고를 줄이세요.' },
+  raid: () => ({ title: '누군가 우리 주식을 사 모아요', body: '대량보유 공시가 떴어요. 결재 서류에서 방어책을 고르세요. 15%를 넘기면 임시주주총회를 열어 이사회를 바꾸려 해요.' }),
+  egm_won: (_g, m) => ({ title: '경영권을 지켰어요', body: `임시주주총회 표 대결에서 이겼어요. 우리 쪽 ${percent(num(m, 'management') / (num(m, 'management') + num(m, 'raider')))}. 상대는 지분을 팔고 물러났어요.` }),
+  rival_bought: (g, m) => ({ title: `${g.rivals[num(m, 'rival')]?.name ?? '경쟁사'} 인수 완료`, body: `${eok(num(m, 'price'))}에 사들였어요. 그 회사 고객 절반과 공장이 넘어왔고, 시장에서 경쟁자 하나가 사라졌어요.` }),
 };
+
+function Earnings({ game, n }: { game: GameState; n: number }) {
+  const q = game.earnings.quarters.find((x) => x.n === n);
+  if (!q) return null;
+  const row = (label: string, actual: number, cons: number) => {
+    const gap = cons !== 0 ? (actual - cons) / Math.abs(cons) : 0;
+    return (
+      <tr>
+        <td>{label}</td>
+        <td className="num">{eok(actual)}</td>
+        <td className="num dim">{eok(cons)}</td>
+        <td className={`num ${gap >= 0 ? 'up' : 'down'}`}>
+          {gap >= 0 ? '+' : ''}
+          {(gap * 100).toFixed(1)}%
+        </td>
+      </tr>
+    );
+  };
+  const word = q.reaction > 0.06 ? '어닝 서프라이즈' : q.reaction < -0.06 ? '어닝 쇼크' : '예상 수준';
+  return (
+    <>
+      <table className="tbl moment-tbl">
+        <thead>
+          <tr>
+            <th />
+            <th className="num">실제</th>
+            <th className="num">컨센서스</th>
+            <th className="num">차이</th>
+          </tr>
+        </thead>
+        <tbody>
+          {row('매출', q.revenue, q.consRev)}
+          {row('영업이익', q.op, q.consOp)}
+        </tbody>
+      </table>
+      <p className={`moment-move ${q.reaction >= 0 ? 'up' : 'down'}`}>
+        {word}. 주가 {q.reaction >= 0 ? '▲' : '▼'} {Math.abs(q.reaction * 100).toFixed(1)}% · {won(game.equity.price)}
+      </p>
+    </>
+  );
+}
+
+function Agm({ game }: { game: GameState }) {
+  const a = game.equity.lastAgm;
+  if (!a) return null;
+  return (
+    <>
+      <ul className="agm-items">
+        {a.items.map((it) => (
+          <li key={it.title} className={it.passed ? 'pass' : 'fail'}>
+            <b>{it.passed ? '가결' : '부결'}</b>
+            <span>
+              {it.title}
+              <small>{it.note}</small>
+            </span>
+            <em>찬성 {percent(it.yes)}</em>
+          </li>
+        ))}
+      </ul>
+      <p className="dim">일반 주주 참석률 {percent(a.turnout)}. 표는 지분대로 셌어요.</p>
+    </>
+  );
+}
 
 export function MomentModal({ moment, game }: { moment: Moment; game: GameState }) {
   const s = useStore();
   const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => button.current?.focus(), [moment.id]);
+  useEffect(() => {
+    button.current?.focus();
+  }, [moment.id]);
   const country = moment.country !== undefined ? COUNTRIES[moment.country].name : '';
   const { title, body } = COPY[moment.id](game, moment, country);
+  const q = moment.id === 'earnings' ? game.earnings.quarters.find((x) => x.n === num(moment, 'n')) : undefined;
+  const heading = q ? `${Math.floor((q.day - 1) / 360) + 2027}년 ${(q.n % 4) + 1}분기 실적 발표` : moment.id === 'agm' && game.equity.lastAgm ? `${game.equity.lastAgm.year + 2027}년 정기 주주총회` : title;
   return (
     <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="moment-title">
       <div className="moment">
-        <img src={asset(`images/moments/${IMAGE[moment.id] ?? moment.id}.webp`)} alt="" />
+        <img src={asset(`images/moments/${IMAGE[moment.id]}.webp`)} alt="" />
         <div className="moment-text">
-          <h2 id="moment-title">{title}</h2>
-          <p>{body}</p>
+          <h2 id="moment-title">{heading}</h2>
+          {body && <p>{body}</p>}
+          {moment.id === 'earnings' && <Earnings game={game} n={num(moment, 'n')} />}
+          {moment.id === 'agm' && <Agm game={game} />}
           <button ref={button} className="moment-ok" onClick={() => s.dismissMoment()}>
             확인
           </button>

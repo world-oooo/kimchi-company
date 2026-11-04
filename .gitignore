@@ -4,3 +4,4 @@ dist/
 tools/.cache/
 .playwright-mcp/
 reference/
+.vercel

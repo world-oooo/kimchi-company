@@ -14,10 +14,11 @@ import {
 } from 'pixi.js';
 import { COUNTRIES, COUNTRY_COUNT, MAP_ASPECT, WORLD } from '../data/world';
 import { Graphics } from 'pixi.js';
-import type { GameState, Transit } from '../sim/types';
+import { rivalBase } from '../sim/spy';
+import type { Coin, GameState, Transit } from '../sim/types';
 import { MAP_FRAGMENT, MAP_VERTEX } from './mapShader';
 import { buildSeaGrid, routeLengths, seaRoute } from './sea';
-import { siteBadgeTexture, airportBadge, pixelTexture, planeTexture, portBadge, ringTexture, shipTexture } from './sprites';
+import { siteBadgeTexture, airportBadge, pinTexture, pixelTexture, planeTexture, portBadge, ringTexture, shipTexture } from './sprites';
 
 const CAPTION_LIFE = 2.6;
 const W = WORLD.width;
@@ -91,7 +92,23 @@ interface Effect {
 export interface EngineEvents {
   onClickCountry?: (k: number, u: number, v: number) => void;
   onHoverCountry?: (k: number) => void;
+  onClickCoin?: (id: number) => void;
 }
+
+/** A coin on the map: a pin whose tip marks the spot, with what it is worth on a tag. */
+interface CoinView {
+  pin: Sprite;
+  tag: Text;
+  born: number;
+  value: number;
+  u: number;
+  v: number;
+}
+
+type PinKind = 'orange' | 'red' | 'blue';
+const PIN_OF: Record<Coin['kind'], PinKind> = { sales: 'orange', milestone: 'red', gift: 'red', report: 'blue', secret: 'blue' };
+/** Pin texture: 128 by 160, the ball centred 92 pixels above the tip and 53 across. */
+const PIN = { height: 160, ball: 92, radius: 53 };
 
 type SiteMark = 'hq' | 'lab' | 'factory' | 'corp';
 
@@ -118,6 +135,12 @@ export class MapEngine {
   private badgeTex!: { air: Texture; airClosed: Texture; sea: Texture; seaClosed: Texture };
   private informantTex!: Texture;
   private informantViews = new Map<number, Sprite>();
+  private spyTex!: Texture;
+  private spyViews = new Map<number, Sprite>();
+  private pinTex!: Record<PinKind, Texture>;
+  private coinViews = new Map<number, CoinView>();
+  private coins = new Container();
+  private hoverCoin = -1;
   private siteTex!: Record<SiteMark, Texture>;
   private siteViews = new Map<string, Sprite>();
   private traces: Trace[] = [];
@@ -220,7 +243,7 @@ export class MapEngine {
       },
     });
     const mesh = new Mesh({ geometry, shader });
-    this.world.addChild(mesh, this.traceLayer, this.markers, this.transports, this.labels, this.fx);
+    this.world.addChild(mesh, this.traceLayer, this.markers, this.transports, this.labels, this.coins, this.fx);
     this.app.stage.addChild(this.world);
 
     this.planeTex = planeTexture();
@@ -228,8 +251,10 @@ export class MapEngine {
     this.pixelTex = pixelTexture();
     this.ringTex = ringTexture();
     const glyph = (name: string) => fetch(asset(`icons/${name}.webp`)).then((r) => r.blob()).then(createImageBitmap);
-    const [informant, hq, lab, factory, corp] = await Promise.all(['informant', 'hq', 'lab', 'factory', 'corp'].map(glyph));
+    const [informant, hq, lab, factory, corp, spy, chili, report] = await Promise.all(['informant', 'hq', 'lab', 'factory', 'corp', 'briefcase', 'chili', 'report'].map(glyph));
     this.informantTex = siteBadgeTexture(informant, '#ffffff');
+    this.spyTex = siteBadgeTexture(spy, '#a98bff');
+    this.pinTex = { orange: pinTexture('orange'), red: pinTexture('red', chili), blue: pinTexture('blue', report) };
     this.siteTex = { hq: siteBadgeTexture(hq, '#ffe08a'), lab: siteBadgeTexture(lab, '#7fd4ff'), factory: siteBadgeTexture(factory, '#c9d4dc'), corp: siteBadgeTexture(corp, '#ff8d7d') };
     this.badgeTex = { air: airportBadge(false), airClosed: airportBadge(true), sea: portBadge(false), seaClosed: portBadge(true) };
     this.buildMarkers();
@@ -339,6 +364,38 @@ export class MapEngine {
     return -1;
   }
 
+  /** Where a map position is on the screen, in CSS pixels from the corner of the window. */
+  toScreen(u: number, v: number): [number, number] {
+    const box = this.app.canvas.getBoundingClientRect();
+    return [box.left + this.x + u * W * this.zoom, box.top + this.y + v * H * this.zoom];
+  }
+
+  /** The middle of a coin's ball on the screen, or null once it is gone. */
+  coinScreen(id: number): [number, number] | null {
+    const view = this.coinViews.get(id);
+    if (!view) return null;
+    const [x, y] = this.toScreen(view.u, view.v);
+    return [x, y - PIN.ball * this.pinScale() * this.zoom];
+  }
+
+  /** Pins keep their size on the screen however far the map is zoomed. */
+  private pinScale() {
+    return (0.34 * this.uiScale() * Math.pow(this.zoom / this.minZoom(), 0.12)) / this.zoom;
+  }
+
+  /** The coin under a point of the canvas, or -1. The newest wins where two overlap. */
+  private coinAt(sx: number, sy: number): number {
+    const k = this.pinScale() * this.zoom;
+    let hit = -1;
+    for (const [id, view] of this.coinViews) {
+      const cx = this.x + view.u * W * this.zoom;
+      const cy = this.y + view.v * H * this.zoom - PIN.ball * k;
+      // A generous target: the ball and most of the tail.
+      if (Math.hypot(sx - cx, sy - cy) <= PIN.radius * k * 1.15 || (Math.abs(sx - cx) < PIN.radius * k * 0.5 && sy > cy && sy < cy + PIN.ball * k)) hit = id;
+    }
+    return hit;
+  }
+
   private bindInput() {
     const el = this.app.canvas;
     el.style.touchAction = 'none';
@@ -391,13 +448,14 @@ export class MapEngine {
         return;
       }
       if (e.pointerType === 'mouse') {
+        this.hoverCoin = this.coinAt(p[0], p[1]);
         const [mx, my] = this.toMap(p[0], p[1]);
-        const k = this.countryAt(mx, my);
+        const k = this.hoverCoin >= 0 ? -1 : this.countryAt(mx, my);
         if (k !== this.hover) {
           this.hover = k;
           this.events.onHoverCountry?.(k);
         }
-        el.style.cursor = k >= 0 ? 'pointer' : 'grab';
+        el.style.cursor = k >= 0 || this.hoverCoin >= 0 ? 'pointer' : 'grab';
       }
     });
 
@@ -408,9 +466,13 @@ export class MapEngine {
       this.pointerDown = false;
       if (!this.dragging) {
         const [sx, sy] = this.local(e);
-        const [mx, my] = this.toMap(sx, sy);
-        const k = this.countryAt(mx, my);
-        this.events.onClickCountry?.(k, mx / W, my / H);
+        const coin = this.coinAt(sx, sy);
+        if (coin >= 0 && this.events.onClickCoin) this.events.onClickCoin(coin);
+        else {
+          const [mx, my] = this.toMap(sx, sy);
+          const k = this.countryAt(mx, my);
+          this.events.onClickCountry?.(k, mx / W, my / H);
+        }
       }
       this.dragging = false;
     };
@@ -421,6 +483,7 @@ export class MapEngine {
       this.dragging = false;
     });
     el.addEventListener('pointerleave', () => {
+      this.hoverCoin = -1;
       if (this.hover !== -1) {
         this.hover = -1;
         this.events.onHoverCountry?.(-1);
@@ -475,6 +538,8 @@ export class MapEngine {
     this.updateTransits(game);
     this.updateTraces(game);
     this.updateInformants(game);
+    this.updateSpies(game);
+    this.updateCoins(game);
     this.updateSites(game);
     this.updateMarkers(game);
     this.updateLabels();
@@ -669,6 +734,92 @@ export class MapEngine {
     }
   }
 
+  /** Spies travel from head office to where the rival keeps its secrets, and wait there. */
+  private updateSpies(game: GameState | null) {
+    const seen = new Set<number>();
+    if (game) {
+      const now = this.getDayFloat();
+      const scale = (0.42 * this.uiScale() * Math.pow(this.zoom / this.minZoom(), 0.25)) / this.zoom;
+      const [hu, hv] = COUNTRIES[game.startCountry].label;
+      for (const spy of game.spies) {
+        const rival = game.rivals[spy.rival];
+        if (!rival) continue;
+        seen.add(spy.id);
+        let sprite = this.spyViews.get(spy.id);
+        if (!sprite) {
+          sprite = new Sprite(this.spyTex);
+          sprite.anchor.set(0.5);
+          this.transports.addChild(sprite);
+          this.spyViews.set(spy.id, sprite);
+        }
+        const base = rivalBase(game, rival);
+        const [u, v, r] = COUNTRIES[base].label;
+        // A third of the job is the journey. At home the spy just steps a little aside from head office.
+        const t = Math.max(0, Math.min(1, (now - spy.start) / Math.max(1, (spy.done - spy.start) * 0.3)));
+        const aside = base === game.startCountry ? (r * 0.9) / W : 0;
+        sprite.position.set((hu + (u + aside - hu) * t) * W, (hv + (v - hv) * t) * H);
+        sprite.scale.set(scale);
+      }
+    }
+    for (const [id, sprite] of this.spyViews) {
+      if (!seen.has(id)) {
+        sprite.destroy();
+        this.spyViews.delete(id);
+      }
+    }
+  }
+
+  /** Research points waiting on the map. A new coin pops in; all of them bob so they catch the eye. */
+  private updateCoins(game: GameState | null) {
+    const seen = new Set<number>();
+    if (game) {
+      const scale = this.pinScale();
+      for (const coin of game.coins) {
+        seen.add(coin.id);
+        let view = this.coinViews.get(coin.id);
+        if (!view) {
+          const pin = new Sprite(this.pinTex[PIN_OF[coin.kind]]);
+          pin.anchor.set(0.5, 154 / PIN.height);
+          const tag = new Text({
+            text: '',
+            style: { fontFamily: 'IBM Plex Sans KR', fontSize: 46, fontWeight: '700', fill: 0xfff3c9, stroke: { color: 0x10141c, width: 11, join: 'round' } },
+            resolution: 2,
+          });
+          tag.anchor.set(0, 0.5);
+          tag.position.set(34, -PIN.ball - 40);
+          pin.addChild(tag);
+          this.coins.addChild(pin);
+          view = { pin, tag, born: this.elapsed, value: -1, u: coin.u, v: coin.v };
+          this.coinViews.set(coin.id, view);
+        }
+        if (view.value !== coin.value) {
+          // A pile that grew gives a little jump.
+          if (view.value >= 0) view.born = this.elapsed - 0.18;
+          view.value = coin.value;
+          view.tag.text = `+${coin.value}`;
+        }
+        const age = this.elapsed - view.born;
+        const pop = age < 0.35 ? 1 + 0.35 * Math.sin((age / 0.35) * Math.PI) - (1 - Math.min(1, age / 0.12)) : 1;
+        const bob = Math.sin(this.elapsed * 2.6 + coin.id) * 2.2;
+        const hover = this.hoverCoin === coin.id ? 1.14 : 1;
+        view.pin.position.set(coin.u * W, coin.v * H - (bob * scale) / 0.34);
+        view.pin.scale.set(Math.max(0.01, scale * pop * hover));
+      }
+    }
+    for (const [id, view] of this.coinViews) {
+      if (seen.has(id)) continue;
+      view.pin.destroy({ children: true });
+      this.coinViews.delete(id);
+      if (this.hoverCoin === id) this.hoverCoin = -1;
+    }
+  }
+
+  /** A burst of gold where a coin was picked up. */
+  sparkle(u: number, v: number) {
+    this.ring(u, v, 0xffd27a, 46, 0.5);
+    this.ring(u, v, 0xffffff, 26, 0.35);
+  }
+
   private transitPoint(view: TransitView, t: number): [number, number] {
     if (view.route) {
       const lengths = view.lengths!;
@@ -839,6 +990,11 @@ export class MapEngine {
     this.transitViews.clear();
     for (const sprite of this.informantViews.values()) sprite.destroy();
     this.informantViews.clear();
+    for (const sprite of this.spyViews.values()) sprite.destroy();
+    this.spyViews.clear();
+    for (const view of this.coinViews.values()) view.pin.destroy({ children: true });
+    this.coinViews.clear();
+    this.hoverCoin = -1;
     for (const sprite of this.siteViews.values()) sprite.destroy();
     this.siteViews.clear();
     this.knownTransits.clear();

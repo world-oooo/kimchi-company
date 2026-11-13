@@ -1,16 +1,17 @@
 // What head office can do in a country and in its own buildings: informants, the entry chain,
-// shelves and prices, advertising, factories and laboratories, research, buying local makers and
-// regional headquarters. Selling and the cold store live in production.ts, diffusion in adoption.ts.
+// shelves and prices, advertising, factories and laboratories, buying local makers and regional
+// headquarters. Selling and the cold store live in production.ts, diffusion in adoption.ts, and what
+// the laboratories and the skill tree do in skills.ts.
 import { KIMCHIS } from '../data/kimchis';
-import { PROJECT } from '../data/rnd';
 import { COUNTRIES } from '../data/world';
-import { ACQUIRE, AD, CAMPAIGN_GAP, CAMPAIGNS, CHANNELS, ENTRY, EXEC_EFFECT, FINANCE, INFORMANT, SITES, STORE } from './constants';
+import { ACQUIRE, AD, CAMPAIGN_GAP, CAMPAIGNS, CHANNELS, ENTRY, EXEC_EFFECT, FINANCE, INFORMANT, RESEARCH, SITES, STORE } from './constants';
 import { boost, dealOf, relief, thriftOf } from './effects';
 import { invest, pay } from './finance';
 import { adScale, cageOf, experienceCredit, hasProduct, income, MARKETS, openMarket, refreshAll, refreshMarket } from './market';
 import { pushNews } from './news';
 import { campaignCost, campaignReady } from './proposals';
 import { random } from './rng';
+import { addCoin } from './skills';
 import type { CampaignId, ChannelId, EntryMode, GameState, KimchiId, ResearchLevel, Site, SiteKind, Tier } from './types';
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -35,14 +36,19 @@ export function branchMonthly(s: GameState, k: number): number {
     if (s.regionalHq.some((h) => MARKETS[h].region === MARKETS[k].region)) v *= 1 - ENTRY.regionalHqSaving;
   }
   if (c.mode === 'jv') v *= ENTRY.jvShare;
+  if (s.done.holding) v *= 0.85;
   return v;
 }
 
 /** Head office running costs besides people, 억 a month. */
 export const hqMonthly = (s: GameState) => {
   const direct = s.countries.filter((c) => c.mode === 'branch' || c.mode === 'jv').length;
-  return FINANCE.hqBase + FINANCE.hqPerCountry * direct + FINANCE.hqPerAgent * (s.totals.active - direct) + s.regionalHq.length * ENTRY.regionalHqMonthly;
+  return (FINANCE.hqBase + FINANCE.hqPerCountry * direct + FINANCE.hqPerAgent * (s.totals.active - direct) + s.regionalHq.length * ENTRY.regionalHqMonthly) * (s.done.holding ? 0.85 : 1);
 };
+
+/** What the famous faces do for every won of advertising, and for how long people remember it. */
+export const starPower = (s: GameState) => (s.done.creator ? 1.1 : 1) * (s.done.ambassador ? 1.2 : 1);
+export const brandDecay = (s: GameState) => AD.decay * (s.done.athlete ? 0.6 : 1);
 
 export const managedMode = (mode: EntryMode) => mode === 'branch' || mode === 'jv';
 
@@ -52,12 +58,13 @@ export function stepCosts(s: GameState) {
   if (s.finance.hedged) pay(s, 'overhead', (monthly * FINANCE.hedgeCost) / 30);
   for (const site of s.sites) if (site.kind === 'lab' && site.readyOn <= s.day) pay(s, 'rnd', SITES.labMonthly / 30);
 
-  const adPower = boost(s, 'marketing', EXEC_EFFECT.ads);
+  const adPower = boost(s, 'marketing', EXEC_EFFECT.ads) * starPower(s);
   const adThrift = thriftOf(s, 'marketing');
+  const decay = brandDecay(s);
   for (let k = 0; k < s.countries.length; k++) {
     const c = s.countries[k];
     if (c.mode === 'none') {
-      c.brand *= 1 - AD.decay / 30;
+      c.brand *= 1 - decay / 30;
       continue;
     }
     const fixed = branchMonthly(s, k) / 30;
@@ -72,7 +79,7 @@ export function stepCosts(s: GameState) {
     }
     const spend = managedMode(c.mode) ? c.ad : AD.unmanaged * 0.2;
     const gain = ((AD.gain * spend) / (spend + adScale(k))) * (managedMode(c.mode) ? adPower : 1);
-    c.brand = clamp01(c.brand + (gain * (1 - c.brand) - AD.decay * c.brand) / 30);
+    c.brand = clamp01(c.brand + (gain * (1 - c.brand) - decay * c.brand) / 30);
   }
 }
 
@@ -102,6 +109,10 @@ export function stepWorld(s: GameState) {
   s.mods = s.mods.filter((m) => m.until > s.day);
 }
 
+/** A campaign works half as hard again with the right face signed on the skill tree. */
+const CAMPAIGN_STAR: Record<CampaignId, string> = { drama: 'actor', sns: 'creator', sports: 'athlete' };
+export const campaignStar = (s: GameState, id: CampaignId) => (s.done[CAMPAIGN_STAR[id]] ? 1.5 : 1);
+
 /** A head-office campaign: a one-off spend that lifts brand awareness across several regions. */
 export function runCampaign(s: GameState, id: CampaignId): boolean {
   const def = CAMPAIGNS[id];
@@ -109,7 +120,7 @@ export function runCampaign(s: GameState, id: CampaignId): boolean {
   const cost = campaignCost(s, id) * thriftOf(s, 'marketing');
   if (cost > s.cash) return false;
   pay(s, 'marketing', cost);
-  const gain = def.gain * boost(s, 'marketing', EXEC_EFFECT.ads);
+  const gain = def.gain * boost(s, 'marketing', EXEC_EFFECT.ads) * campaignStar(s, id);
   for (let k = 0; k < s.countries.length; k++) {
     if (!def.regions.includes(MARKETS[k].region)) continue;
     const c = s.countries[k];
@@ -123,7 +134,7 @@ export function runCampaign(s: GameState, id: CampaignId): boolean {
 // ---------------------------------------------------------------------------------------------
 // Informants
 // ---------------------------------------------------------------------------------------------
-export const informantLimit = (s: GameState) => INFORMANT.baseSlots + s.teams;
+export const informantLimit = (s: GameState) => INFORMANT.baseSlots + s.teams + (s.done.scouts ? 1 : 0) + (s.done.analysts ? 1 : 0);
 export const informantIn = (s: GameState, k: number) => s.informants.find((a) => a.country === k);
 export const teamCost = (s: GameState) => INFORMANT.teamCost * (s.teams + 1);
 
@@ -138,7 +149,7 @@ export function reportDays(s: GameState, k: number, level: ResearchLevel): { tra
   const [hu, hv] = COUNTRIES[s.startCountry].label;
   const [u, v] = COUNTRIES[k].label;
   const travel = Math.ceil(INFORMANT.travelMin + Math.hypot(u - hu, (v - hv) * 0.62) * INFORMANT.travelPerWorld);
-  const work = INFORMANT.levels[level].days * (1 - experienceCredit(s, k) * 0.5) * relief(s, 'global', EXEC_EFFECT.intelDays);
+  const work = INFORMANT.levels[level].days * (1 - experienceCredit(s, k) * 0.5) * relief(s, 'global', EXEC_EFFECT.intelDays) * (s.done.scouts ? 0.8 : 1);
   return { travel, total: travel + Math.round(work) };
 }
 
@@ -165,8 +176,10 @@ export function stepInformants(s: GameState) {
     s.informants.splice(i, 1);
     const c = s.countries[a.country];
     const base = INFORMANT.levels[a.level].noise + INFORMANT.distanceNoise * cageOf(s, a.country).total * (a.level === 3 ? 0.2 : 1);
-    const noise = base * relief(s, 'global', EXEC_EFFECT.intelNoise, 'info');
+    const noise = base * relief(s, 'global', EXEC_EFFECT.intelNoise, 'info') * (s.done.analysts ? 0.6 : 1);
     c.intel = { level: a.level, day: s.day, est: c.prefs.map((v) => clamp01(v + (random(s) + random(s) - 1) * noise)) };
+    // Knowing a market is worth research points: the report leaves a coin on the country.
+    addCoin(s, a.country, RESEARCH.report[a.level] ?? 2, 'report');
     s.reportQueue.push(a.country);
     s.feed.push({ t: 'report', country: a.country });
   }
@@ -256,10 +269,12 @@ export function enter(s: GameState, k: number, mode: EntryMode): boolean {
   pushNews(s, `${s.name}, ${COUNTRIES[k].name} ${verb}`, 1, k);
   if (mode === 'importer' && !s.warned.first_export) {
     s.warned.first_export = true;
+    addCoin(s, k, RESEARCH.firsts.export, 'gift');
     s.feed.push({ t: 'moment', id: 'first_export', country: k });
   }
   if ((mode === 'branch' || mode === 'jv') && !s.warned.first_branch) {
     s.warned.first_branch = true;
+    addCoin(s, k, RESEARCH.firsts.branch, 'gift');
     s.feed.push({ t: 'moment', id: 'first_branch', country: k });
   }
   return true;
@@ -317,7 +332,7 @@ export function toggleChannel(s: GameState, k: number, id: ChannelId): boolean {
   return true;
 }
 
-export const lineupFee = (k: number) => ENTRY.listing * Math.sqrt(COUNTRIES[k].pop / 1e7) * (0.35 + income(k));
+export const lineupFee = (s: GameState, k: number) => ENTRY.listing * Math.sqrt(COUNTRIES[k].pop / 1e7) * (0.35 + income(k)) * (s.done.k_master ? 0.5 : 1);
 
 export function toggleLineup(s: GameState, k: number, id: KimchiId): boolean {
   const c = s.countries[k];
@@ -326,7 +341,7 @@ export function toggleLineup(s: GameState, k: number, id: KimchiId): boolean {
     if (c.lineup.length === 1) return false;
     c.lineup = c.lineup.filter((x) => x !== id);
   } else {
-    const fee = lineupFee(k);
+    const fee = lineupFee(s, k);
     if (fee > s.cash) return false;
     pay(s, 'trade', fee);
     c.lineup = [...c.lineup, id];
@@ -351,7 +366,10 @@ export function setAd(s: GameState, k: number, amount: number): boolean {
 // ---------------------------------------------------------------------------------------------
 // Factories and laboratories
 // ---------------------------------------------------------------------------------------------
-export const capexPerTon = (s: GameState, k: number) => (SITES.capexLow + (SITES.capexHigh - SITES.capexLow) * income(k)) * relief(s, 'ops', EXEC_EFFECT.capex);
+export const capexPerTon = (s: GameState, k: number) => (SITES.capexLow + (SITES.capexHigh - SITES.capexLow) * income(k)) * relief(s, 'ops', EXEC_EFFECT.capex) * (s.done.smart ? 0.9 : 1);
+/** Days to pour the concrete. A standard design goes up faster. */
+export const buildDays = (s: GameState, kind: SiteKind) => (kind === 'lab' ? SITES.labDays : Math.round(SITES.factoryDays * (s.done.smart ? 0.7 : 1)));
+export const expandDays = (s: GameState) => Math.round(SITES.expandDays * (s.done.smart ? 0.7 : 1));
 export const hasSite = (s: GameState, kind: SiteKind, k: number) => s.sites.some((x) => x.kind === kind && x.country === k);
 
 export function siteCost(s: GameState, kind: SiteKind, k: number): number {
@@ -369,7 +387,7 @@ export function build(s: GameState, kind: SiteKind, k: number): boolean {
   if (!canBuild(s, kind, k)) return false;
   const cost = siteCost(s, kind, k);
   invest(s, cost);
-  s.sites.push(makeSite(kind, k, s.day + (kind === 'factory' ? SITES.factoryDays : SITES.labDays), kind === 'factory' ? SITES.factoryStep : 0, cost));
+  s.sites.push(makeSite(kind, k, s.day + buildDays(s, kind), kind === 'factory' ? SITES.factoryStep : 0, cost));
   return true;
 }
 
@@ -387,7 +405,7 @@ export function expand(s: GameState, k: number): boolean {
   const cost = expandCost(s, k);
   invest(s, cost);
   site.adding = expandStep(s, k);
-  site.addOn = s.day + SITES.expandDays;
+  site.addOn = s.day + expandDays(s);
   site.value += cost;
   pushNews(s, `${s.name}, ${COUNTRIES[k].name} 공장 증설 착수`, 0, k);
   return true;
@@ -407,52 +425,8 @@ export function stepSites(s: GameState) {
     s.feed.push({ t: 'built', kind: site.kind, country: site.country });
     if (site.kind === 'factory' && !s.warned.factory && site.country !== s.startCountry) {
       s.warned.factory = true;
+      addCoin(s, site.country, RESEARCH.firsts.factory, 'gift');
       s.feed.push({ t: 'moment', id: 'factory_open', country: site.country });
-    }
-    refreshAll(s);
-  }
-}
-
-export const labSpeed = (k: number) => SITES.labSpeedBase + SITES.labSpeedRich * income(k);
-const readyLabs = (s: GameState) => s.sites.filter((x) => x.kind === 'lab' && x.readyOn <= s.day);
-export const freeLab = (s: GameState) => {
-  const busy = new Set(s.devs.map((d) => d.lab));
-  return (
-    readyLabs(s)
-      .filter((x) => !busy.has(x.country))
-      .sort((a, b) => labSpeed(b.country) - labSpeed(a.country))[0]?.country ?? -1
-  );
-};
-
-export const researchCost = (s: GameState, id: string) => (PROJECT[id]?.cost ?? 0) * relief(s, 'rnd', EXEC_EFFECT.rndCost) * thriftOf(s, 'rnd');
-export const researchDays = (s: GameState, id: string, lab: number) => Math.ceil(((PROJECT[id]?.days ?? 0) / labSpeed(lab)) * relief(s, 'rnd', EXEC_EFFECT.rndDays));
-
-export function canResearch(s: GameState, id: string): boolean {
-  const p = PROJECT[id];
-  if (!p || s.done[id] || s.devs.some((d) => d.project === id)) return false;
-  return p.needs.every((n) => s.done[n]) && freeLab(s) >= 0 && researchCost(s, id) <= s.cash;
-}
-
-export function research(s: GameState, id: string): boolean {
-  if (!canResearch(s, id)) return false;
-  const lab = freeLab(s);
-  pay(s, 'rnd', researchCost(s, id));
-  s.devs.push({ project: id, lab, start: s.day, done: s.day + researchDays(s, id, lab) });
-  return true;
-}
-
-export function stepDevs(s: GameState) {
-  for (let i = s.devs.length - 1; i >= 0; i--) {
-    const dev = s.devs[i];
-    if (s.day < dev.done) continue;
-    s.devs.splice(i, 1);
-    const p = PROJECT[dev.project];
-    s.done[p.id] = true;
-    s.feed.push({ t: 'developed', project: p.id });
-    pushNews(s, `${s.name} ${COUNTRIES[dev.lab].name} 연구소, ${p.name} 개발 완료`, 1, dev.lab);
-    if (p.product && !s.warned.recipe) {
-      s.warned.recipe = true;
-      s.feed.push({ t: 'moment', id: 'new_recipe', country: dev.lab, project: p.id });
     }
     refreshAll(s);
   }
@@ -462,7 +436,7 @@ export function stepDevs(s: GameState) {
 // Growing by buying and by organising
 // ---------------------------------------------------------------------------------------------
 export function acquireCost(s: GameState, k: number): number {
-  return (ACQUIRE.base + ACQUIRE.perPop * Math.sqrt(COUNTRIES[k].pop / 1e8) * (0.3 + income(k))) * (0.4 + s.countries[k].comp);
+  return (ACQUIRE.base + ACQUIRE.perPop * Math.sqrt(COUNTRIES[k].pop / 1e8) * (0.3 + income(k))) * (0.4 + s.countries[k].comp) * (s.done.raider ? 0.9 : 1);
 }
 
 export function canAcquire(s: GameState, k: number): boolean {
@@ -504,15 +478,17 @@ export function acquire(s: GameState, k: number): boolean {
   return true;
 }
 
+export const regionalHqCost = (s: GameState) => ENTRY.regionalHqCost * (s.done.holding ? 0.5 : 1);
+
 export function canRegionalHq(s: GameState, k: number): boolean {
   if (k === s.startCountry || s.countries[k].mode !== 'branch') return false;
   if (s.regionalHq.some((h) => MARKETS[h].region === MARKETS[k].region)) return false;
-  return ENTRY.regionalHqCost <= s.cash;
+  return regionalHqCost(s) <= s.cash;
 }
 
 export function setRegionalHq(s: GameState, k: number): boolean {
   if (!canRegionalHq(s, k)) return false;
-  pay(s, 'overhead', ENTRY.regionalHqCost);
+  pay(s, 'overhead', regionalHqCost(s));
   s.regionalHq.push(k);
   pushNews(s, `${s.name}, ${COUNTRIES[k].name}에 지역본부 설치`, 1, k);
   return true;

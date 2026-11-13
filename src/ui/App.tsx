@@ -3,8 +3,8 @@ import { store, useStore } from '../game/store';
 import { engine } from '../render/engine';
 import { EndScreen } from './EndScreen';
 import { NameScreen } from './NameScreen';
-import { PickScreen } from './PickScreen';
 import { PlayScreen } from './PlayScreen';
+import { SetupScreen } from './SetupScreen';
 import { TitleScreen } from './TitleScreen';
 
 /** The Pixi canvas is only attached while the map is on screen, which also stops its render loop. */
@@ -35,14 +35,14 @@ function MapHost({ visible }: { visible: boolean }) {
 
 export function App() {
   const s = useStore();
-  const mapOn = s.screen === 'pick' || s.screen === 'play';
+  const mapOn = s.screen === 'play';
   return (
     <>
       <MapHost visible={mapOn} />
       {s.screen === 'title' && <TitleScreen />}
       {s.screen === 'name' && <NameScreen />}
-      {s.screen === 'pick' && <PickScreen />}
-      {s.screen === 'play' && s.game && <PlayScreen key={s.game.name + s.game.startCountry} />}
+      {s.screen === 'setup' && <SetupScreen />}
+      {s.screen === 'play' && s.game && <PlayScreen key={s.game.name + s.game.rng} />}
       {s.screen === 'end' && store.game && <EndScreen />}
     </>
   );

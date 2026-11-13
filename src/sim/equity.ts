@@ -1,13 +1,14 @@
 // Who owns the company and what that means: the share register, venture rounds, the listing, the
 // share price, the board's faith in the chief executive, the annual meeting and raiders.
 import { ACTIVISTS, BOARD_FACES, FACES, INVESTORS, KNIGHTS } from '../data/people';
-import { EQUITY, EXEC_EFFECT, OPINIONS, TAPE_MAX, YEAR } from './constants';
+import { EQUITY, EXEC_EFFECT, OPINIONS, RESEARCH, TAPE_MAX, YEAR } from './constants';
 import { boost, dealOf, skillFor } from './effects';
 import { equity, netOf, operatingProfit, pay, preTax, raiseEquity, returnEquity, trailing } from './finance';
 import { pushNews } from './news';
 import { personName } from './people';
 import { chance, normal, pick, random, range } from './rng';
 import { pushDoc } from './desk';
+import { gainRp } from './skills';
 import type { AgmItem, AgmResult, DirectorKind, Doc, GameState, Holder } from './types';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -186,7 +187,7 @@ export function acceptTerms(s: GameState, doc: Doc) {
   e.holders.push(h);
   if (h.seat) addDirector(s, 'vc', h.id);
   e.rounds.push(String(doc.data.round));
-  e.nextOffer = s.day + 180;
+  e.nextOffer = s.day + 72;
   pushNews(s, `${s.name}, ${h.name}에서 ${roundName(String(doc.data.round))} ${eok(amount)} 투자 유치. 기업가치 ${eok(pre + amount)}`, 1);
   s.feed.push({ t: 'moment', id: 'invested', data: { amount, pre, investor: h.name, round: String(doc.data.round), stake: fresh / e.shares } });
 }
@@ -298,6 +299,7 @@ export function listShares(s: GameState, doc: Doc, size: number) {
   e.governance = Math.min(1, e.governance + 0.2);
   e.confidence = Math.min(100, e.confidence + 10);
   pushNews(s, `${s.name} 코스닥 상장. 공모가 ${price.toLocaleString('ko-KR')}원, 첫날 ${Math.round((pop - 1) * 100)}% ${pop >= 1 ? '상승' : '하락'}`, 2);
+  gainRp(s, RESEARCH.firsts.listed, 'firsts');
   s.feed.push({ t: 'moment', id: 'listed', data: { offer: price, close: Math.round(e.price), raised: Math.round(raised - fee), demand } });
 }
 

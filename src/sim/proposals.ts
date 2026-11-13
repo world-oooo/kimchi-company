@@ -4,36 +4,36 @@
 import { josa, ro } from '../data/korean';
 import { KIMCHIS } from '../data/kimchis';
 import { ROLES } from '../data/people';
-import { PROJECTS } from '../data/rnd';
+import { SKILLS } from '../data/skills';
 import { COUNTRIES } from '../data/world';
-import { CAMPAIGN_GAP, CAMPAIGNS, CHANNEL_IDS, CHANNELS, EQUITY, FINANCE, INFORMANT, PROPOSAL, RAW, SITES, STORE } from './constants';
+import { CAMPAIGN_GAP, CAMPAIGNS, CHANNEL_IDS, CHANNELS, EQUITY, FINANCE, INFORMANT, PROPOSAL, RAW, STORE } from './constants';
 import { execOf, skillFor } from './effects';
 import { canKospi, ipoReady, listed } from './equity';
 import { bondTotal, borrow, borrowings, canBorrow, ebitda, facilityLoan, headroomAfter, monthlyBurn, plantFinancing, rateWith, trailing } from './finance';
 import { hasProduct, income, MARKETS, priceFit, regionName, tasteScore } from './market';
 import {
   believedPref,
+  buildDays,
   hasSite,
   canChannel,
   canEnter,
   canRegionalHq,
-  canResearch,
   canSendInformant,
   channelFee,
   expandCost,
+  expandDays,
   expandStep,
-  freeLab,
   informantLimit,
   lineupFee,
   managed,
+  regionalHqCost,
   reportDays,
-  researchCost,
-  researchDays,
   setupCost,
   siteCost,
 } from './ops';
 import { readyFactories, utilization } from './production';
 import { random, range } from './rng';
+import { canLearn, labMonthly, skillCost } from './skills';
 import type { CampaignId, Exec, ExecRole, GameAction, GameState, Proposal, Site, Tier } from './types';
 
 const eok = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(1)}조` : `${v >= 100 ? Math.round(v).toLocaleString('ko-KR') : v.toFixed(1).replace(/\.0$/, '')}억`);
@@ -90,7 +90,7 @@ function global(s: GameState, e: Exec): Proposal | null {
   const short = shortOfKimchi(s, true);
   const proven = s.countries
     .map((c, k) => ({ c, k }))
-    .filter((x) => x.c.mode === 'importer' && x.c.intel && s.day - x.c.modeDay > 180 && x.c.last.revenue > 0.08 && (!short || x.c.last.kg * 12 > 900000))
+    .filter((x) => x.c.mode === 'importer' && x.c.intel && s.day - x.c.modeDay > 72 && x.c.last.revenue > 0.08 && (!short || x.c.last.kg * 12 > 900000))
     .sort((a, b) => b.c.last.revenue - a.c.last.revenue);
   for (const { c, k } of proven) {
     const mode = income(k) < 0.45 ? 'jv' : 'branch';
@@ -138,7 +138,7 @@ function global(s: GameState, e: Exec): Proposal | null {
     if (ks.length < 3) continue;
     const k = ks.reduce((a, b) => (s.countries[b].last.revenue > s.countries[a].last.revenue ? b : a));
     if (!canRegionalHq(s, k)) continue;
-    return draft(s, e, `${regionName(k)} 지역본부 설치`, `${regionName(k)}에 법인이 ${ks.length}곳이에요. ${COUNTRIES[k].name}에 지역본부를 두면 권역 법인 운영비가 줄어요.`, '권역 법인 운영비가 28% 줄어요', 40, { type: 'regionalHq', country: k });
+    return draft(s, e, `${regionName(k)} 지역본부 설치`, `${regionName(k)}에 법인이 ${ks.length}곳이에요. ${COUNTRIES[k].name}에 지역본부를 두면 권역 법인 운영비가 줄어요.`, '권역 법인 운영비가 28% 줄어요', regionalHqCost(s), { type: 'regionalHq', country: k });
   }
   return null;
 }
@@ -167,8 +167,8 @@ function sales(s: GameState, e: Exec): Proposal | null {
   for (const { c, k } of ks) {
     const best = KIMCHIS.filter((p) => hasProduct(s, p.id) && !c.lineup.includes(p.id)).sort((a, b) => tasteScore(s, k, b.id) - tasteScore(s, k, a.id))[0];
     const current = Math.max(...c.lineup.map((id) => tasteScore(s, k, id)));
-    if (!best || tasteScore(s, k, best.id) < current + 0.1 || lineupFee(k) > spare(s)) continue;
-    return draft(s, e, `${COUNTRIES[k].name}에 ${best.name} 진열`, `${josa(best.name, '이', '가')} 지금 파는 김치보다 이 나라 입맛에 더 맞을 것 같아요.`, '이 나라 취향 점수가 오를 거예요', lineupFee(k), { type: 'lineup', country: k, kimchi: best.id });
+    if (!best || tasteScore(s, k, best.id) < current + 0.1 || lineupFee(s, k) > spare(s)) continue;
+    return draft(s, e, `${COUNTRIES[k].name}에 ${best.name} 진열`, `${josa(best.name, '이', '가')} 지금 파는 김치보다 이 나라 입맛에 더 맞을 것 같아요.`, '이 나라 취향 점수가 오를 거예요', lineupFee(s, k), { type: 'lineup', country: k, kimchi: best.id });
   }
   return null;
 }
@@ -194,7 +194,7 @@ function marketing(s: GameState, e: Exec): Proposal | null {
   if (camp && yearRev > 50) {
     const def = CAMPAIGNS[camp.id];
     const cost = campaignCost(s, camp.id);
-    if (cost <= spare(s) / 2) return draft(s, e, def.name, `${def.note}. 한 번 하면 1년 뒤에 다시 할 수 있어요.`, '해당 권역 인지도가 올라요', cost, { type: 'campaign', id: camp.id });
+    if (cost <= spare(s) / 2) return draft(s, e, def.name, `${def.note}. 한 번 하면 ${CAMPAIGN_GAP}일 뒤에 다시 할 수 있어요.`, '해당 권역 인지도가 올라요', cost, { type: 'campaign', id: camp.id });
   }
   return null;
 }
@@ -208,7 +208,7 @@ function ops(s: GameState, e: Exec): Proposal | null {
   const farCost = far ? siteCost(s, 'factory', far.k) : 0;
   if (far && plantPays(s, farCost)) {
     const loan = farCost > s.cash ? ' 모자라는 돈은 공장을 담보로 시설자금을 빌려요.' : '';
-    return draft(s, e, `${COUNTRIES[far.k].name} 공장 건설`, `${COUNTRIES[far.k].name}에 한 해 ${Math.round((far.c.last.kg * 12) / 1000)}톤을 배로 보내고 있어요. 현지에서 만들면 운임과 관세가 사라지고 더 신선해요.${loan}`, `${SITES.factoryDays}일 뒤 가동. 운임과 관세가 사라져요`, farCost, { type: 'build', kind: 'factory', country: far.k });
+    return draft(s, e, `${COUNTRIES[far.k].name} 공장 건설`, `${COUNTRIES[far.k].name}에 한 해 ${Math.round((far.c.last.kg * 12) / 1000)}톤을 배로 보내고 있어요. 현지에서 만들면 운임과 관세가 사라지고 더 신선해요.${loan}`, `${buildDays(s, 'factory')}일 뒤 가동. 운임과 관세가 사라져요`, farCost, { type: 'build', kind: 'factory', country: far.k });
   }
   // Every line running hot, as many as the money allows, in one programme: one at a time falls behind.
   const program: Site[] = [];
@@ -223,12 +223,12 @@ function ops(s: GameState, e: Exec): Proposal | null {
   const loan = total > s.cash ? ' 모자라는 돈은 공장을 담보로 시설자금을 빌려요.' : '';
   if (program.length === 1) {
     const site = program[0];
-    return draft(s, e, `${COUNTRIES[site.country].name} 공장 증설`, `가동률이 ${pct(utilization(site))}예요. 이대로면 매대가 비고 단골이 떠나요. 라인을 하나 더 놓겠습니다.${loan}`, `${SITES.expandDays}일 뒤 하루 +${expandStep(s, site.country)}톤`, total, { type: 'expand', country: site.country });
+    return draft(s, e, `${COUNTRIES[site.country].name} 공장 증설`, `가동률이 ${pct(utilization(site))}예요. 이대로면 매대가 비고 단골이 떠나요. 라인을 하나 더 놓겠습니다.${loan}`, `${expandDays(s)}일 뒤 하루 +${expandStep(s, site.country)}톤`, total, { type: 'expand', country: site.country });
   }
   if (program.length > 1) {
     const names = program.slice(0, 3).map((x) => COUNTRIES[x.country].name).join(', ') + (program.length > 3 ? ` 외 ${program.length - 3}곳` : '');
     const tons = program.reduce((sum, x) => sum + expandStep(s, x.country), 0);
-    return draft(s, e, `공장 ${program.length}곳 증설`, `${names} 공장 가동률이 85%를 넘었어요. 한 곳씩 늘리면 수요를 못 따라가요. 한꺼번에 라인을 놓겠습니다.${loan}`, `${SITES.expandDays}일 뒤 하루 +${tons}톤`, total, { type: 'expandAll', countries: program.map((x) => x.country) });
+    return draft(s, e, `공장 ${program.length}곳 증설`, `${names} 공장 가동률이 85%를 넘었어요. 한 곳씩 늘리면 수요를 못 따라가요. 한꺼번에 라인을 놓겠습니다.${loan}`, `${expandDays(s)}일 뒤 하루 +${tons}톤`, total, { type: 'expandAll', countries: program.map((x) => x.country) });
   }
   const month = Math.floor((s.day % 360) / 30);
   if (s.ops.contract < 0.4 && s.ops.contractNext < 0 && (month >= 9 || month <= 1)) {
@@ -252,11 +252,11 @@ function rnd(s: GameState, e: Exec): Proposal | null {
   if (!labs.length) {
     const cost = siteCost(s, 'lab', s.startCountry);
     if (cost > spare(s) + 10) return null;
-    return draft(s, e, '본사 김치 연구소 설립', '배추김치 하나로는 입맛이 다른 나라를 못 뚫어요. 연구소가 있어야 깍두기, 백김치 같은 새 김치를 개발해요.', `${SITES.labDays}일 뒤 개소, 연구원 8명`, cost, { type: 'build', kind: 'lab', country: s.startCountry });
+    return draft(s, e, '본사 김치 연구소 설립', '동전만 모아서는 연구가 더뎌요. 연구소가 있으면 매달 연구 포인트가 꼬박꼬박 들어와요.', `${buildDays(s, 'lab')}일 뒤 개소. 매달 연구 포인트 +${labMonthly(s, s.startCountry).toFixed(1)}`, cost, { type: 'build', kind: 'lab', country: s.startCountry });
   }
-  if (freeLab(s) < 0) return null;
+  // The skill that would do the most for the markets we know, among those the points in hand can buy.
   const known = s.countries.map((c, k) => ({ c, k })).filter((x) => x.k === s.startCountry || x.c.intel || x.c.mode !== 'none');
-  const ranked = PROJECTS.filter((p) => canResearch(s, p.id) && researchCost(s, p.id) <= spare(s))
+  const ranked = SKILLS.filter((p) => canLearn(s, p.id) && (p.fee ?? 0) <= spare(s))
     .map((p) => {
       let v = 0;
       if (p.product) {
@@ -272,8 +272,7 @@ function rnd(s: GameState, e: Exec): Proposal | null {
   const pickP = choose(s, 'rnd', ranked);
   if (!pickP) return null;
   const p = pickP.p;
-  const days = researchDays(s, p.id, freeLab(s));
-  return draft(s, e, `${p.name} 개발`, `${p.desc}`, `약 ${days}일 걸려요`, researchCost(s, p.id), { type: 'research', project: p.id });
+  return draft(s, e, `${p.name} ${p.fee ? '계약' : p.product ? '개발' : '도입'}`, p.desc, `연구 포인트 ${skillCost(s, p.id)} 사용. ${p.effects[0]}`, p.fee ?? 0, { type: 'skill', id: p.id });
 }
 
 function finance(s: GameState, e: Exec): Proposal | null {
@@ -286,10 +285,10 @@ function finance(s: GameState, e: Exec): Proposal | null {
     const big = skillFor(s, 'finance', 'growth') > 0.55;
     return draft(s, e, '코스닥 상장 추진', '상장 요건을 채웠어요. 공모로 큰돈이 들어오고 이름이 알려져요. 대신 분기마다 실적으로 평가받고 지분이 줄어요.', `거래소 심사 ${EQUITY.ipo.reviewDays}일`, EQUITY.ipo.prep, { type: 'ipo', big });
   }
-  if (canKospi(s)) return draft(s, e, '코스피 이전 상장', '시가총액이 1조를 넘었어요. 코스피로 옮기면 기관 자금이 들어오고 주가 변동이 줄어요.', '90일 걸려요', 5, { type: 'kospi' });
+  if (canKospi(s)) return draft(s, e, '코스피 이전 상장', '시가총액이 1조를 넘었어요. 코스피로 옮기면 기관 자금이 들어오고 주가 변동이 줄어요.', `${EQUITY.kospi.days}일 걸려요`, 5, { type: 'kospi' });
   if (s.finance.debt > 30 && s.equity.credit <= FINANCE.bondGrade) {
     const amount = Math.round(s.finance.debt);
-    return draft(s, e, `회사채 ${eok(amount)} 발행`, `신용등급이 좋아 은행보다 싸게 빌릴 수 있어요. 발행한 돈으로 은행 빚을 갚겠습니다.`, `3년 만기, 은행 대출보다 낮은 금리`, 0, { type: 'bond', amount });
+    return draft(s, e, `회사채 ${eok(amount)} 발행`, `신용등급이 좋아 은행보다 싸게 빌릴 수 있어요. 발행한 돈으로 은행 빚을 갚겠습니다.`, `${FINANCE.bondYears}년 만기, 은행 대출보다 낮은 금리`, 0, { type: 'bond', amount });
   }
   if (s.finance.debt >= 5 && s.cash > r * 3 + s.finance.debt) return draft(s, e, `차입금 ${eok(s.finance.debt)} 상환`, '남는 현금으로 빚을 갚아 이자를 줄이겠습니다.', '이자 비용 감소', 0, { type: 'repay', amount: s.finance.debt });
   const month = Math.floor((s.day % 360) / 30);

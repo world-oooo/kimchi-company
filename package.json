@@ -11,7 +11,8 @@
     "check": "tsc --noEmit && vitest run && vite build",
     "bake": "tsx tools/bake-world.ts",
     "images": "tsx tools/prepare-images.ts",
-    "balance": "tsx tools/balance.ts"
+    "balance": "tsx tools/balance.ts",
+    "unify": "tsx tools/unify-korea.ts"
   },
   "dependencies": {
     "@fontsource/black-han-sans": "^5.3.0",

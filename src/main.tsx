@@ -8,6 +8,7 @@ import '@fontsource/noto-serif-kr/600.css';
 import './ui/styles.css';
 import './ui/office.css';
 import './ui/ceo.css';
+import './ui/growth.css';
 import { App } from './ui/App';
 import { audio } from './audio/audio';
 import { store } from './game/store';

@@ -1,15 +1,19 @@
 // One day of the company, in order, and every decision the player can make.
 import { EQUITY, GOAL, HISTORY_EVERY, MONTH, YEAR } from './constants';
 import { stepAdoption } from './adoption';
-import { answer, stepEvents, stepPapers } from './desk';
+import { answer, stepPapers } from './desk';
 import { stepEarnings } from './earnings';
+import { stepEvents } from './events';
 import { buyback, defend, founderWorth, holdAgm, listed, moveToKospi, rights, setPayout, startIpo, stepBoard, stepDeadlines, stepFunding, stepListing, stepRaid, stepStock } from './equity';
 import { borrow, closeMonth, issueBond, repay, settle, stepSolvency, trailing } from './finance';
-import { acquire, build, enter, exitMarket, expand, hireTeam, recallInformant, research, runCampaign, sendInformant, setAd, setRegionalHq, setTier, stepCosts, stepDevs, stepInformants, stepSites, stepSpill, stepWorld, toggleChannel, toggleLineup } from './ops';
+import { acquire, build, enter, exitMarket, expand, hireTeam, recallInformant, runCampaign, sendInformant, setAd, setRegionalHq, setTier, stepCosts, stepInformants, stepSites, stepSpill, stepWorld, toggleChannel, toggleLineup } from './ops';
 import { fire, grantOptions, hire, scout, setWage, stepPayroll, stepPeople } from './people';
 import { closeOpsMonth, setContract, setOutput, setTarget, stepAging, stepPlantCosts, stepProduction, stepQuality, stepRaw, stepSales, stepTransits } from './production';
 import { sign, stepProposals, turnDown } from './proposals';
 import { buyRival, stepRivals } from './rivals';
+import { collect, collectAll, learn, stepResearch } from './skills';
+import { sendSpy, stepSpies } from './spy';
+import { stepUnlocks } from './unlock';
 import type { EndReason, GameAction, GameState } from './types';
 
 export function stepDay(s: GameState) {
@@ -29,7 +33,8 @@ export function stepDay(s: GameState) {
   settle(s);
   stepInformants(s);
   stepSites(s);
-  stepDevs(s);
+  stepResearch(s);
+  stepSpies(s);
   stepEvents(s);
   stepStock(s);
   stepListing(s);
@@ -51,6 +56,7 @@ export function stepDay(s: GameState) {
     if (stepBoard(s)) return finish(s, false, 'dismissed');
   }
   stepEarnings(s);
+  stepUnlocks(s);
   if (s.day % HISTORY_EVERY === 0) recordHistory(s);
   if (stepSolvency(s)) finish(s, false, 'bankrupt');
   else if (s.equity.watch >= 0 && s.day - s.equity.watch >= EQUITY.watchDays) finish(s, false, 'delisted');
@@ -128,8 +134,17 @@ export function applyAction(s: GameState, a: GameAction): boolean {
       return setTarget(s, a.days);
     case 'contract':
       return setContract(s, a.share);
-    case 'research':
-      return research(s, a.project);
+    case 'skill': {
+      if (!learn(s, a.id)) return false;
+      s.warned.firstSkill = true;
+      return true;
+    }
+    case 'collect':
+      return collect(s, a.coin) >= 0;
+    case 'collectAll':
+      return collectAll(s) >= 0;
+    case 'spy':
+      return sendSpy(s, a.rival, a.deep);
     case 'acquire':
       return refreshActive(s, acquire(s, a.country));
     case 'regionalHq':

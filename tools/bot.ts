@@ -4,8 +4,9 @@
 //   greedy: takes every round of money offered and sells shares whenever it can, control be damned.
 //   trusting: hires the whole team, signs every draft, takes the first answer on every paper and opens
 //             each market a report brings, unless the report warns that the plants are full.
+// All of them pick up the coins on the map; all but the blind one spend the points on the skill tree.
 import { KIMCHIS } from '../src/data/kimchis';
-import { PROJECTS } from '../src/data/rnd';
+import { SKILL } from '../src/data/skills';
 import { COUNTRIES, countryIndex } from '../src/data/world';
 import { EQUITY, GOAL } from '../src/sim/constants';
 import { DOCS } from '../src/sim/desk';
@@ -13,12 +14,14 @@ import { canRights, founderVote, ipoReady, listed, marketCap } from '../src/sim/
 import { canBorrow, netOf, trailing } from '../src/sim/finance';
 import { newGame } from '../src/sim/init';
 import { demandKg, hasProduct, income, MARKETS, marketRisk, nearestFactory, netPrice, shareOf, tasteScore, unitCost } from '../src/sim/market';
-import { canAcquire, canBuild, canEnter, canExpand, canResearch, canSendInformant, channelFee, freeLab, informantLimit, setupCost, siteCost, expandCost, lineupFee, researchCost } from '../src/sim/ops';
+import { canAcquire, canBuild, canEnter, canExpand, canSendInformant, channelFee, informantLimit, setupCost, siteCost, expandCost, lineupFee } from '../src/sim/ops';
 import { canHire, EXEC_ROLES } from '../src/sim/people';
 import { shortOfKimchi } from '../src/sim/proposals';
 import { readyFactories, utilization } from '../src/sim/production';
+import { canLearn, skillOpen } from '../src/sim/skills';
+import { canSpy, spyTerms } from '../src/sim/spy';
 import { applyAction, keepGoing, stepDay } from '../src/sim/step';
-import type { ChannelId, Doc, GameState, KimchiId } from '../src/sim/types';
+import type { ChannelId, Difficulty, Doc, GameState, KimchiId, Origin } from '../src/sim/types';
 
 export interface BotOptions {
   seed: number;
@@ -27,9 +30,17 @@ export interface BotOptions {
   blind?: boolean;
   greedy?: boolean;
   trusting?: boolean;
+  difficulty?: Difficulty;
+  origin?: Origin;
 }
 
-const LAB_ORDER = ['p_kkakdugi', 'label', 'p_baek', 'sliced', 'automation', 'haccp', 'coldchain', 'p_geotjeori', 'plant', 'p_pa', 'starter', 'cutting', 'halal', 'p_bul', 'lowsalt', 'p_yeolmu', 'p_chonggak', 'p_dongchimi', 'ambient', 'p_cup', 'carrot', 'coriander', 'p_mukeunji', 'p_gat', 'p_oisobagi'];
+/** What a sensible chief executive learns, most useful first. A skill waits its turn until what it needs is learnt. */
+const SKILL_ORDER = [
+  'p_kkakdugi', 'label', 'sliced', 'p_baek', 'scouts', 'insight', 'haccp', 'coldchain', 'p_geotjeori', 'plant', 'watch', 'creator',
+  'cutting', 'automation', 'p_pa', 'starter', 'spy', 'halal', 'p_bul', 'lowsalt', 'labnet', 'analysts', 'patent', 'security',
+  'p_oisobagi', 'p_yeolmu', 'p_chonggak', 'p_dongchimi', 'fresh', 'ambient', 'p_cup', 'carrot', 'coriander', 'chef', 'idol', 'actor',
+  'athlete', 'p_mukeunji', 'p_gat', 'smart', 'holding', 'double', 'headhunt', 'raider', 'ambassador', 'glocal', 'k_master', 'autoharvest',
+];
 const CHANNEL_ORDER: ChannelId[] = ['mart', 'online', 'club', 'food'];
 const HIRE_ORDER = ['global', 'ops', 'finance', 'sales', 'rnd', 'marketing'] as const;
 
@@ -45,6 +56,10 @@ export interface BotStats {
   approved: number;
   rejected: number;
   hires: number;
+  skills: number;
+  spies: number;
+  caught: number;
+  cards: number;
 }
 
 const reserve = (s: GameState) => 8 + (s.finance.ledgers[s.finance.ledgers.length - 1]?.overhead ?? 0) * 1.5 + (s.finance.ledgers[s.finance.ledgers.length - 1]?.officePay ?? 0);
@@ -141,7 +156,7 @@ function tuneLineup(s: GameState, k: number, blind: boolean) {
     .filter((x) => hasProduct(s, x.id))
     .sort((a, b) => b.v - a.v)[0];
   if (!best || c.lineup.includes(best.id)) return;
-  if (spendable(s) < lineupFee(k)) return;
+  if (spendable(s) < lineupFee(s, k)) return;
   applyAction(s, { type: 'lineup', country: k, kimchi: best.id });
   if (c.lineup.length > 1) {
     const worst = c.lineup.filter((id) => id !== best.id).sort((a, b) => tasteScore(s, k, a) - tasteScore(s, k, b))[0];
@@ -164,7 +179,7 @@ function hireTeam(s: GameState, stats: BotStats) {
 
 function signProposals(s: GameState, o: BotOptions, stats: BotStats) {
   for (const p of [...s.inbox]) {
-    const ok = p.cost <= Math.max(0, spendable(s)) * 0.5 && !(o.blind && (p.action.type === 'informant' || p.action.type === 'research' || p.action.type === 'lineup'));
+    const ok = p.cost <= Math.max(0, spendable(s)) * 0.5 && !(o.blind && (p.action.type === 'informant' || p.action.type === 'skill' || p.action.type === 'lineup'));
     if (ok) {
       applyAction(s, { type: 'approve', id: p.id });
       stats.approved++;
@@ -175,7 +190,29 @@ function signProposals(s: GameState, o: BotOptions, stats: BotStats) {
   }
 }
 
+/** The next skill on the list that is open. Waits for the points rather than buying something lesser. */
+function learnNext(s: GameState, stats: BotStats) {
+  for (const id of SKILL_ORDER) {
+    if (s.done[id] || !skillOpen(s, id)) continue;
+    // A contract the till cannot carry is skipped for now, not waited for.
+    if ((SKILL[id].fee ?? 0) * 3 > Math.max(0, spendable(s))) continue;
+    if (canLearn(s, id) && applyAction(s, { type: 'skill', id })) stats.skills++;
+    return;
+  }
+}
+
+/** A spy wherever one can go, deep when the odds are decent and the fine would not hurt. */
+function spy(s: GameState, stats: BotStats) {
+  if (!s.done.spy) return;
+  for (const r of s.rivals) {
+    if (r.acquired) continue;
+    const deep = spyTerms(s, r.id, true).chance >= 0.5 && spendable(s) > 60;
+    if (spendable(s) > spyTerms(s, r.id, deep).cost * 4 && canSpy(s, r.id, deep) && applyAction(s, { type: 'spy', rival: r.id, deep })) stats.spies++;
+  }
+}
+
 function think(s: GameState, o: BotOptions, stats: BotStats) {
+  applyAction(s, { type: 'collectAll' });
   if (o.trusting) return trust(s, stats);
   const blind = !!o.blind;
   const year = trailing(s);
@@ -203,14 +240,9 @@ function think(s: GameState, o: BotOptions, stats: BotStats) {
   const home = s.countries[s.startCountry];
   if (tight && home.fill < 0.8 && home.tier < 2) applyAction(s, { type: 'tier', country: s.startCountry, tier: (home.tier + 1) as 0 | 1 | 2 });
   if (!blind && !tight && !s.sites.some((x) => x.kind === 'lab') && canBuild(s, 'lab', s.startCountry) && spendable(s) > siteCost(s, 'lab', s.startCountry)) applyAction(s, { type: 'build', kind: 'lab', country: s.startCountry });
-  if (!blind && freeLab(s) >= 0) {
-    for (const id of LAB_ORDER) {
-      if (s.done[id] || s.devs.some((d) => d.project === id)) continue;
-      const p = PROJECTS.find((x) => x.id === id);
-      if (!p || !p.needs.every((n) => s.done[n])) continue;
-      if (canResearch(s, id) && spendable(s) > researchCost(s, id) * 2.5 && (year.revenue > 40 || s.done.p_kkakdugi === undefined)) applyAction(s, { type: 'research', project: id });
-      break;
-    }
+  if (!blind) {
+    learnNext(s, stats);
+    spy(s, stats);
   }
 
   // Research the biggest markets by money, nearest level the budget allows.
@@ -228,7 +260,7 @@ function think(s: GameState, o: BotOptions, stats: BotStats) {
     });
     if (best >= 0 && spendable(s) > 4 && !tight) applyAction(s, { type: 'informant', country: best, level: 2 });
   }
-  if (!blind && s.informants.length >= informantLimit(s) && s.day > 240 && spendable(s) > 40 + 30 * s.teams) applyAction(s, { type: 'hireTeam' });
+  if (!blind && s.informants.length >= informantLimit(s) && s.day > 96 && spendable(s) > 40 + 30 * s.teams) applyAction(s, { type: 'hireTeam' });
 
   // Enter and climb.
   const list = COUNTRIES.map((_, k) => k)
@@ -257,7 +289,7 @@ function think(s: GameState, o: BotOptions, stats: BotStats) {
       continue;
     }
     tuneLineup(s, k, blind);
-    if (!tight && c.mode === 'importer' && c.intel && s.day - c.modeDay > 200 && c.last.revenue > 0.08) {
+    if (!tight && c.mode === 'importer' && c.intel && s.day - c.modeDay > 80 && c.last.revenue > 0.08) {
       const mode = income(k) < 0.45 ? 'jv' : 'branch';
       if (canEnter(s, k, mode) && funds(s, setupCost(s, k, mode) * 2)) applyAction(s, { type: 'enter', country: k, mode });
     }
@@ -293,22 +325,28 @@ export interface BotResult {
   listed: boolean;
   price: number;
   founder: number;
+  /** Skills learnt, and research points earned over the whole game. */
+  skills: number;
+  rp: number;
+  rpFrom: Record<string, number>;
   maxDesk: number;
   stats: BotStats;
   /** Year by year: revenue, net, cash, countries. */
   years: string[];
 }
 
-const emptyStats = (): BotStats => ({ maxDesk: 0, rounds: 0, listedDay: -1, agms: 0, earnings: 0, raids: 0, strikes: 0, incidents: 0, approved: 0, rejected: 0, hires: 0 });
+const emptyStats = (): BotStats => ({ maxDesk: 0, rounds: 0, listedDay: -1, agms: 0, earnings: 0, raids: 0, strikes: 0, incidents: 0, approved: 0, rejected: 0, hires: 0, skills: 0, spies: 0, caught: 0, cards: 0 });
 
 function run(o: BotOptions, maxDays: number, onYear?: (s: GameState) => void): { s: GameState; stats: BotStats } {
-  const s = newGame({ name: '봇', startCountry: countryIndex.get(o.start ?? 'KOR')!, seed: o.seed });
+  const s = newGame({ name: '봇', startCountry: countryIndex.get(o.start ?? 'KOR')!, seed: o.seed, difficulty: o.difficulty, origin: o.origin });
   const every = o.thinkEvery ?? 5;
   const stats = emptyStats();
   while (s.status === 'playing' && s.day < maxDays) {
     stepDay(s);
     for (const ev of s.feed) {
+      if (ev.t === 'event') stats.cards++;
       if (ev.t !== 'moment') continue;
+      if (ev.id === 'spy_caught') stats.caught++;
       if (ev.id === 'agm') stats.agms++;
       if (ev.id === 'earnings') stats.earnings++;
       if (ev.id === 'strike') stats.strikes++;
@@ -316,7 +354,7 @@ function run(o: BotOptions, maxDays: number, onYear?: (s: GameState) => void): {
       if (ev.id === 'listed') stats.listedDay = s.day;
     }
     s.feed.length = 0;
-    if (onYear && s.day % 720 === 0) onYear(s);
+    if (onYear && s.day % 360 === 0) onYear(s);
     if (s.status !== 'playing') break;
     answerDesk(s, o, stats);
     if (s.day % every === 0) think(s, o, stats);
@@ -332,7 +370,7 @@ export function playBot(o: BotOptions, maxDays = 360 * 30): BotResult {
   const years: string[] = [];
   const { s, stats } = run(o, maxDays, (g) => {
     const y = trailing(g);
-    years.push(`y${g.day / 360}: 매출 ${Math.round(y.revenue)} 순익 ${Math.round(netOf(y))} 현금 ${Math.round(g.cash)} 빚 ${Math.round(g.finance.debt)} 나라 ${g.totals.active} 고객 ${Math.round((g.totals.i + g.totals.d) / 1e6)}M 지분 ${Math.round(founderVote(g) * 100)}% 신임 ${Math.round(g.equity.confidence)} ${g.equity.listing}`);
+    years.push(`y${g.day / 360}: 매출 ${Math.round(y.revenue)} 순익 ${Math.round(netOf(y))} 현금 ${Math.round(g.cash)} 빚 ${Math.round(g.finance.debt)} 나라 ${g.totals.active} 고객 ${Math.round((g.totals.i + g.totals.d) / 1e6)}M 지분 ${Math.round(founderVote(g) * 100)}% 신임 ${Math.round(g.equity.confidence)} ${g.equity.listing} 스킬 ${Object.keys(g.done).length} 연구포인트 ${g.rpEarned}`);
   });
   const y = trailing(s);
   return {
@@ -352,6 +390,9 @@ export function playBot(o: BotOptions, maxDays = 360 * 30): BotResult {
     listed: s.equity.listing !== 'private',
     price: s.equity.price,
     founder: founderVote(s),
+    skills: Object.keys(s.done).length,
+    rp: s.rpEarned,
+    rpFrom: { ...s.rpFrom },
     maxDesk: stats.maxDesk,
     stats,
     years,

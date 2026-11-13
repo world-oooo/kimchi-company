@@ -1,20 +1,27 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { playBot } from '../tools/bot';
 import { KIMCHIS } from '../src/data/kimchis';
 import { ALL_MARKET_IDS, LEANS, marketOf } from '../src/data/markets';
-import { PROJECT, PROJECTS } from '../src/data/rnd';
+import { BRANCHES, SKILL, SKILLS } from '../src/data/skills';
 import { josa, ro } from '../src/data/korean';
+import { latToY, lonToX, MAP_H, MAP_W } from '../src/data/projection';
 import { COUNTRIES, countryIndex, TOTAL_POP } from '../src/data/world';
-import { CHANNELS, EQUITY, FINANCE, FOUNDING, INFORMANT, PEOPLE, SITES, STORE } from '../src/sim/constants';
+import { CHANNELS, DIFFICULTY, EQUITY, FINANCE, FOUNDING, GOAL, INFORMANT, PACE, PEOPLE, RESEARCH, SITES, SPY, STORE } from '../src/sim/constants';
 import { DOCS, pushDoc } from '../src/sim/desk';
+import { EVENT_KINDS, EVENTS, fireEvent } from '../src/sim/events';
 import { release } from '../src/sim/earnings';
 import { egmVote, founderVote, holdAgm, ipoReady, offerTermSheet, outstanding } from '../src/sim/equity';
 import { borrow, canBorrow, checkBooks, creditLine, emptyLedger, equity, interestRate, netOf, plantFinancing, rateWith, repay, trailing } from '../src/sim/finance';
 import { newGame } from '../src/sim/init';
+import { founderTitle, QUESTIONS } from '../src/sim/origin';
+import { priceWarMul, rivalPrice } from '../src/sim/rivals';
+import { addCoin, canLearn, coinRate, coinsWaiting, gainRp, labMonthly, labsMonthly, skillBlock, skillCost } from '../src/sim/skills';
+import { canSpy, sendSpy, spyBlock, spyTerms, stepSpies, vaultMax } from '../src/sim/spy';
+import { FEATURES, isOpen, stepUnlocks } from '../src/sim/unlock';
 import { cageOf, consumption, coverageOf, demandKg, freshness, hasProduct, income, marketRisk, netPrice, priceFit, refreshMarket, regionRival, shareOf, tasteScore, unitCost } from '../src/sim/market';
-import { acquire, believedPref, canEnter, canSendInformant, expandCost, informantLimit, makeSite, reportHeadline, tasteWord } from '../src/sim/ops';
-import { EXEC_ROLES, headcount, skillOf } from '../src/sim/people';
+import { acquire, believedPref, brandDecay, buildDays, campaignStar, canEnter, canSendInformant, expandCost, hqMonthly, informantLimit, lineupFee, makeSite, reportHeadline, starPower, tasteWord } from '../src/sim/ops';
+import { EXEC_ROLES, headcount, hireFee, skillOf } from '../src/sim/people';
 import { materialIndex, seasonDemand, stepSales, stockDays, stockKg, storeLife } from '../src/sim/production';
 import { stepProposals } from '../src/sim/proposals';
 import { applyAction, goalProgress, keepGoing, stepDay } from '../src/sim/step';
@@ -102,12 +109,39 @@ describe('world data', () => {
 });
 
 describe('content', () => {
-  it('has a project for every kimchi but the first, and only real prerequisites', () => {
-    for (const p of KIMCHIS) if (p.id !== 'baechu') expect(PROJECT[`p_${p.id}`]?.product, p.id).toBe(p.id);
-    for (const p of PROJECTS) for (const n of p.needs) expect(PROJECT[n], `${p.id} needs ${n}`).toBeDefined();
+  it('has a skill for every kimchi but the first, and only real prerequisites', () => {
+    for (const p of KIMCHIS) if (p.id !== 'baechu') expect(SKILL[`p_${p.id}`]?.product, p.id).toBe(p.id);
+    for (const p of SKILLS) for (const n of p.needs) expect(SKILL[n], `${p.id} needs ${n}`).toBeDefined();
+    expect(new Set(SKILLS.map((p) => p.id)).size).toBe(SKILLS.length);
+  });
+  it('lays the skill tree out in six branches that grow outward, with room between the skills', () => {
+    expect(BRANCHES).toHaveLength(6);
+    for (const b of BRANCHES) expect(SKILLS.filter((p) => p.branch === b.id).length, b.name).toBeGreaterThanOrEqual(6);
+    // A skill never sits closer to the middle than what it needs.
+    for (const p of SKILLS) for (const n of p.needs) expect(SKILL[n].ring, `${p.id} after ${n}`).toBeLessThanOrEqual(p.ring);
+    // Skills on the same ring keep at least thirteen degrees apart, so the medallions never touch.
+    for (const a of SKILLS)
+      for (const b of SKILLS) {
+        if (a === b || a.ring !== b.ring) continue;
+        const gap = Math.abs(((a.angle - b.angle + 540) % 360) - 180);
+        expect(gap, `${a.id} and ${b.id}`).toBeGreaterThanOrEqual(13);
+      }
+    for (const b of BRANCHES) expect(SKILLS.filter((p) => p.branch === b.id && p.capstone).length, b.name).toBe(1);
   });
   it('ships every picture and icon it asks for', () => {
-    for (const p of PROJECTS) expect(existsSync(`public/icons/${p.icon}.webp`), p.icon).toBe(true);
+    for (const p of SKILLS) expect(existsSync(`public/icons/${p.icon}.webp`), p.icon).toBe(true);
+    for (const b of BRANCHES) expect(existsSync(`public/icons/${b.icon}.webp`), b.icon).toBe(true);
+    for (const [kind, d] of Object.entries(EVENTS)) expect(existsSync(`public/images/moments/${d.image}.webp`), kind).toBe(true);
+    for (const f of FEATURES) {
+      expect(existsSync(`public/images/moments/${f.image}.webp`), f.id).toBe(true);
+      expect(existsSync(`public/icons/${f.icon}.webp`), f.id).toBe(true);
+    }
+    for (const q of QUESTIONS) {
+      expect(existsSync(`public/images/moments/${q.image}.webp`), q.key).toBe(true);
+      for (const o of q.options) expect(existsSync(`public/icons/${o.icon}.webp`), o.name).toBe(true);
+    }
+    for (const d of DIFFICULTY) expect(existsSync(`public/icons/${d.icon}.webp`), d.name).toBe(true);
+    for (const n of ['spy_caught', 'detect', 'title_ceo', 'hq']) expect(existsSync(`public/images/moments/${n}.webp`), n).toBe(true);
     for (const c of Object.values(CHANNELS)) expect(existsSync(`public/icons/${c.icon}.webp`), c.icon).toBe(true);
     for (const [kind, d] of Object.entries(DOCS)) expect(existsSync(`public/images/moments/${d.image}.webp`), kind).toBe(true);
     for (const n of ['boardroom', 'agm', 'ipo', 'earnings', 'strike', 'warehouse', 'contract_farm']) expect(existsSync(`public/images/moments/${n}.webp`), n).toBe(true);
@@ -119,7 +153,7 @@ describe('content', () => {
 describe('a new company', () => {
   it('starts at home with one factory, one kimchi, and its capital accounted for', () => {
     const s = start();
-    expect(s.version).toBe(4);
+    expect(s.version).toBe(5);
     expect(KIMCHIS.filter((p) => hasProduct(s, p.id)).map((p) => p.id)).toEqual(['baechu']);
     expect(s.sites.map((x) => [x.kind, x.country, x.cap])).toEqual([['factory', KOR, FOUNDING.factoryCap]]);
     expect(s.countries[KOR].mode).toBe('branch');
@@ -411,6 +445,8 @@ describe('the cold store', () => {
     const home = s.countries[KOR];
     home.h += home.i + home.d;
     home.i = home.d = 0;
+    // Nothing on the shelf, so nobody comes back for it while it sits in the cold store.
+    home.lineup = [];
     run(s, storeLife(s) + 2);
     expect(stockKg(site)).toBe(0);
     expect(site.stockValue).toBeCloseTo(0, 6);
@@ -1082,19 +1118,20 @@ describe('rivals holding our shares', () => {
 });
 
 describe('labs and factories', () => {
-  it('needs a lab, takes time, and one bench does one thing', () => {
+  it('a laboratory takes time to build and then makes research points every day', () => {
     const s = start();
     fund(s, 300);
-    expect(applyAction(s, { type: 'research', project: 'p_kkakdugi' })).toBe(false);
+    expect(labsMonthly(s)).toBe(0);
     expect(applyAction(s, { type: 'build', kind: 'lab', country: KOR })).toBe(true);
-    run(s, SITES.labDays);
-    expect(applyAction(s, { type: 'research', project: 'p_chonggak' })).toBe(false);
-    expect(applyAction(s, { type: 'research', project: 'p_kkakdugi' })).toBe(true);
-    expect(applyAction(s, { type: 'research', project: 'p_baek' })).toBe(false);
-    expect(hasProduct(s, 'kkakdugi')).toBe(false);
-    run(s, 150);
-    expect(hasProduct(s, 'kkakdugi')).toBe(true);
-    expect(applyAction(s, { type: 'research', project: 'p_chonggak' })).toBe(true);
+    run(s, SITES.labDays - 1);
+    expect(labsMonthly(s)).toBe(0);
+    run(s, 1);
+    expect(labsMonthly(s)).toBeGreaterThan(1);
+    const before = s.rpFrom.labs;
+    run(s, 30);
+    expect(s.rpFrom.labs - before).toBeCloseTo(labsMonthly(s), 1);
+    s.done.labnet = true;
+    expect(labsMonthly(s)).toBeCloseTo((s.rpFrom.labs - before) * 1.6, 1);
   });
   it('needs a local company before a foreign factory, and it takes time to pour concrete', () => {
     const s = start();
@@ -1172,10 +1209,555 @@ describe('korean particles', () => {
   });
 });
 
+describe('a unified Korea', () => {
+  it('is one country from Pyongyang to Busan, bordering China and Russia', () => {
+    expect(countryIndex.has('PRK')).toBe(false);
+    expect(COUNTRIES[KOR].name).toBe('통일 한국');
+    expect(COUNTRIES[KOR].pop).toBeGreaterThan(7.5e7);
+    expect(COUNTRIES[KOR].neighbors.map((k) => COUNTRIES[k].id).sort()).toEqual(['CHN', 'RUS']);
+    for (const c of COUNTRIES) for (const k of [...c.neighbors, ...c.near]) expect(COUNTRIES[k], c.id).toBeDefined();
+  });
+  it('has one id on the map for the whole peninsula, and every country still has land', () => {
+    const data = new Uint8Array(readFileSync('public/map/ids.bin'));
+    const ids = new Uint8Array(MAP_W * MAP_H);
+    let o = 0;
+    let i = 4;
+    while (i < data.length) {
+      const value = data[i++];
+      let length = 0;
+      let shift = 0;
+      while (true) {
+        const b = data[i++];
+        length |= (b & 127) << shift;
+        if (b < 128) break;
+        shift += 7;
+      }
+      ids.fill(value, o, o + length);
+      o += length;
+    }
+    expect(o).toBe(MAP_W * MAP_H);
+    const at = (lon: number, lat: number) => ids[Math.floor(latToY(lat)) * MAP_W + Math.floor(lonToX(lon))];
+    expect(at(125.75, 39.03), 'Pyongyang').toBe(KOR + 1);
+    expect(at(126.98, 37.57), 'Seoul').toBe(KOR + 1);
+    expect(at(129.08, 35.2), 'Busan').toBe(KOR + 1);
+    expect(at(116.4, 39.9), 'Beijing').toBe(id('CHN') + 1);
+    const seen = new Set(ids);
+    for (let k = 0; k < COUNTRIES.length; k++) expect(seen.has(k + 1), COUNTRIES[k].id).toBe(true);
+    for (const v of seen) if (v > 0 && v < 255) expect(COUNTRIES[v - 1], String(v)).toBeDefined();
+  });
+  it('starts the company there, with the whole peninsula as its home market', () => {
+    const s = start();
+    expect(s.startCountry).toBe(KOR);
+    expect(s.countries[KOR].h + s.countries[KOR].i + s.countries[KOR].d).toBeCloseTo(COUNTRIES[KOR].pop, 0);
+  });
+});
+
+describe('research points and coins', () => {
+  it('starts with a few points in hand and a pile of coins in the home town', () => {
+    const s = start();
+    expect(s.rp).toBe(RESEARCH.start);
+    expect(s.coins.map((c) => [c.kind, c.value])).toEqual([['sales', RESEARCH.seedCoins.reduce((a, b) => a + b, 0)]]);
+    for (const c of s.coins) {
+      expect(c.country).toBe(KOR);
+      // Inside the circle that fits in the country, so never in the sea.
+      const [u, v, r] = COUNTRIES[KOR].label;
+      expect(Math.hypot((c.u - u) * MAP_W, (c.v - v) * MAP_H)).toBeLessThan(r);
+    }
+    expect(coinsWaiting(s)).toBe(RESEARCH.seedCoins.reduce((a, b) => a + b, 0));
+  });
+  it('picks up one coin or all of them, and the points land whole', () => {
+    const s = start();
+    addCoin(s, JPN, 2, 'report');
+    const first = s.coins[0];
+    expect(applyAction(s, { type: 'collect', coin: first.id })).toBe(true);
+    expect(s.rp).toBe(RESEARCH.start + first.value);
+    expect(applyAction(s, { type: 'collect', coin: first.id })).toBe(false);
+    expect(applyAction(s, { type: 'collectAll' })).toBe(true);
+    expect(s.rp).toBe(RESEARCH.start + RESEARCH.seedCoins.reduce((a, b) => a + b, 0) + 2);
+    expect(s.coins).toHaveLength(0);
+    expect(applyAction(s, { type: 'collectAll' })).toBe(false);
+    expect(s.rpEarned).toBe(s.rp);
+  });
+  it('drops coins faster the more countries buy and the more people there are', () => {
+    const s = start();
+    const small = coinRate(s);
+    s.totals.active = 30;
+    s.totals.i = 1e8;
+    expect(coinRate(s)).toBeGreaterThan(small * 2.5);
+  });
+  it('drops them where people buy, one pile to a country', () => {
+    const s = start();
+    applyAction(s, { type: 'collectAll' });
+    run(s, 60);
+    const piles = s.coins.filter((c) => c.kind === 'sales');
+    expect(piles).toHaveLength(1);
+    expect(piles[0].country).toBe(KOR);
+    expect(piles[0].value).toBeGreaterThanOrEqual(3);
+  });
+  it('stops piling up when nobody collects', () => {
+    const s = start();
+    for (let k = 0; k < 40; k++) if (k !== KOR) Object.assign(s.countries[k], { mode: 'importer', i: 5e5, lineup: ['baechu'] });
+    run(s, 500);
+    for (const c of s.coins.filter((x) => x.kind === 'sales')) expect(c.value).toBeLessThanOrEqual(RESEARCH.stackCap);
+    expect(s.coins.filter((x) => x.kind === 'sales').length).toBeLessThanOrEqual(RESEARCH.maxCoins);
+    expect(s.coinAcc).toBeLessThanOrEqual(1);
+  });
+  it('leaves a coin for a report, for the first export and for a market that grows big', () => {
+    const s = start();
+    applyAction(s, { type: 'collectAll' });
+    applyAction(s, { type: 'informant', country: JPN, level: 1 });
+    run(s, 30);
+    expect(s.coins.some((c) => c.kind === 'report' && c.country === JPN && c.value === RESEARCH.report[1])).toBe(true);
+    applyAction(s, { type: 'enter', country: JPN, mode: 'importer' });
+    expect(s.coins.some((c) => c.kind === 'gift' && c.country === JPN && c.value === RESEARCH.firsts.export)).toBe(true);
+    s.countries[KOR].i = 2e6;
+    run(s, 5);
+    expect(s.coins.some((c) => c.kind === 'milestone' && c.country === KOR)).toBe(true);
+    const n = s.coins.filter((c) => c.kind === 'milestone').length;
+    run(s, 10);
+    expect(s.coins.filter((c) => c.kind === 'milestone').length).toBe(n);
+  });
+  it('picks them up by itself once auto harvest is learnt', () => {
+    const s = start();
+    s.done.autoharvest = true;
+    run(s, 1);
+    expect(s.coins).toHaveLength(0);
+    expect(s.rp).toBeGreaterThanOrEqual(RESEARCH.start + RESEARCH.seedCoins.reduce((a, b) => a + b, 0));
+  });
+  it('makes more of the same coins with customer data', () => {
+    const s = start();
+    applyAction(s, { type: 'collectAll' });
+    addCoin(s, KOR, 4, 'sales');
+    expect(coinsWaiting(s)).toBe(4);
+    s.done.insight = true;
+    expect(coinsWaiting(s)).toBeCloseTo(5, 6);
+    // A report is worth what it is worth: customer data only improves what the shops teach us.
+    addCoin(s, JPN, 2, 'report');
+    expect(coinsWaiting(s)).toBeCloseTo(7, 6);
+  });
+});
+
+describe('the skill tree', () => {
+  it('learns a skill at once for points, and that opens what grows from it', () => {
+    const s = start();
+    s.rp = 60;
+    expect(canLearn(s, 'p_chonggak')).toBe(false);
+    expect(skillBlock(s, 'p_chonggak')).toContain('깍두기');
+    const cost = skillCost(s, 'p_kkakdugi');
+    expect(applyAction(s, { type: 'skill', id: 'p_kkakdugi' })).toBe(true);
+    expect(s.rp).toBe(60 - cost);
+    expect(hasProduct(s, 'kkakdugi')).toBe(true);
+    expect(applyAction(s, { type: 'skill', id: 'p_kkakdugi' })).toBe(false);
+    expect(canLearn(s, 'p_chonggak')).toBe(true);
+    expect(applyAction(s, { type: 'skill', id: 'nothing' })).toBe(false);
+  });
+  it('gets a point dearer along a branch with every skill learnt in it, and no dearer elsewhere', () => {
+    const s = start();
+    s.rp = 60;
+    const baek = skillCost(s, 'p_baek');
+    const label = skillCost(s, 'label');
+    applyAction(s, { type: 'skill', id: 'p_kkakdugi' });
+    expect(skillCost(s, 'p_baek')).toBe(baek + RESEARCH.crowd);
+    expect(skillCost(s, 'label')).toBe(label);
+  });
+  it('needs the points, and the fee for a contract', () => {
+    const s = start();
+    s.rp = 0;
+    expect(applyAction(s, { type: 'skill', id: 'label' })).toBe(false);
+    expect(skillBlock(s, 'label')).toContain('모자라요');
+    s.rp = 60;
+    fund(s, 1 - s.cash);
+    expect(skillBlock(s, 'creator')).toContain('계약금');
+    fund(s, 100);
+    const cash = s.cash;
+    expect(applyAction(s, { type: 'skill', id: 'creator' })).toBe(true);
+    expect(cash - s.cash).toBeCloseTo(SKILL.creator.fee!);
+    expect(checkBooks(s)).toBeLessThan(1e-6);
+  });
+  it('a signed star is known at once where we sell, and a little where we do not yet', () => {
+    const s = start();
+    fund(s, 500);
+    s.rp = 200;
+    const home = s.countries[KOR].brand;
+    const japan = s.countries[JPN].brand;
+    const america = s.countries[USA].brand;
+    applyAction(s, { type: 'skill', id: 'creator' });
+    expect(s.countries[KOR].brand).toBeCloseTo(home + 0.03, 6);
+    applyAction(s, { type: 'skill', id: 'idol' });
+    expect(s.countries[KOR].brand).toBeCloseTo(home + 0.11, 6);
+    expect(s.countries[JPN].brand).toBeGreaterThan(japan + 0.03);
+    // North America is not where the idol group tours.
+    expect(s.countries[USA].brand).toBeCloseTo(america + 0.03 * 0.4, 6);
+  });
+  it('changes the numbers each skill says it changes', () => {
+    const s = start();
+    fund(s, 2000);
+    branch(s, USA);
+    const check = (skill: string, read: () => number, better: 'less' | 'more') => {
+      const before = read();
+      s.done[skill] = true;
+      if (better === 'less') expect(read(), skill).toBeLessThan(before);
+      else expect(read(), skill).toBeGreaterThan(before);
+    };
+    check('scouts', () => informantLimit(s), 'more');
+    check('analysts', () => informantLimit(s), 'more');
+    check('k_master', () => lineupFee(s, USA), 'less');
+    check('smart', () => buildDays(s, 'factory'), 'less');
+    check('raider', () => rivalPrice(s, s.rivals[1]), 'less');
+    check('watch', () => priceWarMul(s), 'more');
+    check('holding', () => hqMonthly(s), 'less');
+    check('fresh', () => unitCost(s, KOR, USA).freight, 'less');
+    check('headhunt', () => hireFee(s, 2), 'less');
+    check('chef', () => tasteScore(s, USA, 'baechu'), 'more');
+    check('glocal', () => tasteScore(s, JPN, 'baechu'), 'more');
+    check('athlete', () => brandDecay(s), 'less');
+    check('ambassador', () => starPower(s), 'more');
+    check('actor', () => campaignStar(s, 'drama'), 'more');
+    check('labnet', () => labMonthly(s, KOR), 'more');
+    check('security', () => spyTerms(s, 1, true).chance, 'more');
+    check('double', () => spyTerms(s, 1, true).high, 'more');
+  });
+  it('lets the head of research propose a skill the points can buy', () => {
+    const s = start();
+    fund(s, 300);
+    s.sites.push(makeSite('lab', KOR, 0, 0, 10));
+    s.finance.capital += 10;
+    s.rp = 40;
+    const c = s.people.candidates.find((x) => x.role === 'rnd')!;
+    s.people.execs.push({ ...c, since: 0, morale: 0.7, options: 0, strike: 0 });
+    s.nextProposal.rnd = 0;
+    stepProposals(s);
+    const p = s.inbox.find((x) => x.role === 'rnd')!;
+    expect(p.action.type).toBe('skill');
+    expect(p.effect).toContain('연구 포인트');
+    const before = Object.keys(s.done).length;
+    expect(applyAction(s, { type: 'approve', id: p.id })).toBe(true);
+    expect(Object.keys(s.done).length).toBe(before + 1);
+  });
+});
+
+describe('industrial spies', () => {
+  const armed = (seed = 42) => {
+    const s = start({ seed });
+    fund(s, 500);
+    s.done.spy = true;
+    return s;
+  };
+  it('cannot be sent before the skill is learnt, and only one at a time', () => {
+    const s = start();
+    fund(s, 500);
+    expect(applyAction(s, { type: 'spy', rival: 1, deep: false })).toBe(false);
+    expect(spyBlock(s, 1, false)).toContain('산업 스파이');
+    s.done.spy = true;
+    const cash = s.cash;
+    expect(applyAction(s, { type: 'spy', rival: 1, deep: false })).toBe(true);
+    expect(cash - s.cash).toBeCloseTo(spyTerms(s, 1, false).cost);
+    expect(canSpy(s, 1, false)).toBe(false);
+    expect(canSpy(s, 2, false)).toBe(false);
+    s.done.double = true;
+    expect(canSpy(s, 2, false)).toBe(true);
+    expect(checkBooks(s)).toBeLessThan(1e-6);
+  });
+  it('shows honest odds: a deep job brings more and fails more, and all three ways it can end add up', () => {
+    const s = armed();
+    const light = spyTerms(s, 1, false);
+    const deep = spyTerms(s, 1, true);
+    expect(deep.high).toBeGreaterThan(light.high);
+    expect(deep.chance).toBeLessThan(light.chance);
+    expect(deep.caught).toBeGreaterThan(light.caught);
+    for (const t of [light, deep]) expect(t.chance + t.caught).toBeLessThan(1);
+    // Played a few hundred times, a light job comes home about as often as the card says.
+    let home = 0;
+    let caught = 0;
+    let empty = 0;
+    for (let seed = 0; seed < 300; seed++) {
+      const g = armed(seed);
+      sendSpy(g, 1, false);
+      const rp = g.rp;
+      const cash = g.cash;
+      g.day = g.spies[0].done;
+      stepSpies(g);
+      expect(g.spies).toHaveLength(0);
+      if (g.rp > rp) home++;
+      else if (g.cash < cash) caught++;
+      else empty++;
+      expect(checkBooks(g)).toBeLessThan(1e-6);
+    }
+    expect(home / 300).toBeGreaterThan(light.chance - 0.08);
+    expect(home / 300).toBeLessThan(light.chance + 0.08);
+    expect(caught).toBeGreaterThan(0);
+    expect(empty).toBeGreaterThan(caught);
+  });
+  it('brings secrets home as research points, empties the vault and puts the rival on its guard', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const s = armed(seed);
+      const r = s.rivals[1];
+      const vault = r.secrets;
+      const odds = spyTerms(s, 1, true).chance;
+      sendSpy(s, 1, true);
+      const rp = s.rp;
+      s.day = s.spies[0].done;
+      stepSpies(s);
+      if (s.rp <= rp) continue;
+      const got = s.rp - rp;
+      expect(got).toBeGreaterThanOrEqual(10);
+      expect(got).toBeLessThanOrEqual(Math.ceil(vault));
+      expect(r.secrets).toBeLessThan(vault - got + 1.5);
+      expect(r.guard).toBeGreaterThan(0);
+      expect(spyTerms(s, 1, true).chance).toBeLessThan(odds);
+      expect(s.rpFrom.spies).toBe(got);
+      return;
+    }
+    throw new Error('no spy came home in forty games');
+  });
+  it('costs a fine and the market its respect when a spy is caught', () => {
+    for (let seed = 0; seed < 80; seed++) {
+      const s = armed(seed);
+      sendSpy(s, 1, true);
+      const cash = s.cash;
+      const mood = s.equity.sentiment;
+      s.day = s.spies[0].done;
+      stepSpies(s);
+      if (s.cash >= cash) continue;
+      expect(cash - s.cash).toBeGreaterThan(SPY.fine[0]);
+      expect(s.equity.sentiment).toBeLessThan(mood);
+      expect(s.feed.some((e) => e.t === 'moment' && e.id === 'spy_caught')).toBe(true);
+      expect(checkBooks(s)).toBeLessThan(1e-6);
+      return;
+    }
+    throw new Error('no spy was caught in eighty games');
+  });
+  it('never carries out more than the vault holds, and the vault fills up again slowly', () => {
+    const s = armed();
+    const r = s.rivals[1];
+    r.secrets = 4;
+    expect(spyTerms(s, 1, true).high).toBeLessThanOrEqual(4);
+    r.secrets = 1;
+    expect(spyBlock(s, 1, true)).toContain('기밀');
+    run(s, 200);
+    expect(r.secrets).toBeGreaterThan(5);
+    expect(r.secrets).toBeLessThanOrEqual(vaultMax(r));
+  });
+  it('comes home with nothing to do when the rival is bought first', () => {
+    const s = armed();
+    sendSpy(s, 1, false);
+    s.rivals[1].acquired = true;
+    run(s, 2);
+    expect(s.spies).toHaveLength(0);
+  });
+});
+
+describe('good news and bad news', () => {
+  /** A company abroad on three continents, with a year of books. */
+  const abroad = () => {
+    const s = start();
+    fund(s, 5000);
+    for (const k of [USA, DEU, JPN, IDN]) branch(s, k);
+    applyAction(s, { type: 'enter', country: id('BRA'), mode: 'importer' });
+    applyAction(s, { type: 'enter', country: id('SAU'), mode: 'importer' });
+    run(s, 70);
+    s.rp = 40;
+    return s;
+  };
+  it('can show every card, and nearly all of them can happen to a company abroad', () => {
+    const base = abroad();
+    let fired = 0;
+    for (const kind of EVENT_KINDS) {
+      const s = structuredClone(base);
+      const card = fireEvent(s, kind);
+      if (!card) continue;
+      fired++;
+      const def = EVENTS[kind];
+      expect(card.tone).toBe(def.tone);
+      expect(def.title(s, card.data).length, kind).toBeGreaterThan(4);
+      expect(def.title(s, card.data), kind).not.toContain('undefined');
+      expect(def.body(s, card.data).length, kind).toBeGreaterThan(10);
+      const lines = def.lines(s, card.data);
+      expect(lines.length, kind).toBeGreaterThan(0);
+      for (const l of lines) {
+        expect(l.text, kind).not.toMatch(/undefined|NaN/);
+        // Good news never reads as a loss, and the first line of bad news never as a gain.
+        if (def.tone === 'good') expect(l.good, kind).toBe(true);
+      }
+      if (def.tone === 'bad') expect(lines[0].good, kind).toBe(false);
+      expect(checkBooks(s), kind).toBeLessThan(1e-6);
+      expect(s.feed.some((e) => e.t === 'event' && e.card.id === card.id), kind).toBe(true);
+    }
+    expect(fired).toBeGreaterThanOrEqual(EVENT_KINDS.length - 2);
+    expect(EVENT_KINDS.filter((k) => EVENTS[k].tone === 'good').length).toBeGreaterThanOrEqual(10);
+    expect(EVENT_KINDS.filter((k) => EVENTS[k].tone === 'bad').length).toBeGreaterThanOrEqual(10);
+  });
+  it('makes the first card of a game good news, and keeps cards a month or more apart', () => {
+    const s = start();
+    run(s, 400);
+    expect(s.events.length).toBeGreaterThanOrEqual(4);
+    expect(s.events[0].tone).toBe('good');
+    for (let i = 1; i < s.events.length; i++) expect(s.events[i].day - s.events[i - 1].day).toBeGreaterThanOrEqual(30);
+  });
+  it('brings bad news more often the hotter the game is served', () => {
+    const share = (difficulty: 0 | 2) => {
+      let bad = 0;
+      let all = 0;
+      for (let seed = 0; seed < 6; seed++) {
+        const s = start({ seed: 500 + seed, difficulty });
+        run(s, 900);
+        bad += s.events.filter((e) => e.tone === 'bad').length;
+        all += s.events.length;
+      }
+      return bad / all;
+    };
+    expect(share(2)).toBeGreaterThan(share(0) + 0.12);
+  });
+  it('moves the numbers it says it moves', () => {
+    const s = abroad();
+    const raw = materialIndex(s, KOR);
+    fireEvent(s, 'cabbage');
+    expect(materialIndex(s, KOR)).toBeGreaterThan(raw * 1.2);
+    s.ops.shock = 0;
+    fireEvent(s, 'harvest');
+    expect(materialIndex(s, KOR)).toBeLessThan(raw);
+    const rate = interestRate(s);
+    fireEvent(s, 'rate_hike');
+    expect(interestRate(s)).toBeCloseTo(rate + 0.01, 6);
+    const cash = s.cash;
+    const card = fireEvent(s, 'voucher')!;
+    expect(s.cash - cash).toBeCloseTo(Number(card.data.amount));
+    expect(checkBooks(s)).toBeLessThan(1e-6);
+  });
+  it('lets a security team stop a leak that would otherwise cost points', () => {
+    const s = abroad();
+    const rp = s.rp;
+    expect(fireEvent(s, 'leak')).not.toBeNull();
+    expect(s.rp).toBeLessThan(rp);
+    s.done.security = true;
+    s.events.length = 0;
+    expect(fireEvent(s, 'leak')).toBeNull();
+  });
+});
+
+describe('difficulty and the founder', () => {
+  it('serves the same game with more money and points when mild, and less when hot', () => {
+    const [mild, plain, hot] = ([0, 1, 2] as const).map((difficulty) => start({ difficulty }));
+    expect(mild.cash - plain.cash).toBeCloseTo(DIFFICULTY[0].cash);
+    expect(hot.cash - plain.cash).toBeCloseTo(DIFFICULTY[2].cash);
+    for (const s of [mild, plain, hot]) expect(checkBooks(s)).toBeLessThan(1e-6);
+    expect(gainRp(mild, 10, 'news')).toBe(13);
+    expect(gainRp(plain, 10, 'news')).toBe(10);
+    expect(gainRp(hot, 10, 'news')).toBe(8);
+    expect(interestRate(hot)).toBeGreaterThan(interestRate(mild));
+    expect(spyTerms(mild, 1, true).chance).toBeGreaterThan(spyTerms(hot, 1, true).chance);
+  });
+  it('lets rivals grow faster in a hot game', () => {
+    const grow = (difficulty: 0 | 2) => {
+      const s = start({ difficulty, seed: 9 });
+      run(s, 360);
+      return s.rivals.reduce((sum, r) => sum + Object.values(r.presence).reduce((a, b) => a + b, 0), 0);
+    };
+    expect(grow(2)).toBeGreaterThan(grow(0) * 1.2);
+  });
+  it('keeps the books balanced whatever the founder answers, from the first day', () => {
+    for (let roots = 0; roots < 3; roots++)
+      for (let money = 0; money < 3; money++)
+        for (let plan = 0; plan < 3; plan++) {
+          const s = start({ origin: { roots, money, plan } });
+          const tag = `${roots}${money}${plan}`;
+          expect(checkBooks(s), tag).toBeLessThan(1e-6);
+          expect(people(s), tag).toBeCloseTo(TOTAL_POP, -1);
+          run(s, 45);
+          expect(checkBooks(s), tag).toBeLessThan(1e-6);
+          expect(s.status, tag).toBe('playing');
+        }
+  });
+  it('gives each answer what it says on the card', () => {
+    const plain = start();
+    expect(plain.origin).toBeNull();
+    const lab = start({ origin: { roots: 2, money: 0, plan: 0 } });
+    expect(lab.sites.some((x) => x.kind === 'lab' && x.readyOn <= 0)).toBe(true);
+    expect(labsMonthly(lab)).toBeGreaterThan(0);
+    expect(lab.sites.find((x) => x.kind === 'factory')!.cap).toBe(FOUNDING.factoryCap + 4);
+    expect(lab.equity.confidence).toBe(82);
+    const angel = start({ origin: { roots: 0, money: 1, plan: 1 } });
+    expect(founderVote(angel)).toBeCloseTo(0.85, 6);
+    expect(angel.cash - plain.cash).toBeGreaterThan(55);
+    expect(informantLimit(angel)).toBe(informantLimit(plain) + 1);
+    for (const iso of ['USA', 'JPN', 'CHN']) expect(angel.countries[id(iso)].intel?.level, iso).toBe(2);
+    expect(angel.countries[KOR].d).toBe(plain.countries[KOR].d + 14000);
+    const loan = start({ origin: { roots: 1, money: 2, plan: 2 } });
+    expect(loan.finance.debt).toBe(50);
+    expect(founderVote(loan)).toBe(1);
+    expect(loan.done.coldchain && loan.done.haccp).toBe(true);
+    expect(loan.countries[KOR].channels).toContain('club');
+    expect(loan.countries[KOR].brand).toBeCloseTo(0.12);
+  });
+  it('has three questions of three answers, and a name for every kind of founder', () => {
+    expect(QUESTIONS.map((q) => q.key)).toEqual(['roots', 'money', 'plan']);
+    for (const q of QUESTIONS) {
+      expect(q.options).toHaveLength(3);
+      for (const o of q.options) expect(o.perks.length, o.name).toBeGreaterThan(0);
+    }
+    const titles = new Set([0, 1, 2].map((roots) => founderTitle({ roots, money: 0, plan: 0 }).title));
+    expect(titles.size).toBe(3);
+    expect(founderTitle({ roots: 1, money: 2, plan: 1 }).tags).toEqual(['은행 대출', '수출 먼저']);
+  });
+});
+
+describe('head office opening one department at a time', () => {
+  it('opens everything from the first day without the tutorial, and only the skill tree with it', () => {
+    const open = start();
+    for (const f of FEATURES) expect(isOpen(open, f.id), f.id).toBe(true);
+    const s = start({ tutorial: true });
+    expect(FEATURES.filter((f) => isOpen(s, f.id)).map((f) => f.id)).toEqual(['skills']);
+  });
+  it('opens overseas business a few days after the first skill is learnt', () => {
+    const s = start({ tutorial: true });
+    run(s, 5);
+    expect(isOpen(s, 'global')).toBe(false);
+    applyAction(s, { type: 'collectAll' });
+    expect(applyAction(s, { type: 'skill', id: 'p_kkakdugi' })).toBe(true);
+    run(s, 8);
+    expect(isOpen(s, 'global')).toBe(true);
+    expect(isOpen(s, 'sales')).toBe(false);
+  });
+  it('opens every department within the first year even if the player does nothing, one card at a time', () => {
+    const s = start({ tutorial: true });
+    const cards: number[] = [];
+    for (let i = 0; i < 300; i++) {
+      stepDay(s);
+      for (const e of s.feed) if (e.t === 'unlock') cards.push(s.day);
+      s.feed.length = 0;
+      s.reportQueue.length = 0;
+    }
+    for (const f of FEATURES) expect(isOpen(s, f.id), f.id).toBe(true);
+    expect(cards).toHaveLength(FEATURES.length - 1);
+    expect(new Set(cards).size).toBe(cards.length);
+  });
+  it('opens a department at once when something lands on its desk', () => {
+    const s = start({ tutorial: true });
+    run(s, 3);
+    expect(isOpen(s, 'stock')).toBe(false);
+    offerTermSheet(s, 'A');
+    stepUnlocks(s);
+    expect(isOpen(s, 'stock')).toBe(true);
+    // The locks are only signs on doors: the simulation never refuses an action because of them.
+    const t = start({ tutorial: true });
+    expect(isOpen(t, 'global')).toBe(false);
+    expect(applyAction(t, { type: 'informant', country: JPN, level: 1 })).toBe(true);
+  });
+});
+
+describe('the pace of the game', () => {
+  it('builds, researches markets and wins people over two and a half times as fast as the textbook', () => {
+    expect(PACE).toBe(2.5);
+    expect(SITES.factoryDays).toBe(Math.round(270 / PACE));
+    expect(INFORMANT.levels[2].days).toBe(Math.round(30 / PACE));
+    expect(GOAL.starThree).toBe(360 * 4);
+  });
+});
+
 describe('whole games', () => {
   it('never crashes or stalls, and every game ends or keeps a live company for years', () => {
     for (let seed = 0; seed < 6; seed++) {
-      const r = playBot({ seed: 100 + seed * 17 }, 360 * 22);
+      const r = playBot({ seed: 100 + seed * 17 }, 360 * 10);
       expect(['goal', 'bankrupt', 'delisted', 'dismissed', 'takeover', 'timeout'], String(seed)).toContain(r.reason);
       expect(Number.isFinite(r.cash)).toBe(true);
       expect(Number.isFinite(r.price)).toBe(true);
@@ -1186,13 +1768,16 @@ describe('whole games', () => {
     let informed = 0;
     let blind = 0;
     for (let i = 0; i < 6; i++) {
-      informed += playBot({ seed: 3000 + i * 41 }, 360 * 16).revenue;
-      blind += playBot({ seed: 3000 + i * 41, blind: true }, 360 * 16).revenue;
+      informed += playBot({ seed: 3000 + i * 41 }, 360 * 7).revenue;
+      blind += playBot({ seed: 3000 + i * 41, blind: true }, 360 * 7).revenue;
     }
     expect(informed).toBeGreaterThan(blind * 2);
   }, 240000);
   it('takes years to win, not minutes', () => {
     const r = playBot({ seed: 77 });
-    if (r.won) expect(r.day).toBeGreaterThan(360 * 6);
+    // At this pace a good game is two to five years of the company's life: an evening, not a week.
+    expect(r.won).toBe(true);
+    expect(r.day).toBeGreaterThan(360 * 2);
+    expect(r.day).toBeLessThan(360 * 5);
   }, 120000);
 });

@@ -122,7 +122,7 @@ export function Ops({ game }: { game: GameState }) {
         <div className={`kpi ${game.people.strikeUntil > game.day ? 'bad' : ''}`}>
           <span>식품 사고</span>
           <b>{o.incidents}건</b>
-          <small>{game.done.haccp ? 'HACCP 강화 완료' : '연구소에서 HACCP 강화 가능'}</small>
+          <small>{game.done.haccp ? 'HACCP 강화 완료' : '스킬 트리에서 HACCP 강화 가능'}</small>
         </div>
       </div>
       <section className="box full">

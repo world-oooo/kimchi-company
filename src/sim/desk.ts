@@ -1,10 +1,10 @@
-// Papers only the chief executive can decide, and shocks from the outside world. Every paper's last
-// option costs nothing and is always open, so a company with an empty till can still answer. Each
-// one comes from something real food companies have run into (docs/조사.md).
+// Papers only the chief executive can decide. Every paper's last option costs nothing and is always
+// open, so a company with an empty till can still answer. Each one comes from something real food
+// companies have run into (docs/조사.md). News that needs no decision lives in events.ts.
 import { josa, ro } from '../data/korean';
 import { ROLES } from '../data/people';
 import { COUNTRIES, countryIndex } from '../data/world';
-import { EARNINGS, EQUITY, RAW_SHOCKS } from './constants';
+import { EARNINGS, EQUITY, PACE, RIVAL } from './constants';
 import { execOf } from './effects';
 import { acceptTerms, buyback, buybackCost, defend, haggle, holderById, listShares, redeem, redeemCost, withdrawIpo } from './equity';
 import { setPlan } from './earnings';
@@ -13,7 +13,7 @@ import { MARKETS, refreshAll } from './market';
 import { pushNews } from './news';
 import { strike } from './people';
 import { stockKg } from './production';
-import { chance, pick, random, range } from './rng';
+import { chance, pick, range } from './rng';
 import type { Doc, ExecRole, GameState } from './types';
 
 export interface DocOption {
@@ -46,7 +46,9 @@ const mood = (s: GameState, by: number) => {
 const trust = (s: GameState, by: number) => {
   s.equity.confidence = Math.max(0, Math.min(100, s.equity.confidence + by));
 };
-const sales = (s: GameState, country: number, mul: number, days: number) => s.mods.push({ country, mul, until: s.day + days });
+/** How long something lasts at this game's pace, from the days it would take in the real world. */
+const span = (days: number) => Math.round(days / PACE);
+const sales = (s: GameState, country: number, mul: number, days: number) => s.mods.push({ country, mul, until: s.day + span(days) });
 const monthlySales = (s: GameState) => s.finance.ledgers[s.finance.ledgers.length - 1]?.revenue ?? 0;
 const scaled = (s: GameState, base: number, share: number) => Math.max(base, monthlySales(s) * share);
 const iso = (code: string) => countryIndex.get(code)!;
@@ -183,7 +185,7 @@ export const DOCS: Record<string, DocDef> = {
     body: (s, d) => {
       const amount = num(d, 'amount');
       const pre = num(d, 'pre');
-      return `${josa(eok(amount), '을', '를')} 투자하고 지분 ${pct(amount / (pre + amount))}를 받겠대요. 투자 전 기업가치 ${eok(pre)}.${num(d, 'seat') ? ' 이사 1석을 원해요.' : ''} 5년 안에 상장하지 못하면 투자금 상환을 요구할 수 있어요. 지금 창업자 의결권 ${pct(founderShare(s))}.`;
+      return `${josa(eok(amount), '을', '를')} 투자하고 지분 ${pct(amount / (pre + amount))}를 받겠대요. 투자 전 기업가치 ${eok(pre)}.${num(d, 'seat') ? ' 이사 1석을 원해요.' : ''} ${EQUITY.deadlineYears}년 안에 상장하지 못하면 투자금 상환을 요구할 수 있어요. 지금 창업자 의결권 ${pct(founderShare(s))}.`;
     },
     options: (s, d) => {
       const amount = num(d, 'amount');
@@ -214,11 +216,11 @@ export const DOCS: Record<string, DocDef> = {
       const short = cost > s.cash ? '현금이 모자라요' : cost > s.finance.retained ? '이익잉여금이 모자라요' : undefined;
       return [
         { label: `${eok(cost)}에 상환한다`, note: '지분이 사라지고 창업자 몫이 늘어요', disabled: short, apply: (st) => void redeem(st, h) },
-        keep('기한을 2년 늘리고 지분을 더 준다', `${h.name} 지분이 10% 늘어요`, (st) => {
+        keep('기한을 1년 늘리고 지분을 더 준다', `${h.name} 지분이 10% 늘어요`, (st) => {
           const extra = h.shares * EQUITY.extendShare;
           h.shares += extra;
           st.equity.shares += extra;
-          h.deadline = st.day + 720;
+          h.deadline = st.day + 360;
         }),
         keep('경쟁사에 지분을 팔게 둔다', '돈은 안 들지만 경쟁사가 주주가 되고 이사회 신임이 떨어져요', (st) => {
           const rivals = st.rivals.filter((r) => !r.acquired);
@@ -257,7 +259,7 @@ export const DOCS: Record<string, DocDef> = {
       ...EQUITY.ipo.sizes.map((size) =>
         keep(`신주 ${pct(size)} 공모`, `약 ${eok((((s.equity.shares * size) / (1 - size)) * num(d, 'price')) / 10000)} 조달, 창업자 의결권 ${pct(founderShare(s) * (1 - size))}`, (st) => listShares(st, d, size)),
       ),
-      keep('상장을 철회한다', '반년 뒤에 다시 할 수 있어요. 이사회가 실망해요', (st) => withdrawIpo(st)),
+      keep('상장을 철회한다', `${EQUITY.ipo.retryDays}일 뒤에 다시 할 수 있어요. 이사회가 실망해요`, (st) => withdrawIpo(st)),
     ],
   },
 
@@ -276,7 +278,7 @@ export const DOCS: Record<string, DocDef> = {
     from: 'board',
     image: 'egm',
     title: (s, d) => `${josa(holderById(s, num(d, 'holder'))?.name ?? '상대', '이', '가')} 임시주총을 청구했어요`,
-    body: (s) => `60일 뒤 표 대결이에요. 지면 경영권을 잃어요. 창업자 쪽 의결권 ${pct(founderShare(s))}, 나머지는 일반 주주의 마음에 달렸어요.`,
+    body: (s) => `${EQUITY.raid.egmDays}일 뒤 표 대결이에요. 지면 경영권을 잃어요. 창업자 쪽 의결권 ${pct(founderShare(s))}, 나머지는 일반 주주의 마음에 달렸어요.`,
     options: (s) => [
       ...(s.equity.payout < 0.3
         ? [
@@ -294,7 +296,7 @@ export const DOCS: Record<string, DocDef> = {
     from: 'sales',
     image: 'pricewar',
     title: (s, d) => `${josa(s.rivals[num(d, 'rival')]?.name ?? '경쟁사', '이', '가')} ${COUNTRIES[num(d, 'country')].name}에서 값을 크게 내렸어요`,
-    body: () => '매대 옆 경쟁 제품이 훨씬 싸졌어요. 그대로 두면 다섯 달쯤 손님이 빠져요.',
+    body: () => `매대 옆 경쟁 제품이 훨씬 싸졌어요. 그대로 두면 ${RIVAL.priceWarDays}일쯤 손님이 빠져요.`,
     options: (s, d) => {
       const k = num(d, 'country');
       const c = s.countries[k];
@@ -348,7 +350,7 @@ export const DOCS: Record<string, DocDef> = {
     options: () => [
       {
         label: '연구비를 댄다',
-        note: '5억. 서유럽과 북미에서 1년 동안 판매 10% 증가',
+        note: `5억. 서유럽과 북미에서 ${span(360)}일 동안 판매 10% 증가`,
         cost: 5,
         apply: (st) => {
           for (let k = 0; k < COUNTRIES.length; k++) if (MARKETS[k].region === 'westeu' || MARKETS[k].region === 'northam') sales(st, k, 1.1, 360);
@@ -364,7 +366,7 @@ export const DOCS: Record<string, DocDef> = {
     title: () => '대형 유통사가 독점 공급을 제안해요',
     body: () => '선금을 크게 주겠대요. 대신 1년 동안 다른 유통사 물량을 줄여야 해요.',
     options: () => [
-      keep('계약한다', '선금 15억. 1년 동안 세계 판매 8% 감소', (st) => {
+      keep('계약한다', `선금 15억. ${span(360)}일 동안 세계 판매 8% 감소`, (st) => {
         pay(st, 'extra', -15);
         sales(st, -1, 0.92, 360);
       }),
@@ -380,7 +382,7 @@ export const DOCS: Record<string, DocDef> = {
     options: (s) => [
       {
         label: '입점한다',
-        note: s.done.sliced ? '12억. 반년 동안 북미 판매 40% 증가' : '12억. 반년 동안 북미 판매 20% 증가. 썰은 김치가 있으면 두 배예요',
+        note: s.done.sliced ? `12억. ${span(180)}일 동안 북미 판매 40% 증가` : `12억. ${span(180)}일 동안 북미 판매 20% 증가. 썰은 김치 소포장을 배웠다면 두 배예요`,
         cost: 12,
         apply: (st) => {
           const mul = st.done.sliced ? 1.4 : 1.2;
@@ -417,11 +419,11 @@ export const DOCS: Record<string, DocDef> = {
     title: () => '중국 유통사가 표기를 바꾸래요',
     body: () => '중국 매장에 넣으려면 포장에 파오차이를 함께 적어야 한대요. 따르면 국내 여론이 나빠지고, 버티면 매장이 줄어요.',
     options: () => [
-      keep('표기를 따른다', '반년 동안 중국 판매 30% 증가. 평판 하락', (st) => {
+      keep('표기를 따른다', `${span(180)}일 동안 중국 판매 30% 증가. 평판 하락`, (st) => {
         sales(st, iso('CHN'), 1.3, 180);
         mood(st, -0.08);
       }),
-      keep('김치 표기를 지킨다', '평판 상승. 반년 동안 중국 판매 30% 감소', (st) => {
+      keep('김치 표기를 지킨다', `평판 상승. ${span(180)}일 동안 중국 판매 30% 감소`, (st) => {
         sales(st, iso('CHN'), 0.7, 180);
         mood(st, 0.06);
       }),
@@ -436,7 +438,7 @@ export const DOCS: Record<string, DocDef> = {
     options: () => [
       {
         label: '협찬한다',
-        note: '4억. 넉 달 동안 세계 판매 12% 증가',
+        note: `4억. ${span(120)}일 동안 세계 판매 12% 증가`,
         cost: 4,
         apply: (st) => {
           sales(st, -1, 1.12, 120);
@@ -452,11 +454,11 @@ export const DOCS: Record<string, DocDef> = {
     title: () => '정부가 식당 김치 원산지 단속을 시작해요',
     body: () => '수입 김치를 국산이라 속여 판 식당이 대거 적발됐어요. 식당들이 국산 김치 납품처를 찾고 있어요.',
     options: () => [
-      keep('식당 영업팀을 늘린다', '본국 식당 판매가 반년 동안 늘어요. 영업비 3억', (st) => {
+      keep('식당 영업팀을 늘린다', `본국 판매가 ${span(180)}일 동안 12% 늘어요. 영업비 3억`, (st) => {
         pay(st, 'overhead', 3);
         sales(st, st.startCountry, 1.12, 180);
       }),
-      keep('하던 대로 한다', '본국 판매가 석 달 동안 조금 늘어요', (st) => sales(st, st.startCountry, 1.04, 90)),
+      keep('하던 대로 한다', `본국 판매가 ${span(90)}일 동안 조금 늘어요`, (st) => sales(st, st.startCountry, 1.04, 90)),
     ],
   },
   pb: {
@@ -466,7 +468,7 @@ export const DOCS: Record<string, DocDef> = {
     title: () => '대형마트가 자체 상표 김치를 만들어 달래요',
     body: () => '마트 이름을 붙여 팔 김치를 위탁 생산해 달래요. 공장은 바빠지지만 우리 상표는 매대에서 밀려요.',
     options: () => [
-      keep('맡는다', '위탁 수수료를 계약금으로 한 번에 받아요. 대신 1년 동안 본국 판매가 10% 줄어요', (st) => {
+      keep('맡는다', `위탁 수수료를 계약금으로 한 번에 받아요. 대신 ${span(360)}일 동안 본국 판매가 10% 줄어요`, (st) => {
         pay(st, 'extra', -Math.max(3, monthlySales(st) * 0.4));
         sales(st, st.startCountry, 0.9, 360);
       }),
@@ -482,7 +484,7 @@ export const DOCS: Record<string, DocDef> = {
     options: () => [
       {
         label: '함께 만든다',
-        note: '3억. 1년 동안 동아시아와 동남아 판매 8% 증가',
+        note: `3억. ${span(360)}일 동안 동아시아와 동남아 판매 8% 증가`,
         cost: 3,
         apply: (st) => {
           for (let k = 0; k < COUNTRIES.length; k++) if (MARKETS[k].region === 'eastasia' || MARKETS[k].region === 'seasia') sales(st, k, 1.08, 360);
@@ -596,7 +598,7 @@ export function answer(s: GameState, id: number, choice: number): boolean {
 /** Now and then a paper nobody asked for. */
 export function stepPapers(s: GameState) {
   if (s.day < s.nextDecisionDay || s.desk.length) return;
-  s.nextDecisionDay = s.day + Math.round(range(s, 150, 280));
+  s.nextDecisionDay = s.day + Math.round(range(s, 60, 112));
   const ready = PAPERS.filter((k) => {
     const when = DOCS[k].when;
     return !s.docsSeen.includes(k) && (when ? !!when(s) : true);
@@ -606,65 +608,3 @@ export function stepPapers(s: GameState) {
   s.docsSeen.push(kind);
   pushDoc(s, kind, {});
 }
-
-/** Shocks nobody asked for. Each changes the numbers for a while and goes on the news. */
-export function stepEvents(s: GameState) {
-  if (s.day >= s.nextFlavorDay) {
-    s.nextFlavorDay = s.day + Math.round(range(s, 20, 45));
-    pushNews(s, pick(s, FLAVOR), 0);
-  }
-  if (s.day < s.nextEventDay) return;
-  s.nextEventDay = s.day + Math.round(range(s, 90, 200));
-  const roll = random(s);
-  if (roll < 0.16) {
-    s.freightIndex = Math.max(s.freightIndex, 1.5 + random(s) * 0.5);
-    pushNews(s, '해상 운임 급등. 냉장 컨테이너 잡기 어려워져', 1);
-  } else if (roll < 0.3) {
-    const region = pick(s, Object.keys(s.fx));
-    s.fx[region] = Math.max(0.7, s.fx[region] - 0.15);
-    pushNews(s, `외환시장 출렁. ${REGION_LABEL[region] ?? region} 통화 약세로 수입품 가격 부담`, 1);
-  } else if (roll < 0.46) {
-    s.ops.shock = Math.max(s.ops.shock, range(s, RAW_SHOCKS.heat[0], RAW_SHOCKS.heat[1]));
-    pushNews(s, pick(s, ['폭염에 고랭지 배추 작황 부진. 김치 원가 비상', '태풍이 배추밭 덮쳐. 배춧값 한 달 새 급등', '가뭄에 무와 배추 출하량 급감']), 1);
-  } else if (roll < 0.58) {
-    const open = s.countries.map((c, k) => (c.mode !== 'none' && k !== s.startCountry ? k : -1)).filter((k) => k >= 0);
-    if (open.length) {
-      const k = pick(s, open);
-      s.countries[k].banUntil = s.day + Math.round(range(s, 45, 120));
-      pushNews(s, `${COUNTRIES[k].name} 당국, 수입 김치 검역 강화. 통관 일시 중단. 현지 공장이 있으면 영향 없어요`, 2, k);
-      s.feed.push({ t: 'toast', text: `${COUNTRIES[k].name} 수입 통관 중단`, tone: 'bad' });
-      refreshAll(s);
-    }
-  } else if (roll < 0.72) {
-    const open = s.countries.map((c, k) => (c.mode !== 'none' ? k : -1)).filter((k) => k >= 0);
-    const k = pick(s, open);
-    sales(s, k, 1.25, 120);
-    pushNews(s, `K-드라마 열풍. ${COUNTRIES[k].name}에서 김치 찾는 사람 급증`, 1, k);
-  } else if (roll < 0.82) {
-    s.finance.rateShift += 0.01;
-    pushNews(s, '중앙은행 기준금리 인상. 기업 대출 금리 줄줄이 올라', 1);
-  } else if (roll < 0.92) {
-    s.people.raise *= 1.03;
-    pushNews(s, `${COUNTRIES[s.startCountry].name} 최저임금 큰 폭 인상. 식품 공장 인건비 부담`, 1);
-  } else {
-    sales(s, s.startCountry, 1.06, 120);
-    pushNews(s, '원산지 거짓 표시 식당 대거 적발. 국산 김치 찾는 식당 늘어', 1);
-  }
-}
-
-const REGION_LABEL: Record<string, string> = { eastasia: '동아시아', seasia: '동남아', southasia: '남아시아', mena: '중동', westeu: '유럽', easteu: '동유럽', northam: '북미', latam: '중남미', africa: '아프리카', oceania: '오세아니아' };
-
-const FLAVOR = [
-  '뉴욕 브런치 메뉴에 김치 토스트 등장',
-  '영양학자들 "발효식품 하루 한 번" 권고',
-  '유학생들이 차린 김장 행사에 줄이 길게 늘어서',
-  '독일 사워크라우트 업계 "김치 인기 놀랍다"',
-  '김장 문화 다큐멘터리, 해외 영화제 초청',
-  '세계 식품 박람회 올해의 주제는 발효',
-  '콜드체인 물류 수요, 올해 또 최대치',
-  '배추 재배 농가 "올해 김장철은 쉽지 않아"',
-  '파리 비스트로 셰프, 김치 소스 실험 중',
-  '시카고 대학 식당에 김치 코너 신설',
-  '증권가 "식품주, 해외 매출 비중이 주가 가른다"',
-  '김치 공장 외국인 근로자 비자 쿼터 확대 논의',
-];

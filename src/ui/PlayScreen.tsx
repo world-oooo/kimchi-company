@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { TOTAL_POP } from '../data/world';
-import { store, useStore, type OfficeTab, type Speed } from '../game/store';
+import { store, TAB_FEATURE, useStore, type Flight, type OfficeTab, type Speed } from '../game/store';
 import { companyValue, listed, marketCap, priceChange } from '../sim/equity';
 import { netOf, trailing } from '../sim/finance';
+import { affordable, coinsWaiting } from '../sim/skills';
+import { FEATURE } from '../sim/unlock';
 import type { GameState, NewsItem } from '../sim/types';
+import { BriefModal, EventModal, UnlockModal } from './Cards';
 import { DocModal } from './DocModal';
 import { Icon } from './Icon';
 import { MarketSheet } from './MarketSheet';
@@ -12,6 +15,7 @@ import { agenda } from './office/Home';
 import { OFFICE_TABS, Office } from './office/Office';
 import { ReportModal } from './ReportModal';
 import { SettingsPanel } from './SettingsPanel';
+import { SkillTree } from './SkillTree';
 import { Tips } from './Tips';
 import { asset, dateOf, eok, people, percent, won } from './util';
 
@@ -95,6 +99,20 @@ const SPEEDS: { v: Speed; label: string }[] = [
   { v: 3, label: '3배속' },
 ];
 
+/** Research points, with a nudge when something on the tree can be learnt. Coins fly here when collected. */
+function ResearchChip({ game }: { game: GameState }) {
+  const s = useStore();
+  const ready = affordable(game).length;
+  return (
+    <button id="rp-chip" className={`ticker rp ${ready ? 'ready' : ''}`} onClick={() => s.openSkills()} title="스킬 트리 열기 (K)">
+      <i className="rp-gem" key={s.rpPulse} />
+      연구 포인트
+      <b key={`n${s.rpPulse}`}>{game.rp}</b>
+      {ready > 0 && <em>배울 수 있어요 {ready}</em>}
+    </button>
+  );
+}
+
 function TimeBox({ game }: { game: GameState }) {
   const s = useStore();
   const change = priceChange(game);
@@ -125,6 +143,7 @@ function TimeBox({ game }: { game: GameState }) {
           </button>
         ))}
       </div>
+      <ResearchChip game={game} />
       <button className={`ticker ${game.cash < 0 ? 'down' : 'up'}`} onClick={() => s.openOffice('finance')} title="재무실 열기">
         <Icon name="coins" size="1.2em" />
         현금
@@ -153,13 +172,25 @@ function WorldStrip({ game }: { game: GameState }) {
   return (
     <div className="world-strip">
       <nav className="hq-dock" aria-label="본사">
-        {OFFICE_TABS.filter((x) => x.id !== 'news').map((x) => (
-          <button key={x.id} onClick={() => s.openOffice(x.id)} title={x.label}>
-            <Icon name={x.icon} size="1.5em" />
-            <span>{x.short}</span>
-            {x.id === 'home' && game.inbox.length > 0 && <i className="dock-badge">{game.inbox.length}</i>}
-          </button>
-        ))}
+        {OFFICE_TABS.filter((x) => x.id !== 'news').map((x) => {
+          const feature = TAB_FEATURE[x.id];
+          const open = s.tabOpen(x.id);
+          const skills = x.id === 'rnd';
+          const ready = skills ? affordable(game).length : 0;
+          return (
+            <button
+              key={x.id}
+              className={`${open ? '' : 'locked'} ${open && feature && s.fresh.includes(feature) ? 'fresh' : ''}`}
+              onClick={() => (skills && open ? s.openSkills() : s.openOffice(x.id))}
+              title={open ? (skills ? '스킬 트리 (K)' : x.label) : `${x.label}: ${feature ? FEATURE[feature].hint : ''}`}
+            >
+              <Icon name={open ? x.icon : 'lock'} size="1.5em" />
+              <span>{skills ? '스킬' : x.short}</span>
+              {x.id === 'home' && game.inbox.length > 0 && <i className="dock-badge">{game.inbox.length}</i>}
+              {skills && open && ready > 0 && <i className="dock-badge gold">{ready}</i>}
+            </button>
+          );
+        })}
       </nav>
       <div className="world-read">
         <div className="wr-nums">
@@ -205,10 +236,45 @@ function WorldStrip({ game }: { game: GameState }) {
   );
 }
 
+/** The coin button: one press picks up every coin on the map. */
+function Harvest({ game }: { game: GameState }) {
+  const s = useStore();
+  const n = game.coins.length;
+  const worth = Math.floor(coinsWaiting(game));
+  return (
+    <button className={`harvest ${n ? 'on' : ''} ${s.selected >= 0 && !s.panel ? 'aside' : ''}`} disabled={!n} onClick={() => s.harvestAll()} title="지도의 동전을 한 번에 모아요 (H)">
+      <span className="harvest-coin" aria-hidden>
+        <i />
+      </span>
+      <span className="harvest-text">
+        <b>전체 수확</b>
+        <small>{n ? `동전 ${n}개 · 연구 포인트 +${worth}` : '모을 동전이 없어요'}</small>
+      </span>
+      {n > 0 && <i className="harvest-count">{n}</i>}
+    </button>
+  );
+}
+
+/** Coins on their way from the map to the research counter. */
+function Flights({ flights }: { flights: Flight[] }) {
+  if (!flights.length) return null;
+  const chip = document.getElementById('rp-chip')?.getBoundingClientRect();
+  const tx = chip ? chip.left + 18 : window.innerWidth - 120;
+  const ty = chip ? chip.top + chip.height / 2 : 90;
+  return (
+    <div className="flights" aria-hidden>
+      {flights.map((f) => (
+        <i key={f.id} style={{ left: f.x, top: f.y, '--dx': `${tx - f.x}px`, '--dy': `${ty - f.y}px`, animationDelay: `${f.delay}ms` } as CSSProperties} />
+      ))}
+    </div>
+  );
+}
+
 export function PlayScreen() {
   const s = useStore();
   const game = s.game!;
   const reportCountry = s.reading ?? game.reportQueue[0];
+  const card = s.cards[0];
   return (
     <>
       <div className="hud">
@@ -223,13 +289,19 @@ export function PlayScreen() {
         </div>
         <Tips game={game} />
         {s.selected >= 0 && !s.panel && <MarketSheet k={s.selected} game={game} />}
+        <Harvest game={game} />
         <WorldStrip game={game} />
       </div>
+      <Flights flights={s.flights} />
       {s.panel === 'office' && <Office game={game} tab={s.officeTab as OfficeTab} />}
+      {s.panel === 'skills' && <SkillTree game={game} />}
       {s.panel === 'settings' && <SettingsPanel inGame onClose={() => s.setPanel(null)} />}
-      {s.moments.length > 0 && <MomentModal moment={s.moments[0]} game={game} />}
-      {s.moments.length === 0 && game.desk.length > 0 && <DocModal key={game.desk[0].id} doc={game.desk[0]} game={game} />}
-      {s.moments.length === 0 && game.desk.length === 0 && reportCountry !== undefined && <ReportModal k={reportCountry} game={game} />}
+      {card?.type === 'brief' && <BriefModal game={game} />}
+      {card?.type === 'unlock' && <UnlockModal key={card.feature} feature={card.feature} />}
+      {card?.type === 'event' && <EventModal key={card.card.id} card={card.card} game={game} />}
+      {card?.type === 'moment' && <MomentModal moment={card} game={game} />}
+      {!card && game.desk.length > 0 && <DocModal key={game.desk[0].id} doc={game.desk[0]} game={game} />}
+      {!card && game.desk.length === 0 && reportCountry !== undefined && <ReportModal k={reportCountry} game={game} />}
       {game.status === 'ended' && <div className="ending-veil" />}
     </>
   );

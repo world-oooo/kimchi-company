@@ -49,7 +49,7 @@ const REGION_PROFILE: Record<RegionId, MarketProfile> = {
 };
 
 const REGION_OF: Record<RegionId, string[]> = {
-  eastasia: ['KOR', 'PRK', 'JPN', 'CHN', 'TWN', 'MNG'],
+  eastasia: ['KOR', 'JPN', 'CHN', 'TWN', 'MNG'],
   seasia: ['VNM', 'THA', 'IDN', 'MYS', 'PHL', 'MMR', 'KHM', 'LAO', 'BRN', 'TLS'],
   southasia: ['IND', 'PAK', 'BGD', 'LKA', 'NPL', 'BTN', 'AFG'],
   mena: ['SAU', 'ARE', 'QAT', 'KWT', 'OMN', 'YEM', 'IRQ', 'IRN', 'JOR', 'SYR', 'LBN', 'ISR', 'PSE', 'TUR', 'CYP', 'EGY', 'LBY', 'TUN', 'DZA', 'MAR', 'ESH', 'MRT', 'SDN'],
@@ -63,8 +63,8 @@ const REGION_OF: Record<RegionId, string[]> = {
 
 /** Where a market differs from its region. */
 const COUNTRY_PROFILE: Record<string, Partial<MarketProfile>> = {
-  KOR: { spice: 0.7, sour: 0.7, comp: 1.3, dish: '매일 밥상', rival: '집김치, 대기업 포장김치', note: '김치의 고향이에요. 포장김치 시장은 이미 꽉 찼어요.' },
-  PRK: { note: '제재 때문에 돈이 오가기 어려워요.' },
+  // The game starts on a unified peninsula: the north is a new market for packaged kimchi.
+  KOR: { spice: 0.7, sour: 0.7, comp: 1.2, dish: '매일 밥상', rival: '집김치, 대기업 포장김치', note: '김치의 고향이에요. 통일로 평양에서 부산까지 한 시장이 됐고, 북쪽은 포장김치가 아직 낯설어요.' },
   JPN: { spice: 0.2, sour: 0.15, comp: 0.85, dish: '밥반찬, 낫토 곁들임', rival: '아사즈케, 현지 기무치', note: '달고 덜 매운 현지 기무치가 시장을 쥐고 있어요. 수출 1위지만 줄어드는 시장이에요.' },
   CHN: { spice: 0.6, sour: 0.55, comp: 0.9, rival: '파오차이, 값싼 현지 김치', note: '값싼 현지 김치가 많고 파오차이 표기 문제가 있어요. 현지 생산 없이는 값을 못 맞춰요.' },
   TWN: { spice: 0.45, sour: 0.45, comp: 0.5, note: '달콤한 대만식 김치가 익숙해요.' },
@@ -141,10 +141,10 @@ const TARIFF_COUNTRY: Record<string, number> = { CHN: 0.2, JPN: 0, TWN: 0.2, IND
 export const tariffOf = (id: string) => TARIFF_COUNTRY[id] ?? TARIFF_REGION[regionOf.get(id)!];
 
 /** War, sanctions or runaway inflation make any investment shaky. */
-const UNSTABLE = new Set(['PRK', 'AFG', 'SYR', 'YEM', 'IRQ', 'LBY', 'SDN', 'SSD', 'SOM', 'CAF', 'COD', 'HTI', 'VEN', 'UKR', 'RUS', 'BLR', 'MMR', 'PSE', 'ERI', 'MLI', 'BFA', 'NER', 'TCD']);
+const UNSTABLE = new Set(['AFG', 'SYR', 'YEM', 'IRQ', 'LBY', 'SDN', 'SSD', 'SOM', 'CAF', 'COD', 'HTI', 'VEN', 'UKR', 'RUS', 'BLR', 'MMR', 'PSE', 'ERI', 'MLI', 'BFA', 'NER', 'TCD']);
 
 /** Where most households still make their own or a local version is everywhere. Game estimates. */
-const PACKAGED: Record<string, number> = { KOR: 0.28, PRK: 0.2, CHN: 0.6, JPN: 0.8 };
+const PACKAGED: Record<string, number> = { KOR: 0.26, CHN: 0.6, JPN: 0.8 };
 
 const regionOf = new Map<string, RegionId>();
 for (const [region, ids] of Object.entries(REGION_OF)) for (const id of ids) regionOf.set(id, region as RegionId);

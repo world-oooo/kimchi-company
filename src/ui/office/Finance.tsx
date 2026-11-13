@@ -200,7 +200,7 @@ export function Finance({ game }: { game: GameState }) {
           </h3>
           <p className="dim">
             {grade <= FINANCE.bondGrade
-              ? `회사채를 낼 수 있어요. 3년 만기, 금리 연 ${(bondRate(game) * 100).toFixed(1)}%. 받은 돈은 먼저 은행 빚을 갚아요.`
+              ? `회사채를 낼 수 있어요. ${FINANCE.bondYears}년 만기, 금리 연 ${(bondRate(game) * 100).toFixed(1)}%. 받은 돈은 먼저 은행 빚을 갚아요.`
               : 'BBB 이상이어야 회사채를 낼 수 있어요. 매출이 크고 빚이 이익에 비해 적을수록 등급이 올라요.'}
           </p>
           {grade <= FINANCE.bondGrade && (

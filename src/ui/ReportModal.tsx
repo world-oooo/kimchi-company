@@ -59,7 +59,7 @@ export function ReportModal({ k, game }: { k: number; game: GameState }) {
                   </span>
                   <span className="rt-name">
                     {p.name}
-                    <small>{hasProduct(game, p.id) ? '보유' : '연구소에서 개발'}</small>
+                    <small>{hasProduct(game, p.id) ? '보유' : '스킬 트리에서 개발'}</small>
                   </span>
                   <Stars value={v} />
                   <em>{tasteWord(v)}</em>

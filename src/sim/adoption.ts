@@ -1,11 +1,18 @@
 // Adoption (Bass 1969): new buyers come from advertising and from people who already buy. Rivals grow
 // in every market toward their own share, whether we are there or not.
 import { COUNTRIES } from '../data/world';
-import { DIFFUSION } from './constants';
+import { DIFFUSION, PACE } from './constants';
 import { MARKETS, refreshMarket, regionRival } from './market';
 import type { GameState } from './types';
 
+/** Regions where a signed idol group makes people talk. */
+const IDOL = ['eastasia', 'seasia', 'latam'];
+
+/** A day of the market, as a share of a year of the published curves. */
+const DAY = PACE / 360;
+
 export function stepAdoption(s: GameState) {
+  const talk = s.done.ambassador ? 1.1 : 1;
   for (let k = 0; k < s.countries.length; k++) {
     const c = s.countries[k];
     refreshMarket(s, k);
@@ -13,11 +20,11 @@ export function stepAdoption(s: GameState) {
 
     const rivalTarget = pop * 0.42 * Math.min(1, c.comp * 0.18 + regionRival(s, MARKETS[k].region) * 0.6) * (1 - 0.55 * Math.min(1, (c.i + c.d) / Math.max(1, pop * 0.5)));
     if (c.c < rivalTarget) {
-      const move = Math.min(c.h, ((rivalTarget - c.c) * DIFFUSION.rival) / 360);
+      const move = Math.min(c.h, (rivalTarget - c.c) * DIFFUSION.rival * DAY);
       c.c += move;
       c.h -= move;
     } else {
-      const move = ((c.c - rivalTarget) * DIFFUSION.rival) / 360;
+      const move = (c.c - rivalTarget) * DIFFUSION.rival * DAY;
       c.c -= move;
       c.h += move;
     }
@@ -26,8 +33,9 @@ export function stepAdoption(s: GameState) {
     const m = c.potential;
     if (m > held) {
       const p = DIFFUSION.p + DIFFUSION.pBrand * c.brand;
+      const q = DIFFUSION.q * talk * (s.done.idol && IDOL.includes(MARKETS[k].region) ? 1.15 : 1);
       // Nobody starts buying what is not on the shelf.
-      const flow = (((p + (DIFFUSION.q * held) / Math.max(1, m)) * (m - held)) / 360) * c.fill;
+      const flow = Math.min(m - held, (p + (q * held) / Math.max(1, m)) * (m - held) * DAY * c.fill);
       const fromH = Math.min(c.h, flow);
       c.h -= fromH;
       c.i += fromH;
@@ -46,16 +54,16 @@ export function stepAdoption(s: GameState) {
     }
 
     if (c.i > 0) {
-      const churn = (c.i * (DIFFUSION.churn + 1.2 * (1 - c.fill))) / 360;
+      const churn = c.i * (DIFFUSION.churn + 1.2 * (1 - c.fill)) * DAY;
       c.i -= churn;
       c.h += churn;
-      const loyal = (c.i * DIFFUSION.loyalRate * c.appeal * c.appeal * c.fill) / 360;
+      const loyal = c.i * DIFFUSION.loyalRate * c.appeal * c.appeal * c.fill * DAY;
       c.i -= loyal;
       c.d += loyal;
     }
     if (c.d > 0) {
       // Empty shelves teach regulars to buy something else.
-      const away = (c.d * (0.03 + 0.5 * (1 - c.fill))) / 360;
+      const away = c.d * (0.03 + 0.5 * (1 - c.fill)) * DAY;
       c.d -= away;
       c.i += away;
     }

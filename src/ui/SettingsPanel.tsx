@@ -25,7 +25,7 @@ export function SettingsPanel({ onClose, inGame }: { onClose: () => void; inGame
         <p className="keys">
           마우스 휠로 확대, 끌어서 이동. <kbd>스페이스</kbd> 일시정지 <kbd>1</kbd>
           <kbd>2</kbd>
-          <kbd>3</kbd> 속도 <kbd>E</kbd> 본사 경영실 <kbd>Esc</kbd> 닫기
+          <kbd>3</kbd> 속도 <kbd>H</kbd> 동전 전체 수확 <kbd>K</kbd> 스킬 트리 <kbd>E</kbd> 본사 경영실 <kbd>Esc</kbd> 닫기
         </p>
         <div className="sheet-actions">
           {inGame && (

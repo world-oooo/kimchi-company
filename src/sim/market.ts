@@ -4,7 +4,7 @@ import { KIMCHI, KIMCHI_INDEX, KIMCHIS } from '../data/kimchis';
 import { LEANS, marketOf, REGION_NAMES, tariffOf } from '../data/markets';
 import { COUNTRIES, WORLD, MAP_ASPECT } from '../data/world';
 import { pick, random } from './rng';
-import { AD, CHANNELS, DEMAND, ENTRY, EXEC_EFFECT, PRICE, RIVAL, SHIPPING, SITES } from './constants';
+import { AD, CHANNELS, DEMAND, ENTRY, EXEC_EFFECT, PACE, PRICE, RIVAL, SHIPPING, SITES } from './constants';
 import { boost } from './effects';
 import { materialIndex, seasonDemand } from './production';
 import type { CountryState, GameState, KimchiId } from './types';
@@ -84,7 +84,8 @@ export function nearestFactory(s: GameState, k: number): number {
 }
 
 export function freshness(s: GameState, k: number, id: KimchiId): number {
-  const days = shippingDays(nearestFactory(s, k), k);
+  // A cold store in every port takes a fifth off the days at sea.
+  const days = shippingDays(nearestFactory(s, k), k) * (s.done.fresh ? 0.8 : 1);
   return days <= 0 ? 1 : Math.max(SHIPPING.freshFloor, Math.min(1, shelfDays(s, id) / days));
 }
 
@@ -96,7 +97,10 @@ export function tasteScore(s: GameState, k: number, id: KimchiId): number {
   if (KIMCHI[id].jeotgal && !s.done.plant) v *= 1 - 0.5 * m.plant;
   v *= freshness(s, k, id);
   if (s.sites.some((x) => x.kind === 'lab' && x.readyOn <= s.day && MARKETS[x.country].region === m.region)) v += SITES.labBonus;
-  if (s.done.sliced && (m.region === 'westeu' || m.region === 'northam' || m.region === 'oceania')) v += 0.06;
+  const west = m.region === 'westeu' || m.region === 'northam' || m.region === 'oceania';
+  if (s.done.sliced && west) v += 0.06;
+  if (s.done.chef && west) v += 0.03;
+  if (s.done.glocal) v += 0.03;
   if (s.done.lowsalt && income(k) > 0.75) v += 0.04;
   if (s.done.carrot && (m.region === 'westeu' || m.region === 'easteu')) v += 0.08;
   if (s.done.coriander && (m.region === 'latam' || m.region === 'seasia')) v += 0.08;
@@ -110,13 +114,15 @@ export function appealOf(s: GameState, k: number): number {
   const scores = line.map((id) => tasteScore(s, k, id));
   const best = Math.max(...scores);
   const choice = scores.filter((v) => v >= best - 0.15).length - 1;
-  return clamp01(best + 0.025 * choice);
+  return clamp01(best + (s.done.k_master ? 0.05 : 0.025) * choice);
 }
 
 export function priceFit(s: GameState, k: number): number {
   const c = s.countries[k];
   const ideal = income(k) * 1.6 + c.thrift * 0.5;
-  return Math.max(0.3, 1 - 0.3 * Math.abs(c.tier - ideal));
+  // A chef's name on the jar makes a premium price easier to swallow.
+  const steep = s.done.chef && c.tier === 2 && c.tier > ideal ? 0.2 : 0.3;
+  return Math.max(0.3, 1 - steep * Math.abs(c.tier - ideal));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -215,7 +221,7 @@ export function cageOf(s: GameState, k: number): Cage {
 }
 
 /** Experience in a region makes the next country in it cheaper to learn (the Uppsala model's whole point). */
-export const experienceCredit = (s: GameState, k: number) => Math.min(0.6, (s.experience[MARKETS[k].region] ?? 0) / 2600);
+export const experienceCredit = (s: GameState, k: number) => Math.min(0.6, ((s.experience[MARKETS[k].region] ?? 0) * PACE) / 2600);
 
 export function marketRisk(k: number): number {
   const m = MARKETS[k];
@@ -272,7 +278,7 @@ export function materialCost(s: GameState, factory: number, k: number): number {
 export function unitCost(s: GameState, factory: number, k: number): { cogs: number; freight: number; tariff: number } {
   const cogs = materialCost(s, factory, k);
   if (factory === k) return { cogs, freight: 0, tariff: 0 };
-  const freight = (PRICE.freightBase + PRICE.freightWorld * worldDistance(factory, k)) * s.freightIndex * (s.done.coldchain ? 0.9 : 1);
+  const freight = (PRICE.freightBase + PRICE.freightWorld * worldDistance(factory, k)) * s.freightIndex * (s.done.coldchain ? 0.9 : 1) * (s.done.fresh ? 0.88 : 1);
   const duty = s.countries[k].mode === 'importer' ? 0 : tariffOf(COUNTRIES[k].id) * (cogs + freight);
   return { cogs, freight, tariff: duty };
 }

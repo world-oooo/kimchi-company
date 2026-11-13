@@ -48,7 +48,7 @@ function makeCandidate(s: GameState, role: ExecRole): Candidate {
   const face = pick(s, free.length ? free : EXEC_FACES);
   const meta = FACES[face];
   const p = prestige(s);
-  const skill = clamp(0.18 + random(s) * 0.42 + p * 0.3 + (random(s) < 0.12 ? 0.15 : 0), 0.1, 0.97);
+  const skill = clamp(0.18 + random(s) * 0.42 + p * 0.3 + (random(s) < 0.12 ? 0.15 : 0) + (s.done.headhunt ? 0.08 : 0), 0.1, 0.97);
   const trait = pick(s, TRAIT_IDS);
   const salary = Math.round(marketSalary(skill) * (trait === 'star' ? 1.4 : 1) * range(s, 0.9, 1.1) * 10) / 10;
   return {
@@ -70,9 +70,13 @@ export function rollCandidates(s: GameState, role: ExecRole) {
   for (let i = 0; i < PEOPLE.candidates; i++) s.people.candidates.push(makeCandidate(s, role));
 }
 
+/** A company that scouts for itself pays the headhunters half. */
+export const hireFee = (s: GameState, salary: number) => salary * PEOPLE.headhunterFee * (s.done.headhunt ? 0.5 : 1);
+export const scoutCost = (s: GameState) => PEOPLE.scoutCost * (s.done.headhunt ? 0.5 : 1);
+
 export function canHire(s: GameState, id: number): boolean {
   const c = s.people.candidates.find((x) => x.id === id);
-  return !!c && !execOf(s, c.role) && c.salary * PEOPLE.headhunterFee <= s.cash && s.status === 'playing';
+  return !!c && !execOf(s, c.role) && hireFee(s, c.salary) <= s.cash && s.status === 'playing';
 }
 
 /** Makes an offer. A candidate may still say no; then nothing is paid and the name leaves the list. */
@@ -84,7 +88,7 @@ export function hire(s: GameState, id: number): boolean {
     s.feed.push({ t: 'toast', text: `${c.name} 후보가 제안을 거절했어요. 회사가 더 크면 마음이 바뀔지도 몰라요`, tone: 'bad' });
     return true;
   }
-  pay(s, 'overhead', c.salary * PEOPLE.headhunterFee);
+  pay(s, 'overhead', hireFee(s, c.salary));
   s.people.execs.push({ ...c, since: s.day, morale: 0.7, options: 0, strike: 0 });
   if (c.trait === 'star') s.equity.sentiment += 0.03;
   pushNews(s, `${s.name}, ${c.career} ${c.name} ${ROLES[c.role].name} 영입`, c.trait === 'star' ? 1 : 0);
@@ -102,8 +106,8 @@ export function fire(s: GameState, role: ExecRole): boolean {
 }
 
 export function scout(s: GameState, role: ExecRole): boolean {
-  if (PEOPLE.scoutCost > s.cash || s.status !== 'playing') return false;
-  pay(s, 'overhead', PEOPLE.scoutCost);
+  if (scoutCost(s) > s.cash || s.status !== 'playing') return false;
+  pay(s, 'overhead', scoutCost(s));
   rollCandidates(s, role);
   return true;
 }
@@ -254,7 +258,7 @@ export function stepPeople(s: GameState) {
   // A rival tries to hire one of ours away now and then.
   if (!s.desk.some((d) => d.kind === 'poach') && s.rivals.some((r) => !r.acquired)) {
     for (const e of p.execs) {
-      const chanceOf = PEOPLE.poach * e.skill * (1.3 - e.morale) * 2;
+      const chanceOf = PEOPLE.poach * e.skill * (1.3 - e.morale) * 2 * (s.done.security ? 0.4 : 1);
       if (chance(s, chanceOf)) {
         const rivals = s.rivals.filter((r) => !r.acquired);
         const r = rivals.reduce((a, b) => (b.value > a.value ? b : a));

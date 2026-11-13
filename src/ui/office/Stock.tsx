@@ -285,7 +285,7 @@ export function Stock({ game }: { game: GameState }) {
               </button>
             ))}
           </div>
-          {listed(game) && !canRights(game) && <small className="dim">1년에 한 번, 관리종목이 아니고 이사회 신임 {EQUITY.rights.approve} 이상일 때만 돼요.</small>}
+          {listed(game) && !canRights(game) && <small className="dim">{EQUITY.rights.gap}일에 한 번, 관리종목이 아니고 이사회 신임 {EQUITY.rights.approve} 이상일 때만 돼요.</small>}
           <div className="row-line">
             <Icon name="buyback" size="1.3em" />
             <span>자사주 매입·소각: 주가가 오르고 남은 주주의 몫이 커져요.</span>

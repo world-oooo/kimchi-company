@@ -1,12 +1,15 @@
 // Sales and marketing: every country we run ourselves, its shelves, price and advertising, and the
 // head-office campaigns.
 import { REGION_NAMES } from '../../data/markets';
+import { BRANCH, SKILLS } from '../../data/skills';
 import { COUNTRIES } from '../../data/world';
 import { useStore } from '../../game/store';
 import { CAMPAIGNS, CHANNEL_IDS, CHANNELS } from '../../sim/constants';
 import { MARKETS, priceFit } from '../../sim/market';
-import { managed } from '../../sim/ops';
+import { campaignStar, managed } from '../../sim/ops';
+import { skillCost, skillOpen } from '../../sim/skills';
 import { campaignCost, campaignReady } from '../../sim/proposals';
+import type { CSSProperties } from 'react';
 import type { CampaignId, GameState } from '../../sim/types';
 import { Icon } from '../Icon';
 import { eok, percent } from '../util';
@@ -47,7 +50,29 @@ export function Sales({ game }: { game: GameState }) {
                 <Icon name={def.icon} size="1.8em" />
                 <b>{def.name}</b>
                 <small>{ready ? eok(cost) : `${(game.nextProposal[`camp_${id}`] ?? 0) - game.day}일 뒤 다시`}</small>
-                <span className="campaign-note">{def.note}</span>
+                <span className="campaign-note">
+                  {def.note}
+                  {campaignStar(game, id) > 1 && ' 계약한 스타 덕에 효과가 1.5배예요.'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+      <section className="box full">
+        <h3>
+          유명인 계약 <em className="h-note">스킬 트리의 스타 마케팅 가지에서 계약해요. 계약금은 한 번만 내요</em>
+        </h3>
+        <div className="stars-row">
+          {SKILLS.filter((x) => x.branch === 'star').map((x) => {
+            const signed = !!game.done[x.id];
+            const open = skillOpen(game, x.id);
+            return (
+              <button key={x.id} className={`star-card ${signed ? 'signed' : open ? 'open' : 'locked'}`} style={{ '--b': BRANCH.star.color } as CSSProperties} onClick={() => s.openSkills(x.id)} title={x.desc}>
+                <Icon name={x.icon} size="1.8em" />
+                <b>{x.name}</b>
+                <small>{signed ? '계약 중' : open ? `연구 포인트 ${skillCost(game, x.id)} · 계약금 ${eok(x.fee ?? 0)}` : '앞선 계약이 먼저예요'}</small>
+                <span>{x.effects[0]}</span>
               </button>
             );
           })}

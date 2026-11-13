@@ -107,6 +107,55 @@ export interface NewsItem {
   country?: number;
 }
 
+/** How hot the game is served: 0 순한맛, 1 보통맛, 2 매운맛. */
+export type Difficulty = 0 | 1 | 2;
+
+/** The founder's answers to the three opening questions, each 0..2. */
+export interface Origin {
+  roots: number;
+  money: number;
+  plan: number;
+}
+
+/** Parts of head office that open one at a time while the tutorial runs. */
+export type FeatureId = 'skills' | 'global' | 'sales' | 'ops' | 'people' | 'finance' | 'rivals' | 'stock';
+
+/** Where research points come from. */
+export type RpSource = 'coins' | 'labs' | 'reports' | 'spies' | 'news' | 'firsts';
+
+/** Research points lying on the map until the chief executive picks them up. */
+export interface Coin {
+  id: number;
+  country: number;
+  /** Map position, inside the country. */
+  u: number;
+  v: number;
+  value: number;
+  day: number;
+  /** sales: what the market taught us. milestone: a market passing a size. report, secret and gift: one-offs. */
+  kind: 'sales' | 'milestone' | 'report' | 'secret' | 'gift';
+}
+
+/** An industrial spy inside a competitor. */
+export interface Spy {
+  id: number;
+  rival: number;
+  /** A deep job goes for the core secrets: more points, more risk. */
+  deep: boolean;
+  start: number;
+  done: number;
+  cost: number;
+}
+
+/** Good or bad news from outside that changed the numbers. Kept so the card can be read again. */
+export interface EventCard {
+  id: number;
+  kind: string;
+  day: number;
+  tone: 'good' | 'bad';
+  data: Record<string, number | string>;
+}
+
 export type MomentId =
   | 'first_export'
   | 'first_branch'
@@ -125,7 +174,9 @@ export type MomentId =
   | 'warning'
   | 'raid'
   | 'egm_won'
-  | 'rival_bought';
+  | 'rival_bought'
+  | 'spy_ok'
+  | 'spy_caught';
 export type SiteKind = 'lab' | 'factory';
 export type MomentData = Record<string, number | string>;
 
@@ -137,7 +188,10 @@ export type FeedEvent =
   | { t: 'informantArrived'; country: number }
   | { t: 'report'; country: number }
   | { t: 'built'; kind: SiteKind; country: number }
-  | { t: 'developed'; project: string }
+  | { t: 'skill'; id: string }
+  | { t: 'event'; card: EventCard }
+  | { t: 'unlock'; feature: FeatureId }
+  | { t: 'rp'; amount: number }
   | { t: 'stock'; up: boolean }
   | { t: 'stamp' };
 
@@ -201,13 +255,6 @@ export interface Site {
   /** Kilos made today, and the smoothed kilos shipped a day. */
   made: number;
   flow: number;
-}
-
-export interface Dev {
-  project: string;
-  lab: number;
-  start: number;
-  done: number;
 }
 
 /** One month of the income statement and the cash flow statement. */
@@ -547,6 +594,10 @@ export interface Rival {
   acquired: boolean;
   /** Region it is pushing into now. */
   focus: string;
+  /** How watchful its security is, 0..1. Every spy we send raises it and it settles again with time. */
+  guard: number;
+  /** Research points' worth of secrets it holds. A spy carries some away; its own laboratories refill it slowly. */
+  secrets: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -577,7 +628,7 @@ export interface Doc {
 export type CampaignId = 'drama' | 'sns' | 'sports';
 
 export interface GameState {
-  version: 4;
+  version: 5;
   rng: number;
   nextId: number;
   day: number;
@@ -588,6 +639,26 @@ export interface GameState {
 
   name: string;
   startCountry: number;
+  difficulty: Difficulty;
+  /** The founder's answers, or null for a plain company founded without the questions. */
+  origin: Origin | null;
+  /** While the tutorial runs, head office opens one department at a time. */
+  tutorial: boolean;
+  /** Day each part of head office opened. */
+  unlocked: Partial<Record<FeatureId, number>>;
+
+  /** Research points to spend on the skill tree, the fraction still building up, and all ever earned. */
+  rp: number;
+  rpFrac: number;
+  rpEarned: number;
+  /** Where the points came from, for the laboratory page. */
+  rpFrom: Record<RpSource, number>;
+  coins: Coin[];
+  /** Builds up with sales until the next coin drops. */
+  coinAcc: number;
+  spies: Spy[];
+  /** Good and bad news so far, newest last. */
+  events: EventCard[];
 
   cash: number;
   finance: FinanceState;
@@ -604,7 +675,7 @@ export interface GameState {
   /** Days of operating experience per region. */
   experience: Record<string, number>;
 
-  /** Finished R&D projects. */
+  /** Skills unlocked on the tree. */
   done: Record<string, true>;
   countries: CountryState[];
   transits: Transit[];
@@ -613,7 +684,6 @@ export interface GameState {
   /** Extra research teams hired. */
   teams: number;
   sites: Site[];
-  devs: Dev[];
   /** Countries with a regional headquarters. */
   regionalHq: number[];
 
@@ -655,7 +725,10 @@ export type GameAction =
   | { type: 'output'; country: number; plan: 'auto' | number }
   | { type: 'target'; days: number }
   | { type: 'contract'; share: number }
-  | { type: 'research'; project: string }
+  | { type: 'skill'; id: string }
+  | { type: 'collect'; coin: number }
+  | { type: 'collectAll' }
+  | { type: 'spy'; rival: number; deep: boolean }
   | { type: 'acquire'; country: number }
   | { type: 'regionalHq'; country: number }
   | { type: 'hire'; candidate: number }

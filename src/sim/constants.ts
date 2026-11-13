@@ -2,6 +2,13 @@
 // which are plain game estimates.
 import type { CampaignId } from './types';
 
+/**
+ * How much faster this company lives than the textbook curves: markets take to kimchi, plants go up and
+ * reports come back two and a half times as quickly, so a whole game fits in an evening. The calendar
+ * (months, quarters, the annual meeting) is left alone.
+ */
+export const PACE = 2.5;
+
 export const FOUNDING = {
   /** Paid-in capital, 억. */
   cash: 150,
@@ -15,7 +22,7 @@ export const FOUNDING = {
   shares: 300,
 } as const;
 
-/** Bass (1969) diffusion, per year. Published averages are p 0.03, q 0.38; game time runs about 3x faster. */
+/** Bass (1969) diffusion, per year. Published averages are p 0.03, q 0.38; game time runs about 3x faster, and PACE on top of that (see adoption.ts). */
 export const DIFFUSION = {
   p: 0.05,
   pBrand: 0.9,
@@ -72,13 +79,13 @@ export const INFORMANT = {
   baseSlots: 2,
   teamCost: 6,
   maxTeams: 6,
-  travelMin: 2,
-  travelPerWorld: 6,
+  travelMin: 1,
+  travelPerWorld: 3,
   /** cost, days of field work, how far off the report can be */
   levels: {
-    1: { name: '문헌 조사', desc: '공개 통계와 수입 자료를 읽어요. 빠르고 싸지만 많이 틀려요.', cost: 1, days: 12, noise: 0.28 },
-    2: { name: '현장 조사', desc: '정보원이 매장을 돌고 사람을 만나요.', cost: 3, days: 30, noise: 0.14 },
-    3: { name: '소비자 패널', desc: '현지인 패널 시식 평가예요. 비싸지만 거의 정확해요.', cost: 9, days: 55, noise: 0.04 },
+    1: { name: '문헌 조사', desc: '공개 통계와 수입 자료를 읽어요. 빠르고 싸지만 많이 틀려요.', cost: 1, days: 5, noise: 0.28 },
+    2: { name: '현장 조사', desc: '정보원이 매장을 돌고 사람을 만나요.', cost: 3, days: 12, noise: 0.14 },
+    3: { name: '소비자 패널', desc: '현지인 패널 시식 평가예요. 비싸지만 거의 정확해요.', cost: 9, days: 22, noise: 0.04 },
   },
   /** Extra error far from home, before experience in the region wears it down. */
   distanceNoise: 0.12,
@@ -100,7 +107,7 @@ export const ENTRY = {
   coverage: { none: 0, importer: 0.05, license: 0.34, jv: 0.1, branch: 0.1 } as Record<string, number>,
   /** Cost of being a foreigner: extra overhead that decays with years in the market (Zaheer 1995). */
   foreignPremium: 0.45,
-  foreignYears: 2.5,
+  foreignYears: 1,
   /** Exit costs this share of what going in cost. */
   exitCost: 0.4,
   listing: 0.25,
@@ -122,13 +129,13 @@ export const CHANNEL_IDS = Object.keys(CHANNELS) as ('grocer' | 'mart' | 'club' 
 
 export const AD = {
   /** Monthly decay of goodwill. */
-  decay: 0.07,
+  decay: 0.07 * PACE,
   /** Spend that buys half of the maximum monthly goodwill gain, for 10 million rich people. */
   half: 0.9,
-  gain: 0.22,
+  gain: 0.22 * PACE,
   /** Importers and licensees do their own marketing. */
   unmanaged: 0.3,
-  spill: 0.002,
+  spill: 0.002 * PACE,
 } as const;
 
 /** One-off campaigns run from head office. Cost is a share of the last year's sales, at least `min` 억. */
@@ -137,22 +144,23 @@ export const CAMPAIGNS: Record<CampaignId, { name: string; icon: string; regions
   sns: { name: 'SNS 먹방 챌린지', icon: 'phoneheart', regions: ['northam', 'westeu', 'oceania'], gain: 0.07, cost: 0.015, min: 3, note: '북미, 유럽, 오세아니아의 젊은 소비자에게 퍼져요' },
   sports: { name: '세계 스포츠 후원', icon: 'globemedal', regions: ['eastasia', 'seasia', 'southasia', 'mena', 'westeu', 'easteu', 'northam', 'latam', 'africa', 'oceania'], gain: 0.035, cost: 0.03, min: 10, note: '모든 권역의 인지도가 조금씩 올라요' },
 };
-export const CAMPAIGN_GAP = 360;
+export const CAMPAIGN_GAP = 144;
 
 export const SITES = {
   factoryStep: 5,
-  /** 억 per ton a day, at the poorest and richest countries. LA: about 200억 for 5.5 t/day. */
-  capexLow: 6,
-  capexHigh: 14,
-  factoryDays: 270,
-  expandDays: 120,
+  /** 억 per ton a day, at the poorest and richest countries. A real plant costs more (LA: about 200억 for
+   *  5.5 t/day); at this game's pace sales outrun profits, so plants are built for less to keep the shelves full. */
+  capexLow: 4.5,
+  capexHigh: 10.5,
+  factoryDays: 108,
+  expandDays: 48,
   /** Monthly upkeep as a share of book value, and months of straight-line depreciation. */
   upkeep: 0.004,
   lifeMonths: 180,
   labBase: 10,
   labRich: 18,
   labStep: 8,
-  labDays: 90,
+  labDays: 36,
   labMonthly: 0.3,
   labSpeedBase: 0.6,
   labSpeedRich: 0.7,
@@ -213,11 +221,11 @@ export const SEASON = {
 
 export const QUALITY = {
   /** Chance a month, per running plant, of a food-safety problem at an average plant. */
-  monthly: 0.012,
+  monthly: 0.024,
   hotAt: 0.92,
   hot: 1.6,
   haccp: 0.5,
-  cooldown: 120,
+  cooldown: 48,
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -227,7 +235,7 @@ export const PEOPLE = {
   /** A vacant seat is covered by the chief executive at this skill. */
   vacant: 0.3,
   candidates: 3,
-  refreshDays: 90,
+  refreshDays: 36,
   scoutCost: 1.5,
   /** Of the first year's salary. */
   headhunterFee: 0.3,
@@ -257,11 +265,11 @@ export const PEOPLE = {
   globalPerTeam: 3,
   wages: [0.9, 1, 1.1, 1.2] as readonly number[],
   unionAt: 120,
-  unionChance: 0.05,
+  unionChance: 0.1,
   strikeLow: 5,
   strikeHigh: 15,
   /** Chance a month that a rival comes for an executive. */
-  poach: 0.025,
+  poach: 0.05,
   /** Bonus on a year's salary when the plan is met. */
   bonus: 0.3,
   /** Shares in one option grant, as a share of those outstanding. */
@@ -290,8 +298,8 @@ export const EXEC_EFFECT = {
 } as const;
 
 export const PROPOSAL = {
-  gapLow: 25,
-  gapHigh: 50,
+  gapLow: 12,
+  gapHigh: 24,
   life: 30,
   /** Months of the current losses a new plant must leave covered by cash and the bank line. */
   runway: 6,
@@ -337,7 +345,7 @@ export const FINANCE = {
   bondBase: 0.03,
   bondSpread: [0.004, 0.006, 0.012, 0.03, 0.05, 0.07, 0.1, 0.12, 0.15, 0.2] as readonly number[],
   bondGrade: 3,
-  bondYears: 3,
+  bondYears: 2,
 } as const;
 
 export const CREDIT_NAMES = ['AAA', 'AA', 'A', 'BBB', 'BB', 'B', 'CCC', 'CC', 'C', 'D'] as const;
@@ -351,47 +359,47 @@ export const RAW_SHOCKS = { heat: [0.35, 0.65] as readonly number[] } as const;
 // ---------------------------------------------------------------------------------------------
 export const EQUITY = {
   rounds: {
-    A: { monthly: 3, yearly: 0, after: 180, stake: [0.15, 0.25] as readonly number[], seat: true },
-    B: { monthly: 10, yearly: 0, after: 360, stake: [0.12, 0.2] as readonly number[], seat: true },
-    pre: { monthly: 0, yearly: 80, after: 270, stake: [0.06, 0.1] as readonly number[], seat: false },
+    A: { monthly: 3, yearly: 0, after: 72, stake: [0.15, 0.25] as readonly number[], seat: true },
+    B: { monthly: 10, yearly: 0, after: 144, stake: [0.12, 0.2] as readonly number[], seat: true },
+    pre: { monthly: 0, yearly: 80, after: 108, stake: [0.06, 0.1] as readonly number[], seat: false },
   } as Record<string, { monthly: number; yearly: number; after: number; stake: readonly number[]; seat: boolean }>,
   /** Sales multiple venture investors pay, for no growth and for doubling every year. */
   psLow: 2,
   psHigh: 8,
-  deadlineYears: 5,
-  offerDays: 30,
+  deadlineYears: 2,
+  offerDays: 20,
   redeemPremium: 1.2,
   extendShare: 0.1,
   haggle: 1.2,
-  declineWait: 150,
+  declineWait: 60,
   ipo: {
-    months: 12,
+    months: 6,
     profit: 20,
     value: 90,
     revenueAlt: 300,
     valueAlt: 500,
     prep: 3,
-    reviewDays: 90,
+    reviewDays: 36,
     feeBig: 0.03,
     feeSmall: 0.02,
     sizes: [0.1, 0.2, 0.3] as readonly number[],
     /** Offer price against the value analysts put on a share. */
     discount: 0.8,
-    lockup: 180,
+    lockup: 72,
     vcSell: 0.2,
     /** The first day trades between 60% and 400% of the offer price (rule since June 2023). */
     firstLow: 0.6,
     firstHigh: 4,
-    retryDays: 180,
+    retryDays: 72,
   },
-  kospi: { cap: 10000, revenue: 1000, cost: 5, days: 90, mood: 0.08 },
-  rights: { shares: [0.1, 0.2] as readonly number[], discount: 0.15, gap: 360, mood: -0.06, approve: 45 },
+  kospi: { cap: 10000, revenue: 1000, cost: 5, days: 36, mood: 0.08 },
+  rights: { shares: [0.1, 0.2] as readonly number[], discount: 0.15, gap: 144, mood: -0.06, approve: 45 },
   buyback: { shares: [0.01, 0.03] as readonly number[], premium: 0.02, mood: 0.04 },
   payouts: [0, 0.1, 0.2, 0.3, 0.5] as readonly number[],
   confidence: { start: 70, warn: 40, ultimatum: 25, fire: 15, pull: 0.35 },
   /** The board signs off big moves above this confidence. */
   approve: 35,
-  raid: { founder: 0.4, exposed: 0.3, pb: 1.2, drop: 0.4, chance: 0.04, exposedChance: 0.05, buyLow: 0.01, buyHigh: 0.025, egmAt: 0.15, egmDays: 60, cooldown: 720 },
+  raid: { founder: 0.4, exposed: 0.3, pb: 1.2, drop: 0.4, chance: 0.04, exposedChance: 0.05, buyLow: 0.01, buyHigh: 0.025, egmAt: 0.15, egmDays: 30, cooldown: 288 },
   knight: { share: 0.1, discount: 0.1 },
   persuadeCost: 2,
   turnout: 0.6,
@@ -404,13 +412,13 @@ export const EQUITY = {
   bookFloor: 0.8,
   salesFloor: 0.35,
   /** Negative equity for this long means the watch list, and this long on it means delisting. */
-  sunkDays: 60,
-  watchDays: 180,
+  sunkDays: 40,
+  watchDays: 120,
   marks: [10000, 20000, 50000, 100000, 200000, 500000] as readonly number[],
 } as const;
 
 export const EARNINGS = {
-  releaseDelay: 7,
+  releaseDelay: 5,
   /** Beyond 10% either way the papers call it a surprise or a shock. */
   surprise: 0.1,
   revWeight: 0.32,
@@ -430,12 +438,12 @@ export const RIVAL = {
   compWeight: 0.32,
   globalWeight: 0.42,
   /** Monthly growth at home and in the focus region, how hard they chase where we grow, and slow spread elsewhere. */
-  home: 0.0022,
-  chase: 0.012,
-  spread: 0.0006,
+  home: 0.0022 * PACE,
+  chase: 0.012 * PACE,
+  spread: 0.0006 * PACE,
   cap: 0.6,
   priceWar: 0.86,
-  priceWarDays: 150,
+  priceWarDays: 60,
   /** Takeover premium, plant size bought, and the home share above which the antitrust office says no. */
   premium: 1.3,
   factoryLow: 6,
@@ -443,13 +451,124 @@ export const RIVAL = {
   antitrust: 0.4,
 } as const;
 
+// ---------------------------------------------------------------------------------------------
+// Research points, the coins they arrive as, and the skill tree they buy
+// ---------------------------------------------------------------------------------------------
+export const RESEARCH = {
+  /** Points in hand on the first day, and the coins already piled up in the home town. */
+  start: 4,
+  seedCoins: [2, 2, 3] as readonly number[],
+  /** Coins a day: a base, plus the root of the countries that buy, plus the log of the people (in millions). */
+  coinBase: 0.09,
+  coinPerCountry: 0.02,
+  coinPerPeople: 0.05,
+  /** A coin left lying grows to this many points and no further, and the map holds this many coins. */
+  stackCap: 9,
+  maxCoins: 14,
+  /** One-off coins when a market passes these sizes: people, points. */
+  milestones: [
+    [1e6, 2],
+    [1e7, 3],
+    [1e8, 5],
+  ] as readonly (readonly number[])[],
+  /** Points a report is worth, by method. */
+  report: { 1: 1, 2: 1, 3: 2 } as Record<number, number>,
+  /** Points a month from a laboratory at an average site. */
+  lab: 2.4,
+  /** One-off points for the company's firsts. */
+  firsts: { export: 5, branch: 6, factory: 6, listed: 15 },
+  /** How far the head of research moves the price of a skill either way. */
+  execCost: 0.1,
+  /** Every skill learnt makes the rest of its branch this many points dearer, so going deep costs more than going wide. */
+  crowd: 1,
+} as const;
+
+export const SPY = {
+  /** cost in 억, days inside, chance of coming back with the goods, points brought home (low, high),
+   *  and how many of the failures end with the spy caught rather than home empty-handed. */
+  light: { name: '신제품 정보 수집', cost: 3, days: 20, chance: 0.82, rp: [8, 12] as readonly number[], caught: 0.4 },
+  deep: { name: '핵심 기밀 탈취', cost: 9, days: 32, chance: 0.56, rp: [24, 36] as readonly number[], caught: 0.65 },
+  /** A bigger rival keeps more worth stealing and pays for better locks: reward and cost scale with its size. */
+  sizeLow: 0.8,
+  sizeHigh: 1.5,
+  /** Every job puts the rival on its guard; the guard comes off the chance and wears away by the day. */
+  guardUp: 0.3,
+  guardWeight: 0.35,
+  guardDecay: 0.006,
+  /** Skills: counter-intelligence steadies the odds, a double agent lifts them and the haul. */
+  security: 0.1,
+  double: 0.12,
+  doubleHaul: 1.5,
+  /** A caught spy: a fine in 억 (low, high, scaled by our size), and what the market and the board think. */
+  fine: [5, 14] as readonly number[],
+  mood: -0.08,
+  trust: -6,
+  /** Chance a rival answers a caught spy with a price war. */
+  revenge: 0.5,
+  /** What a rival has worth stealing: the most its vault ever holds, for the smallest and the biggest
+   *  rival, how full it is on the first day, and the share of the gap its own laboratories refill each day. */
+  vaultLow: 40,
+  vaultHigh: 90,
+  vaultStart: 0.8,
+  refill: 0.0005,
+} as const;
+
+/** How hot the game is served. Everything else is the same game. */
+export const DIFFICULTY = [
+  {
+    name: '순한맛',
+    tag: '쉬움',
+    icon: 'mild',
+    line: '처음 해 보는 분께 권해요.',
+    flavor: ['경쟁사는 점심 먹고 낮잠을 자요', '은행 창구 직원이 먼저 웃어 줘요', '배추는 해마다 풍년이에요'],
+    cash: 50,
+    rp: 1.3,
+    rival: 0.7,
+    bad: 0.35,
+    rate: -0.01,
+    spy: 0.1,
+    notes: ['시작 자본금 +50억', '연구 포인트 +30%', '경쟁사 성장 30% 느림', '악재보다 호재가 자주 와요'],
+  },
+  {
+    name: '보통맛',
+    tag: '보통',
+    icon: 'chili',
+    line: '원래 간이에요.',
+    flavor: ['경쟁사는 정시에 출근해요', '은행은 서류를 꼼꼼히 봐요', '배춧값은 그해 날씨에 달렸어요'],
+    cash: 0,
+    rp: 1,
+    rival: 1,
+    bad: 0.5,
+    rate: 0,
+    spy: 0,
+    notes: ['자본금 150억', '연구 포인트 기본', '경쟁사 기본', '호재와 악재가 반반'],
+  },
+  {
+    name: '불맛',
+    tag: '어려움',
+    icon: 'flame',
+    line: '눈물 나는 맛이에요.',
+    flavor: ['경쟁사는 퇴근을 안 해요', '은행은 맑은 날에만 우산을 빌려줘요', '태풍은 꼭 김장철에 와요'],
+    cash: -30,
+    rp: 0.8,
+    rival: 1.35,
+    bad: 0.65,
+    rate: 0.01,
+    spy: -0.08,
+    notes: ['시작 자본금 -30억', '연구 포인트 -20%', '경쟁사 성장 35% 빠름', '악재가 더 자주 와요'],
+  },
+] as const;
+
+/** Good and bad news from outside: days between cards, and the first one. */
+export const EVENT = { first: 36, gapLow: 42, gapHigh: 78 } as const;
+
 /** What we are playing for, checked every month. */
 export const GOAL = {
   revenue: 20000,
   countries: 50,
   customers: 200000000,
-  starThree: 360 * 10,
-  starTwo: 360 * 15,
+  starThree: 360 * 4,
+  starTwo: 360 * 6,
 } as const;
 
 /** What analysts say, worst first. */
@@ -459,7 +578,7 @@ export const OPINIONS = ['매도', '비중 축소', '중립', '매수', '강력 
 export const MONTH = 30;
 export const QUARTER = 90;
 export const YEAR = 360;
-export const HISTORY_EVERY = 15;
+export const HISTORY_EVERY = 6;
 export const NEWS_LOG_MAX = 80;
 export const LEDGER_MAX = 120;
 export const TAPE_MAX = 720;

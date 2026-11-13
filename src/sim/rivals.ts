@@ -3,7 +3,7 @@
 import { RIVAL_DEFS } from '../data/rivals';
 import { REGION_NAMES } from '../data/markets';
 import { COUNTRIES } from '../data/world';
-import { DEMAND, EQUITY, RIVAL, YEAR } from './constants';
+import { DEMAND, DIFFICULTY, EQUITY, PACE, RIVAL, SPY, YEAR } from './constants';
 import { invest } from './finance';
 import { consumption, MARKETS, openMarket, refreshAll, rivalStrength, shelfPrice } from './market';
 import { makeSite } from './ops';
@@ -21,7 +21,7 @@ export function newRivals(s: GameState): Rival[] {
     for (const r of REGIONS) presence[r] = 0;
     for (const [r, v] of Object.entries(d.presence)) presence[r === 'home' ? home : r] += v;
     const region = d.region === 'home' ? home : d.region;
-    return { id: i, name: d.name, region, style: d.style, presence, shares: d.shares, value: d.revenue * 1.2, revenue: d.revenue, acquired: false, focus: region };
+    return { id: i, name: d.name, region, style: d.style, presence, shares: d.shares, value: d.revenue * 1.2, revenue: d.revenue, acquired: false, focus: region, guard: 0, secrets: Math.round((SPY.vaultLow + (SPY.vaultHigh - SPY.vaultLow) * Math.max(0, Math.min(1, (Math.log10(Math.max(100, d.revenue)) - 2.5) / 1.5))) * SPY.vaultStart) };
   });
 }
 
@@ -64,7 +64,10 @@ export function stepRivals(s: GameState) {
   const share: Record<string, number> = {};
   for (const r of REGIONS) share[r] = ourShareIn(s, r);
   // Kimchi gets more popular every year, and so does the business of selling it.
-  const trend = 1 + Math.min(1.5, s.day / YEAR / 12);
+  const trend = 1 + Math.min(1.5, ((s.day / YEAR) * PACE) / 12);
+  // How hard they are to live with: the difficulty, a patent that slows everyone, and analysts who see them coming.
+  const pace = DIFFICULTY[s.difficulty].rival * (s.done.patent ? 0.85 : 1);
+  const chase = RIVAL.chase * (s.done.watch ? 0.75 : 1);
   for (const r of s.rivals) {
     if (r.acquired) continue;
     // A new target every year or so: the region where we have the most to take.
@@ -76,9 +79,9 @@ export function stepRivals(s: GameState) {
       let grow = RIVAL.spread * trend;
       if (g === r.region) grow += RIVAL.home * trend;
       if (g === r.focus) grow += RIVAL.home * 0.8 * trend;
-      grow += RIVAL.chase * share[g] * (r.style === 'value' && g !== r.region ? 0.3 : 1);
+      grow += chase * share[g] * (r.style === 'value' && g !== r.region ? 0.3 : 1);
       if (r.style === 'incumbent' && g !== r.region) grow *= 0.35;
-      r.presence[g] = Math.min(RIVAL.cap, r.presence[g] + grow);
+      r.presence[g] = Math.min(RIVAL.cap, r.presence[g] + grow * pace);
     }
     r.revenue = r.revenue * 0.9 + (RIVAL_DEFS[r.id].revenue + kimchiRevenue(s, r)) * 0.1;
     const multiple = r.style === 'global' ? 1.6 : r.style === 'incumbent' ? 1.1 : 0.7;
@@ -99,7 +102,7 @@ export function stepRivals(s: GameState) {
     const targets = s.countries.map((c, k) => ({ c, k })).filter((x) => MARKETS[x.k].region === r.focus && x.c.mode !== 'none' && x.c.i + x.c.d > 20000);
     if (!targets.length || s.desk.some((d) => d.kind === 'pricewar')) return;
     const t = targets.reduce((a, b) => (b.c.i + b.c.d > a.c.i + a.c.d ? b : a));
-    s.mods.push({ country: t.k, mul: RIVAL.priceWar, until: s.day + RIVAL.priceWarDays });
+    s.mods.push({ country: t.k, mul: priceWarMul(s), until: s.day + RIVAL.priceWarDays });
     pushNews(s, `${r.name}, ${COUNTRIES[t.k].name}에서 김치값 대폭 인하`, 2, t.k);
     pushDoc(s, 'pricewar', { country: t.k, rival: r.id });
   } else if (roll < 0.8) {
@@ -111,10 +114,15 @@ export function stepRivals(s: GameState) {
   }
 }
 
+/** What a rival's price cut does to our sales. Analysts who saw it coming halve the damage. */
+export const priceWarMul = (s: GameState) => (s.done.watch ? 1 - (1 - RIVAL.priceWar) / 2 : RIVAL.priceWar);
+
 // ---------------------------------------------------------------------------------------------
 // Buying a rival
 // ---------------------------------------------------------------------------------------------
-export const rivalPrice = (r: Rival) => r.value * RIVAL.premium;
+/** The premium over market value its shareholders want. A team that courts them first pays less. */
+export const rivalPremium = (s: GameState) => (s.done.raider ? 1.12 : RIVAL.premium);
+export const rivalPrice = (s: GameState, r: Rival) => r.value * rivalPremium(s);
 
 /** Our share of the home market together with the rival's: the antitrust office looks at this. */
 export function homeShareWith(s: GameState, r: Rival): number {
@@ -127,13 +135,13 @@ export function homeShareWith(s: GameState, r: Rival): number {
 export function canBuyRival(s: GameState, id: number): boolean {
   const r = s.rivals[id];
   if (!r || r.acquired || s.status !== 'playing') return false;
-  return rivalPrice(r) <= s.cash && s.equity.confidence >= EQUITY.approve;
+  return rivalPrice(s, r) <= s.cash && s.equity.confidence >= EQUITY.approve;
 }
 
 export function buyRival(s: GameState, id: number): boolean {
   if (!canBuyRival(s, id)) return false;
   const r = s.rivals[id];
-  const price = rivalPrice(r);
+  const price = rivalPrice(s, r);
   if (r.style === 'incumbent' && homeShareWith(s, r) > RIVAL.antitrust) {
     pushNews(s, `공정거래위원회, ${s.name}의 ${r.name} 인수 불허. 국내 시장 독과점 우려`, 2);
     s.feed.push({ t: 'toast', text: '공정위가 기업결합을 막았어요. 본국 점유율이 너무 높아요', tone: 'bad' });

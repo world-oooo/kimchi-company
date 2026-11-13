@@ -1,6 +1,6 @@
 import { josa } from '../data/korean';
 import { useEffect, useRef } from 'react';
-import { PROJECT } from '../data/rnd';
+import { SKILL } from '../data/skills';
 import { COUNTRIES } from '../data/world';
 import { useStore, type Moment } from '../game/store';
 import { EQUITY } from '../sim/constants';
@@ -28,6 +28,8 @@ const IMAGE: Record<MomentId, string> = {
   raid: 'takeover',
   egm_won: 'egm',
   rival_bought: 'conquest',
+  spy_ok: 'detect',
+  spy_caught: 'spy_caught',
 };
 
 const num = (m: Moment, key: string) => Number(m.data?.[key] ?? 0);
@@ -46,7 +48,7 @@ const COPY: Record<MomentId, (g: GameState, m: Moment, country: string) => { tit
     body: '관세와 운임이 사라지고 김치가 더 신선하게 가요. 현지 생산직을 새로 뽑았어요. 이웃 나라에도 여기서 보내요.',
   }),
   new_recipe: (_g, m) => ({
-    title: `첫 신제품: ${PROJECT[m.project!].name}`,
+    title: `첫 신제품: ${SKILL[m.project!]?.name ?? '새 김치'}`,
     body: '나라 카드의 판매 제품에서 올릴 수 있어요. 정보원 보고서에서 그 나라가 좋아한다고 한 김치를 올리세요.',
   }),
   cash_short: (g) => ({
@@ -84,6 +86,14 @@ const COPY: Record<MomentId, (g: GameState, m: Moment, country: string) => { tit
   raid: () => ({ title: '누군가 우리 주식을 사 모아요', body: '대량보유 공시가 떴어요. 결재 서류에서 방어책을 고르세요. 15%를 넘기면 임시주주총회를 열어 이사회를 바꾸려 해요.' }),
   egm_won: (_g, m) => ({ title: '경영권을 지켰어요', body: `임시주주총회 표 대결에서 이겼어요. 우리 쪽 ${percent(num(m, 'management') / (num(m, 'management') + num(m, 'raider')))}. 상대는 지분을 팔고 물러났어요.` }),
   rival_bought: (g, m) => ({ title: `${g.rivals[num(m, 'rival')]?.name ?? '경쟁사'} 인수 완료`, body: `${eok(num(m, 'price'))}에 사들였어요. 그 회사 고객 절반과 공장이 넘어왔고, 시장에서 경쟁자 하나가 사라졌어요.` }),
+  spy_ok: (g, m) => ({
+    title: `기밀 입수: 연구 포인트 +${num(m, 'points')}`,
+    body: `${g.rivals[num(m, 'rival')]?.name ?? '경쟁사'}에 들어간 스파이가 ${num(m, 'deep') ? '핵심 배합표와 공정 자료를' : '신제품 기획서를'} 들고 돌아왔어요. 연구소가 몇 달 걸려 알아낼 것을 한 번에 얻었어요. 상대는 한동안 경계를 높일 거예요.`,
+  }),
+  spy_caught: (g, m, country) => ({
+    title: '산업 스파이가 붙잡혔어요',
+    body: `${g.rivals[num(m, 'rival')]?.name ?? '경쟁사'} 보안팀에 걸렸어요. 합의금과 과징금으로 ${josa(eok(num(m, 'fine')), '이', '가')} 나갔고, 신문에 회사 이름이 실려 주가와 이사회 신임이 떨어졌어요.${num(m, 'war') >= 0 && country ? ` 상대가 보복으로 ${country}에서 값을 크게 내렸어요.` : ''}`,
+  }),
 };
 
 function Earnings({ game, n }: { game: GameState; n: number }) {
@@ -154,7 +164,7 @@ export function MomentModal({ moment, game }: { moment: Moment; game: GameState 
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     button.current?.focus();
-  }, [moment.id]);
+  }, [moment]);
   const country = moment.country !== undefined ? COUNTRIES[moment.country].name : '';
   const { title, body } = COPY[moment.id](game, moment, country);
   const q = moment.id === 'earnings' ? game.earnings.quarters.find((x) => x.n === num(moment, 'n')) : undefined;
@@ -168,7 +178,7 @@ export function MomentModal({ moment, game }: { moment: Moment; game: GameState 
           {body && <p>{body}</p>}
           {moment.id === 'earnings' && <Earnings game={game} n={num(moment, 'n')} />}
           {moment.id === 'agm' && <Agm game={game} />}
-          <button ref={button} className="moment-ok" onClick={() => s.dismissMoment()}>
+          <button ref={button} className="moment-ok" onClick={() => s.dismissCard()}>
             확인
           </button>
         </div>

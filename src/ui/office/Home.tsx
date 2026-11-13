@@ -95,7 +95,7 @@ export function Home({ game }: { game: GameState }) {
     const fix = !shortOfKimchi(game) ? '생산본부에서 재고 목표를 올리세요.' : shortOfKimchi(game, true) ? '공장이 꽉 찼어요. 생산본부에서 증설하세요.' : '공장이 꽉 찼어요. 짓고 있는 라인이 끝나면 풀려요.';
     warnings.push(`${short}개 나라에서 김치가 모자라요. ${fix}`);
   }
-  if (game.people.execs.length === 0) warnings.push('임원이 한 명도 없어요. 인사실에서 영입하면 각 본부가 기안을 올려요.');
+  if (game.people.execs.length === 0 && s.tabOpen('people')) warnings.push('임원이 한 명도 없어요. 인사실에서 영입하면 각 본부가 기안을 올려요.');
   if (game.equity.raid) warnings.push(`${josa(holderById(game, game.equity.raid.holder)?.name ?? '누군가', '이', '가')} 우리 주식을 사 모으고 있어요. 주식·IR에서 방어하세요.`);
   if (game.people.strikeUntil > game.day) warnings.push(`파업 중이에요. ${game.people.strikeUntil - game.day}일 뒤 생산이 다시 돌아요.`);
   const plan = planFor(game, yearOf(game.day));
@@ -106,7 +106,13 @@ export function Home({ game }: { game: GameState }) {
           결재함 <em>{game.inbox.length}건</em>
         </h3>
         {game.inbox.length === 0 && (
-          <p className="tray-empty">{game.people.execs.length ? '올라온 기안이 없어요. 본부장들이 상황을 보고 한 건씩 올려요.' : '임원이 없어서 기안을 올릴 사람이 없어요. 인사실에서 본부장을 영입하세요.'}</p>
+          <p className="tray-empty">
+            {game.people.execs.length
+              ? '올라온 기안이 없어요. 본부장들이 상황을 보고 한 건씩 올려요.'
+              : s.tabOpen('people')
+                ? '임원이 없어서 기안을 올릴 사람이 없어요. 인사실에서 본부장을 영입하세요.'
+                : '아직은 대표가 직접 다 챙겨요. 회사가 조금 더 크면 인사실이 열리고, 본부장을 영입하면 여기로 기안이 올라와요.'}
+          </p>
         )}
         <div className="tray-list">
           {[...game.inbox].reverse().map((p) => (

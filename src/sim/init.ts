@@ -1,16 +1,19 @@
 import { KIMCHIS } from '../data/kimchis';
 import { marketOf, REGION_NAMES } from '../data/markets';
 import { COUNTRIES } from '../data/world';
-import { EARNINGS, EQUITY, FOUNDING, PEOPLE, RAW, STORE } from './constants';
+import { DIFFICULTY, EARNINGS, EQUITY, EVENT, FOUNDING, PEOPLE, RAW, RESEARCH, STORE } from './constants';
 import { addDirector } from './equity';
 import { emptyLedger } from './finance';
 import { demandKg, income, openMarket, refreshAll, rollPrefs } from './market';
 import { makeSite } from './ops';
+import { applyOrigin } from './origin';
 import { EXEC_ROLES, rollCandidates } from './people';
 import { contractPriceFor, makeCost, seasonal } from './production';
 import { newRivals } from './rivals';
 import { pick, random } from './rng';
-import type { GameState, KimchiId } from './types';
+import { addCoin } from './skills';
+import { openEverything } from './unlock';
+import type { Difficulty, GameState, KimchiId, Origin } from './types';
 
 export interface NewGameOptions {
   name: string;
@@ -18,11 +21,19 @@ export interface NewGameOptions {
   seed: number;
   /** Where on the map the player clicked. Defaults to the middle of the country. */
   startAt?: [number, number];
+  /** 0 순한맛, 1 보통맛, 2 불맛. */
+  difficulty?: Difficulty;
+  /** Answers to the three opening questions. Left out, the company starts plain: no head start of any kind. */
+  origin?: Origin;
+  /** Open head office one department at a time. Off, everything is open from the first day. */
+  tutorial?: boolean;
 }
 
 export function newGame(o: NewGameOptions): GameState {
+  const difficulty = o.difficulty ?? 1;
+  const capital = FOUNDING.cash + DIFFICULTY[difficulty].cash;
   const s: GameState = {
-    version: 4,
+    version: 5,
     rng: o.seed | 0,
     nextId: 1,
     day: 0,
@@ -30,8 +41,20 @@ export function newGame(o: NewGameOptions): GameState {
     goalDone: false,
     name: o.name,
     startCountry: o.startCountry,
-    cash: FOUNDING.cash - FOUNDING.factoryValue,
-    finance: { receivable: 0, payable: 0, debt: 0, bonds: [], goodwill: 0, capital: FOUNDING.cash, retained: 0, brokeDays: 0, royaltyRate: 0.03, hedged: false, rateShift: 0, now: emptyLedger(0), ledgers: [] },
+    difficulty,
+    origin: o.origin ? { ...o.origin } : null,
+    tutorial: !!o.tutorial,
+    unlocked: { skills: 0 },
+    rp: RESEARCH.start,
+    rpFrac: 0,
+    rpEarned: RESEARCH.start,
+    rpFrom: { coins: 0, labs: 0, reports: 0, spies: 0, news: 0, firsts: 0 },
+    coins: [],
+    coinAcc: 0,
+    spies: [],
+    events: [],
+    cash: capital - FOUNDING.factoryValue,
+    finance: { receivable: 0, payable: 0, debt: 0, bonds: [], goodwill: 0, capital, retained: 0, brokeDays: 0, royaltyRate: 0.03, hedged: false, rateShift: 0, now: emptyLedger(0), ledgers: [] },
     equity: {
       shares: FOUNDING.shares,
       holders: [],
@@ -80,15 +103,14 @@ export function newGame(o: NewGameOptions): GameState {
     informants: [],
     teams: 0,
     sites: [makeSite('factory', o.startCountry, 0, FOUNDING.factoryCap, FOUNDING.factoryValue)],
-    devs: [],
     regionalHq: [],
     reportQueue: [],
     inbox: [],
     desk: [],
     nextProposal: {},
     docsSeen: [],
-    nextDecisionDay: 200,
-    nextEventDay: 120,
+    nextDecisionDay: 80,
+    nextEventDay: EVENT.first,
     nextFlavorDay: 8,
     mods: [],
     history: [],
@@ -96,7 +118,7 @@ export function newGame(o: NewGameOptions): GameState {
     warned: {},
     feed: [],
   };
-  s.equity.holders.push({ id: s.nextId++, kind: 'founder', name: '창업자', shares: FOUNDING.shares, cost: FOUNDING.cash, day: 0, seat: true, deadline: -1, lockup: 0, rival: -1 });
+  s.equity.holders.push({ id: s.nextId++, kind: 'founder', name: '창업자', shares: FOUNDING.shares, cost: capital, day: 0, seat: true, deadline: -1, lockup: 0, rival: -1 });
 
   const regionLoves: Record<string, KimchiId[]> = {};
   for (const r of Object.keys(REGION_NAMES)) regionLoves[r] = [pick(s, KIMCHIS).id, pick(s, KIMCHIS).id];
@@ -149,6 +171,11 @@ export function newGame(o: NewGameOptions): GameState {
     home.seedU = o.startAt[0];
     home.seedV = o.startAt[1];
   }
+
+  // What the founder brings: a skill, a way of paying for it all, and a first plan.
+  if (s.origin) applyOrigin(s, s.origin);
+  s.rpEarned = s.rp;
+
   s.rivals = newRivals(s);
   s.equity.board.push({ id: s.nextId++, name: '대표이사', face: -1, kind: 'ceo', holder: s.equity.holders[0].id, since: 0 });
   addDirector(s, 'inside');
@@ -164,8 +191,12 @@ export function newGame(o: NewGameOptions): GameState {
   site.flow = daily;
   s.cash -= site.stockValue;
 
+  // A pile of coins already lies in the home town, so the first skill is a minute away.
+  for (const value of RESEARCH.seedCoins) addCoin(s, o.startCountry, value, 'sales');
+
   s.totals.i = home.i;
   s.totals.d = home.d;
   s.totals.h = COUNTRIES.reduce((sum, c) => sum + c.pop, 0) - home.i - home.d;
+  if (!s.tutorial) openEverything(s);
   return s;
 }

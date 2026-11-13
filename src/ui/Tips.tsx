@@ -1,5 +1,7 @@
 import { useStore } from '../game/store';
 import { ipoReady, listed } from '../sim/equity';
+import { affordable } from '../sim/skills';
+import { isOpen } from '../sim/unlock';
 import type { GameState } from '../sim/types';
 
 interface Tip {
@@ -8,12 +10,17 @@ interface Tip {
   text: string;
 }
 
+const learnt = (g: GameState) => Object.keys(g.done).length;
+
 const TIPS: Tip[] = [
-  { id: 'start', when: () => true, text: '당신은 이 회사의 대표이사예요. 지분 100%, 공장 하나, 배추김치 하나로 시작해요. 아래 "인사" 버튼에서 본부장부터 영입하세요. 본부장이 생기면 그 부서가 기안을 올려요.' },
-  { id: 'map', when: (g) => g.day > 10, text: '나라를 누르면 시장 카드가 열려요. 정보원을 보내면 그 나라가 어떤 김치를 좋아하는지 보고서가 와요.' },
+  { id: 'coins', when: (g) => g.coins.length > 0 && g.rpFrom.coins + g.rpFrom.firsts === 0, text: '지도에 꽂힌 핀이 동전이에요. 누르면 연구 포인트가 돼요. 오른쪽 아래 "전체 수확"을 누르면 한 번에 다 모아요.' },
+  { id: 'skill', when: (g) => affordable(g).length > 0 && !g.warned.firstSkill, text: '연구 포인트로 배울 수 있는 스킬이 생겼어요. 아래 "스킬" 버튼을 누르고, 빛나는 스킬을 골라 배워 보세요.' },
+  { id: 'map', when: (g) => isOpen(g, 'global') && g.totals.active < 2 && g.informants.length === 0, text: '나라를 누르면 시장 카드가 열려요. 정보원을 보내면 그 나라가 어떤 김치를 좋아하는지 보고서가 와요. 수입상 계약은 조사 없이도 할 수 있어요.' },
+  { id: 'hire', when: (g) => isOpen(g, 'people') && g.people.execs.length === 0, text: '아래 "인사" 버튼에서 본부장을 영입하세요. 본부장이 생기면 그 부서가 알아서 기안을 올려요.' },
   { id: 'tray', when: (g) => g.inbox.length > 0, text: '결재함에 기안이 올라왔어요. 대표이사실에서 승인하면 바로 집행돼요. 30일이 지나면 폐기돼요.' },
-  { id: 'capacity', when: (g) => g.countries.some((c) => c.mode !== 'none' && c.mode !== 'license' && c.fill < 0.92), text: '김치가 모자라요. 매대가 비면 단골이 떠나요. 생산본부에서 증설하거나, 돈이 모자라면 재무실에서 빌리세요.' },
-  { id: 'lab', when: (g) => g.day > 120 && !g.sites.some((x) => x.kind === 'lab'), text: '배추김치를 싫어하는 나라에는 다른 김치가 필요해요. 김치연구소를 지으세요.' },
+  { id: 'capacity', when: (g) => isOpen(g, 'ops') && g.countries.some((c) => c.mode !== 'none' && c.mode !== 'license' && c.fill < 0.92), text: '김치가 모자라요. 매대가 비면 단골이 떠나요. 생산본부에서 증설하거나, 돈이 모자라면 재무실에서 빌리세요.' },
+  { id: 'lab', when: (g) => g.day > 60 && learnt(g) >= 2 && !g.sites.some((x) => x.kind === 'lab'), text: '동전만으로는 연구가 더뎌요. 스킬 트리 화면이나 본사의 김치연구소에서 연구소를 지으면 매달 연구 포인트가 들어와요.' },
+  { id: 'spy', when: (g) => !!g.done.spy && g.spies.length === 0 && g.rpFrom.spies === 0, text: '산업 스파이를 배웠어요. "경쟁" 버튼에서 경쟁사를 고르고 스파이를 보내면 기밀을 빼 와 연구 포인트를 크게 얻어요. 들키면 벌금을 물어요.' },
   { id: 'plan', when: (g) => g.desk.some((d) => d.kind === 'plan'), text: '사업계획은 이사회와 시장에 하는 약속이에요. 크게 약속하면 주가가 바로 오르지만, 못 지키면 크게 떨어져요.' },
   { id: 'vc', when: (g) => g.equity.rounds.length > 0, text: '투자를 받으면 돈은 생기지만 지분이 줄어요. 창업자 쪽 의결권이 절반 아래로 내려가면 이사회가 대표를 해임할 수 있어요.' },
   { id: 'ipo', when: (g) => ipoReady(g), text: '상장 요건을 채웠어요. 주식·IR에서 상장을 추진하면 공모로 큰돈이 들어와요.' },
@@ -22,7 +29,7 @@ const TIPS: Tip[] = [
 
 export function Tips({ game }: { game: GameState }) {
   const s = useStore();
-  if (!s.settings.tips || s.panel) return null;
+  if (!s.settings.tips || s.panel || s.cards.length) return null;
   const tip = TIPS.find((t) => !s.profile.tipsSeen.includes(t.id) && t.when(game));
   if (!tip) return null;
   return (

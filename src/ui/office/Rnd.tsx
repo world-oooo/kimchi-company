@@ -1,74 +1,94 @@
-// The kimchi laboratories and what they can work on.
-import { PROJECTS, type Project } from '../../data/rnd';
+// The kimchi laboratories: where research points come from, and the way into the skill tree.
+import type { CSSProperties } from 'react';
+import { BRANCHES, SKILLS } from '../../data/skills';
 import { COUNTRIES } from '../../data/world';
 import { useStore } from '../../game/store';
-import { canBuild, canResearch, freeLab, researchCost, researchDays, siteCost } from '../../sim/ops';
-import type { GameState } from '../../sim/types';
+import { canBuild, siteCost } from '../../sim/ops';
+import { affordable, branchProgress, coinRate, coinsWaiting, labMonthly, labsMonthly, skillCost, skillOpen } from '../../sim/skills';
+import type { GameState, RpSource } from '../../sim/types';
 import { Icon } from '../Icon';
 import { eok } from '../util';
-import { HeadOf } from './parts';
+import { HeadOf, Kpi } from './parts';
 
-function ProjectCard({ p, game }: { p: Project; game: GameState }) {
-  const s = useStore();
-  const dev = game.devs.find((d) => d.project === p.id);
-  const done = game.done[p.id];
-  const locked = !p.needs.every((n) => game.done[n]);
-  const needNames = p.needs.filter((n) => !game.done[n]).map((n) => PROJECTS.find((x) => x.id === n)!.name);
-  const lab = freeLab(game);
-  const days = researchDays(game, p.id, lab >= 0 ? lab : game.startCountry);
-  return (
-    <button className={`project ${done ? 'done' : ''} ${dev ? 'busy' : ''}`} disabled={done || !!dev || !canResearch(game, p.id)} onClick={() => s.dispatch({ type: 'research', project: p.id })} title={p.desc}>
-      <Icon name={p.icon} size="1.7em" />
-      <b>{p.name}</b>
-      <small>{done ? '완료' : dev ? `개발 중 · ${dev.done - game.day}일` : locked ? `먼저: ${needNames.join(', ')}` : `${eok(researchCost(game, p.id))} · ${days}일`}</small>
-      <span className="project-desc">{p.desc}</span>
-    </button>
-  );
-}
+const SOURCE_NAME: Record<RpSource, string> = { coins: '동전', labs: '연구소', reports: '시장 보고서', spies: '산업 스파이', news: '호재', firsts: '첫 성과' };
 
 export function Rnd({ game }: { game: GameState }) {
   const s = useStore();
   const labs = game.sites.filter((x) => x.kind === 'lab');
   const home = game.startCountry;
-  const groups: { id: Project['group']; label: string }[] = [
-    { id: 'product', label: '새 김치' },
-    { id: 'market', label: '시장 맞춤' },
-    { id: 'tech', label: '기술' },
-  ];
+  const ready = affordable(game);
+  const total = Object.values(game.rpFrom).reduce((a, b) => a + b, 0);
+  const learnt = SKILLS.filter((x) => game.done[x.id]).length;
   return (
     <>
       <HeadOf role="rnd" game={game} />
-      <section className="box full">
-        <h3>연구소 {labs.length}곳</h3>
-        <div className="row-wrap">
-          {labs.map((x) => {
-            const dev = game.devs.find((d) => d.lab === x.country);
+      <div className="kpis">
+        <Kpi label="연구 포인트" value={`${game.rp}`} note={ready.length ? `지금 배울 수 있는 스킬 ${ready.length}개` : '조금 더 모아야 해요'} icon="lab" />
+        <Kpi label="지도에 떠 있는 동전" value={`+${Math.floor(coinsWaiting(game))}`} note={`한 달에 약 ${(coinRate(game) * 30).toFixed(1)}개씩 떠요`} icon="coins" />
+        <Kpi label="연구소" value={labsMonthly(game) > 0 ? `월 +${labsMonthly(game).toFixed(1)}` : '없음'} note={`${labs.length}곳`} icon="microscope" />
+        <Kpi label="배운 스킬" value={`${learnt} / ${SKILLS.length}`} note={`지금까지 ${game.rpEarned} 포인트`} icon="medal" />
+      </div>
+      <div className="office-cols">
+        <section className="box">
+          <h3>스킬 트리</h3>
+          <p className="dim">연구 포인트로 새 김치, 공정, 경영, 경쟁·첩보, 스타 마케팅, 현지화 여섯 갈래를 배워요.</p>
+          {BRANCHES.map((b) => {
+            const p = branchProgress(game, b.id);
+            const next = SKILLS.filter((x) => x.branch === b.id && skillOpen(game, x.id)).sort((a, c) => skillCost(game, a.id) - skillCost(game, c.id))[0];
             return (
-              <div className="lab-card" key={x.country}>
-                <Icon name="lab" size="1.4em" />
-                <b>{COUNTRIES[x.country].name}</b>
-                <small>{x.readyOn > game.day ? `공사 중 · ${x.readyOn - game.day}일` : dev ? `${PROJECTS.find((p) => p.id === dev.project)!.name} 개발 중 · ${dev.done - game.day}일` : '비어 있어요'}</small>
-              </div>
+              <button key={b.id} className="branch-row" style={{ '--b': b.color } as CSSProperties} onClick={() => s.openSkills(next?.id ?? null)}>
+                <Icon name={b.icon} size="1.4em" />
+                <b>{b.name}</b>
+                <span className="branch-pips">
+                  {Array.from({ length: p.total }, (_, i) => (
+                    <i key={i} className={i < p.done ? 'on' : ''} />
+                  ))}
+                </span>
+                <em>{next ? `다음: ${next.short ?? next.name} · ${skillCost(game, next.id)}` : '모두 배웠어요'}</em>
+              </button>
             );
           })}
-          {!labs.length && (
-            <button className="btn primary" disabled={!canBuild(game, 'lab', home)} onClick={() => s.dispatch({ type: 'build', kind: 'lab', country: home })}>
-              본사에 연구소 짓기 {eok(siteCost(game, 'lab', home))}
+          <button className="btn primary" onClick={() => s.openSkills()}>
+            스킬 트리 열기
+          </button>
+        </section>
+        <section className="box">
+          <h3>연구소 {labs.length}곳</h3>
+          {labs.map((x) => (
+            <div className="row-line" key={x.country}>
+              <Icon name="lab" size="1.3em" />
+              <b>{COUNTRIES[x.country].name}</b>
+              <span className="dim">{x.readyOn > game.day ? `공사 중 · ${x.readyOn - game.day}일` : '연구원 8명'}</span>
+              <em>{x.readyOn > game.day ? '' : `월 +${labMonthly(game, x.country).toFixed(1)}`}</em>
+            </div>
+          ))}
+          {!labs.some((x) => x.country === home) && (
+            <button className="btn ghost small" disabled={!canBuild(game, 'lab', home)} onClick={() => s.dispatch({ type: 'build', kind: 'lab', country: home })}>
+              본사에 연구소 짓기 {eok(siteCost(game, 'lab', home))} · 월 +{labMonthly(game, home).toFixed(1)}
             </button>
           )}
-          {labs.length > 0 && <small className="dim">연구소 하나가 한 과제씩 맡아요. 연구원 8명이 일해요. 나라 카드에서 더 지으면 그 권역 입맛에도 맞춰져요.</small>}
-        </div>
-      </section>
-      {groups.map((g) => (
-        <section className="box full" key={g.id}>
-          <h3>{g.label}</h3>
-          <div className="projects">
-            {PROJECTS.filter((p) => p.group === g.id).map((p) => (
-              <ProjectCard key={p.id} p={p} game={game} />
-            ))}
-          </div>
+          <p className="dim">연구소는 매달 연구 포인트를 만들고, 그 권역 입맛에 맞춘 김치로 취향 점수를 올려 줘요. 해외 연구소는 법인이 있는 나라의 시장 카드에서 지어요. 잘사는 나라일수록 많이 만들어요.</p>
+          <h3 className="spaced">포인트가 온 곳</h3>
+          {total > 0 ? (
+            <ul className="st-sources in-office">
+              {(Object.keys(SOURCE_NAME) as RpSource[])
+                .filter((k) => game.rpFrom[k] > 0)
+                .sort((a, b) => game.rpFrom[b] - game.rpFrom[a])
+                .map((k) => (
+                  <li key={k}>
+                    <span>{SOURCE_NAME[k]}</span>
+                    <i>
+                      <b style={{ width: `${(game.rpFrom[k] / total) * 100}%` }} />
+                    </i>
+                    <em>{Math.round(game.rpFrom[k])}</em>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <p className="dim">아직 모은 포인트가 없어요. 지도의 동전부터 수확해 보세요.</p>
+          )}
         </section>
-      ))}
+      </div>
     </>
   );
 }

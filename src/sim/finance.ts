@@ -1,7 +1,7 @@
 // The books. Every won that moves goes through here, so the balance sheet always balances:
 // cash + receivables + inventory + plant + goodwill = payables + loans + bonds + capital + retained + this month's profit.
 import { COUNTRIES } from '../data/world';
-import { CREDIT_NAMES, EXEC_EFFECT, FINANCE, LEDGER_MAX, MONTH, SITES, STORE } from './constants';
+import { CREDIT_NAMES, DIFFICULTY, EXEC_EFFECT, FINANCE, LEDGER_MAX, MONTH, SITES, STORE } from './constants';
 import { relief, skillFor } from './effects';
 import { income } from './market';
 import { pushNews } from './news';
@@ -136,8 +136,7 @@ export function monthlyBurn(s: GameState): number {
 }
 /** The bank rate once `loan` more is borrowed and `asset` more plant stands on the books. */
 export const rateWith = (s: GameState, loan: number, asset = 0) =>
-  FINANCE.rateBase +
-  s.finance.rateShift +
+  Math.max(0.01, FINANCE.rateBase + s.finance.rateShift + DIFFICULTY[s.difficulty].rate) +
   FINANCE.rateRisk * Math.min(1.4, (borrowings(s) + loan) / Math.max(1, creditLine(s, asset))) * relief(s, 'finance', EXEC_EFFECT.rate, 'risk');
 export const interestRate = (s: GameState) => rateWith(s, 0);
 
@@ -280,7 +279,8 @@ export function closeMonth(s: GameState) {
   f.ledgers.push(l);
   if (f.ledgers.length > LEDGER_MAX) f.ledgers.shift();
   f.now = emptyLedger(s.day);
-  f.rateShift = Math.max(0, f.rateShift - 0.001);
+  // A rate shock, up or down, wears off over a year or so.
+  f.rateShift = f.rateShift > 0 ? Math.max(0, f.rateShift - 0.0025) : Math.min(0, f.rateShift + 0.0025);
   for (const c of s.countries) {
     c.last = c.now;
     c.now = { revenue: 0, profit: 0, kg: 0 };

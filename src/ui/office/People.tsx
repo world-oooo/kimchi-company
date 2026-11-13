@@ -4,7 +4,7 @@ import { useStore } from '../../game/store';
 import { PEOPLE } from '../../sim/constants';
 import { execOf } from '../../sim/effects';
 import { founderVote } from '../../sim/equity';
-import { canHire, EXEC_ROLES, headcount, prestige } from '../../sim/people';
+import { canHire, EXEC_ROLES, headcount, hireFee, prestige, scoutCost } from '../../sim/people';
 import type { Candidate, ExecRole, GameState } from '../../sim/types';
 import { Icon } from '../Icon';
 import { eok, percent, won } from '../util';
@@ -12,7 +12,7 @@ import { Face, Meter, payNote, Skill } from './parts';
 
 function CandidateCard({ c, game }: { c: Candidate; game: GameState }) {
   const s = useStore();
-  const fee = c.salary * PEOPLE.headhunterFee;
+  const fee = hireFee(game, c.salary);
   return (
     <div className="cand">
       <Face face={c.face} size="3em" />
@@ -89,8 +89,8 @@ function Seat({ role, game }: { role: ExecRole; game: GameState }) {
               <CandidateCard key={c.id} c={c} game={game} />
             ))}
           </div>
-          <button className="ms-link" disabled={game.cash < PEOPLE.scoutCost} onClick={() => s.dispatch({ type: 'scout', role })}>
-            헤드헌터에게 새 후보 받기 ({eok(PEOPLE.scoutCost)})
+          <button className="ms-link" disabled={game.cash < scoutCost(game)} onClick={() => s.dispatch({ type: 'scout', role })}>
+            헤드헌터에게 새 후보 받기 ({eok(scoutCost(game))})
           </button>
         </>
       )}

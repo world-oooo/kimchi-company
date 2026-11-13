@@ -1,18 +1,22 @@
 import { useSyncExternalStore } from 'react';
 import { audio } from '../audio/audio';
-import { PROJECT } from '../data/rnd';
+import { SKILL } from '../data/skills';
 import { COUNTRIES, countryIndex } from '../data/world';
 import { engine } from '../render/engine';
 import { newGame } from '../sim/init';
 import { applyAction, keepGoing, stepDay } from '../sim/step';
-import type { FeedEvent, GameAction, GameState, MomentData, MomentId, NewsItem } from '../sim/types';
+import { FEATURE, isOpen } from '../sim/unlock';
+import type { Difficulty, EventCard, FeatureId, FeedEvent, GameAction, GameState, MomentData, MomentId, NewsItem, Origin } from '../sim/types';
 
-export type Screen = 'title' | 'name' | 'pick' | 'play' | 'end';
-export type Panel = null | 'office' | 'settings';
+export type Screen = 'title' | 'name' | 'setup' | 'play' | 'end';
+export type Panel = null | 'office' | 'settings' | 'skills';
 export type OfficeTab = 'home' | 'global' | 'sales' | 'ops' | 'rnd' | 'people' | 'finance' | 'stock' | 'rivals' | 'news';
 export type Speed = 1 | 2 | 3;
 
 export const DAYS_PER_SECOND: Record<Speed, number> = { 1: 1.5, 2: 4, 3: 10 };
+
+/** Which lock keeps each room of head office shut while the tutorial runs. The chief executive's own room and the news are always open. */
+export const TAB_FEATURE: Partial<Record<OfficeTab, FeatureId>> = { global: 'global', sales: 'sales', ops: 'ops', rnd: 'skills', people: 'people', finance: 'finance', stock: 'stock', rivals: 'rivals' };
 
 export interface Settings {
   sfx: number;
@@ -34,9 +38,10 @@ export interface Profile {
 
 export interface Setup {
   name: string;
-  /** Head office. A kimchi company starts in Korea unless told otherwise. */
-  hq: number;
-  hqAt: [number, number] | null;
+  difficulty: Difficulty;
+  origin: Origin;
+  /** Open head office one department at a time, with a card for each. */
+  tutorial: boolean;
 }
 
 export interface Toast {
@@ -45,17 +50,30 @@ export interface Toast {
   tone: 'good' | 'bad' | 'info';
 }
 
-export interface Moment {
-  id: MomentId;
-  country?: number;
-  project?: string;
-  data?: MomentData;
+/** Something that stops the clock until the chief executive has read it. */
+export type Card =
+  | { type: 'moment'; id: MomentId; country?: number; project?: string; data?: MomentData }
+  | { type: 'event'; card: EventCard }
+  | { type: 'unlock'; feature: FeatureId }
+  | { type: 'brief' };
+
+/** For the pieces that only know moments. */
+export type Moment = Extract<Card, { type: 'moment' }>;
+
+/** A coin on its way from the map to the counter. */
+export interface Flight {
+  id: number;
+  x: number;
+  y: number;
+  delay: number;
 }
 
-const SAVE_KEY = 'kimchi-company/save/v4';
+const SAVE_KEY = 'kimchi-company/save/v5';
 const PROFILE_KEY = 'kimchi-company/profile/v4';
-const MOMENTS_KEY = 'kimchi-company/moments/v4';
+const CARDS_KEY = 'kimchi-company/cards/v5';
 const SETTINGS_KEY = 'kimchi-company/settings/v1';
+/** Saves from before the peninsula was one country. Their country numbers no longer fit the map. */
+const OLD_KEYS = ['kimchi-company/save/v4', 'kimchi-company/moments/v4'];
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -66,10 +84,12 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+const HOME = countryIndex.get('KOR')!;
+
 class GameStore {
   screen: Screen = 'title';
   panel: Panel = null;
-  setup: Setup = { name: '', hq: countryIndex.get('KOR')!, hqAt: null };
+  setup: Setup = { name: '', difficulty: 1, origin: { roots: 0, money: 0, plan: 0 }, tutorial: true };
   officeTab: OfficeTab = 'home';
   /** A report opened again from the market card. New reports come from the game's own queue. */
   reading: number | null = null;
@@ -78,12 +98,17 @@ class GameStore {
   paused = false;
   selected = -1;
   hover = -1;
-  pickAt: [number, number] | null = null;
-  moments: Moment[] = [];
+  /** Cards waiting to be read, first one on screen. */
+  cards: Card[] = [];
   toasts: Toast[] = [];
   ticker: NewsItem[] = [];
-  /** Bumped when the CASH counter should jump. */
-  cashPulse = 0;
+  flights: Flight[] = [];
+  /** Bumped when research points land, so the counter can jump. */
+  rpPulse = 0;
+  /** The skill the tree should open on, if any. */
+  skillFocus: string | null = null;
+  /** Departments that opened and have not been looked at yet. */
+  fresh: FeatureId[] = [];
   settings: Settings = readJson(SETTINGS_KEY, { sfx: 0.8, music: 0.55, tips: true });
   profile: Profile = readJson(PROFILE_KEY, { best: null, tipsSeen: [] });
 
@@ -93,6 +118,7 @@ class GameStore {
   private lastFrame = 0;
   private lastSaveDay = 0;
   private toastId = 1;
+  private flightId = 1;
   private lastProposal = 0;
   private endTimer = 0;
 
@@ -111,7 +137,7 @@ class GameStore {
   /** Time stands still while a decision is on screen. */
   get timeRunning() {
     const g = this.game;
-    return this.screen === 'play' && !this.paused && !this.panel && this.moments.length === 0 && this.reading === null && !!g && g.desk.length === 0 && g.reportQueue.length === 0 && g.status === 'playing';
+    return this.screen === 'play' && !this.paused && !this.panel && this.cards.length === 0 && this.reading === null && !!g && g.desk.length === 0 && g.reportQueue.length === 0 && g.status === 'playing';
   }
 
   start() {
@@ -119,10 +145,11 @@ class GameStore {
     engine.getDayFloat = this.dayFloat;
     engine.events.onHoverCountry = (k) => {
       this.hover = k;
-      if (this.screen === 'pick') this.notify();
     };
-    engine.events.onClickCountry = (k, u, v) => this.clickCountry(k, u, v);
+    engine.events.onClickCountry = (k) => this.clickCountry(k);
+    engine.events.onClickCoin = (id) => this.collectCoin(id);
     audio.setVolumes(this.settings.sfx, this.settings.music);
+    for (const key of OLD_KEYS) localStorage.removeItem(key);
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - this.lastFrame) / 1000 || 0);
       this.lastFrame = now;
@@ -146,6 +173,7 @@ class GameStore {
         stepDay(game);
         changed = true;
         audio.setTension(game.totals.i, game.totals.d);
+        if (game.feed.length) for (const ev of game.feed.splice(0)) this.handleFeed(ev);
         if (game.day - this.lastSaveDay >= 25) this.save();
       }
     }
@@ -172,7 +200,19 @@ class GameStore {
         if (ev.item.level === 2) audio.sfx('major');
         break;
       case 'moment':
-        this.moments.push({ id: ev.id, country: ev.country, project: ev.project, data: ev.data });
+        this.cards.push({ type: 'moment', id: ev.id, country: ev.country, project: ev.project, data: ev.data });
+        break;
+      case 'event':
+        this.cards.push({ type: 'event', card: ev.card });
+        audio.sfx(ev.card.tone === 'good' ? 'combo' : 'major');
+        break;
+      case 'unlock':
+        this.cards.push({ type: 'unlock', feature: ev.feature });
+        if (!this.fresh.includes(ev.feature)) this.fresh.push(ev.feature);
+        audio.sfx('open');
+        break;
+      case 'rp':
+        this.rpPulse++;
         break;
       case 'stamp':
         audio.sfx('combo');
@@ -202,8 +242,8 @@ class GameStore {
         this.toast(`${COUNTRIES[ev.country].name} ${ev.kind === 'lab' ? '연구소가 문을 열었어요' : '공장이 돌아가기 시작했어요'}`, 'good');
         audio.sfx('combo');
         break;
-      case 'developed':
-        this.toast(`개발 완료: ${PROJECT[ev.project].name}`, 'good');
+      case 'skill':
+        this.toast(`배웠어요: ${SKILL[ev.id]?.name ?? ev.id}`, 'good');
         audio.sfx('evolve');
         break;
       case 'stock':
@@ -252,6 +292,49 @@ class GameStore {
   }
 
   // -------------------------------------------------------------------------------------------
+  // Coins
+  // -------------------------------------------------------------------------------------------
+  /** Sends coins flying from where they lay to the research counter. */
+  private fly(points: [number, number][]) {
+    points.forEach(([x, y], i) => {
+      const id = this.flightId++;
+      this.flights.push({ id, x, y, delay: Math.min(i * 55, 600) });
+      window.setTimeout(
+        () => {
+          this.flights = this.flights.filter((f) => f.id !== id);
+          this.notify();
+        },
+        900 + Math.min(i * 55, 600),
+      );
+    });
+  }
+
+  collectCoin(id: number) {
+    const game = this.game;
+    if (!game || this.screen !== 'play' || this.cards.length || game.desk.length) return;
+    const coin = game.coins.find((c) => c.id === id);
+    const at = engine.coinScreen(id);
+    if (!coin || !this.dispatch({ type: 'collect', coin: id })) return;
+    engine.sparkle(coin.u, coin.v);
+    if (at) this.fly([at]);
+    audio.sfx('combo');
+    this.notify();
+  }
+
+  /** The coin button: everything on the map at once. */
+  harvestAll() {
+    const game = this.game;
+    if (!game || !game.coins.length) return;
+    const coins = [...game.coins];
+    const spots = coins.map((c) => engine.coinScreen(c.id)).filter((p): p is [number, number] => !!p);
+    if (!this.dispatch({ type: 'collectAll' })) return;
+    for (const c of coins) engine.sparkle(c.u, c.v);
+    this.fly(spots);
+    audio.sfx('evolve');
+    this.notify();
+  }
+
+  // -------------------------------------------------------------------------------------------
   // Navigation
   // -------------------------------------------------------------------------------------------
   go(screen: Screen) {
@@ -259,26 +342,36 @@ class GameStore {
     this.notify();
   }
 
-  /** Moving head office is optional; the name is all a new company needs. */
-  beginPick() {
-    this.selected = this.setup.hq;
-    this.pickAt = this.setup.hqAt;
-    this.game = null;
-    engine.setSelected(this.selected);
-    this.go('pick');
+  setSetup(patch: Partial<Setup>) {
+    this.setup = { ...this.setup, ...patch };
+    this.notify();
   }
 
-  confirmPick() {
-    if (this.selected < 0) return;
-    this.setup = { ...this.setup, hq: this.selected, hqAt: this.pickAt };
-    this.selected = -1;
-    engine.setSelected(-1);
-    this.go('name');
+  /** A room of head office is open unless the tutorial still has it locked. */
+  tabOpen(tab: OfficeTab): boolean {
+    const feature = TAB_FEATURE[tab];
+    return !feature || !this.game || isOpen(this.game, feature);
+  }
+
+  private seen(feature: FeatureId | undefined) {
+    if (feature && this.fresh.includes(feature)) this.fresh = this.fresh.filter((f) => f !== feature);
   }
 
   openOffice(tab: OfficeTab) {
+    if (!this.tabOpen(tab)) {
+      const feature = TAB_FEATURE[tab]!;
+      this.toast(`${FEATURE[feature].name}: ${FEATURE[feature].hint}`, 'info');
+      return;
+    }
+    this.seen(TAB_FEATURE[tab]);
     this.officeTab = tab;
     this.setPanel('office');
+  }
+
+  openSkills(focus: string | null = null) {
+    this.seen('skills');
+    this.skillFocus = focus;
+    this.setPanel('skills');
   }
 
   /** After winning the player can go on running the company. */
@@ -313,32 +406,28 @@ class GameStore {
     this.notify();
   }
 
-  private clickCountry(k: number, u: number, v: number) {
-    if (this.screen === 'pick') {
-      if (k < 0) return;
-      this.selected = k;
-      this.pickAt = [u, v];
-      engine.setSelected(k);
-      audio.sfx('click');
-      this.notify();
-      return;
-    }
-    if (this.screen === 'play') {
-      this.selected = k === this.selected ? -1 : k;
-      engine.setSelected(this.selected);
-      if (k >= 0) audio.sfx('click');
-      this.notify();
-    }
+  private clickCountry(k: number) {
+    if (this.screen !== 'play') return;
+    this.selected = k === this.selected ? -1 : k;
+    engine.setSelected(this.selected);
+    if (k >= 0) audio.sfx('click');
+    this.notify();
   }
 
   foundCompany() {
     const name = this.setup.name.trim();
     if (!name) return;
-    const game = newGame({ name, startCountry: this.setup.hq, seed: (Math.random() * 2 ** 31) | 0, startAt: this.setup.hqAt ?? undefined });
+    const game = newGame({ name, startCountry: HOME, seed: (Math.random() * 2 ** 31) | 0, difficulty: this.setup.difficulty, origin: this.setup.origin, tutorial: this.setup.tutorial });
     this.loadGame(game);
+    // The rules first, then the one thing that is open on the first day.
+    this.cards = this.setup.tutorial ? [{ type: 'brief' }, { type: 'unlock', feature: 'skills' }] : [{ type: 'brief' }];
+    this.fresh = ['skills'];
     const c = game.countries[game.startCountry];
     engine.ring(c.seedU, c.seedV, 0xff3b30, 120, 1.8);
+    // The map opens on the peninsula, once it is on screen and has found its size.
+    window.setTimeout(() => engine.focusCountry(game.startCountry, 2.4), 450);
     audio.sfx('enter');
+    this.notify();
   }
 
   private loadGame(game: GameState) {
@@ -349,12 +438,15 @@ class GameStore {
     this.speed = 1;
     this.paused = false;
     this.panel = null;
-    this.moments = [];
+    this.cards = [];
     this.toasts = [];
     this.ticker = [];
+    this.flights = [];
+    this.fresh = [];
     this.selected = -1;
     this.reading = null;
     this.officeTab = 'home';
+    this.skillFocus = null;
     this.endTimer = 0;
     this.lastProposal = game.inbox.reduce((m, p) => Math.max(m, p.id), 0);
     audio.startMusic();
@@ -378,14 +470,14 @@ class GameStore {
     localStorage.removeItem(SAVE_KEY);
     audio.endMusic(end.won);
     this.panel = null;
-    this.moments = [];
+    this.cards = [];
     this.go('end');
   }
 
   quitToTitle() {
     this.save();
     this.panel = null;
-    this.moments = [];
+    this.cards = [];
     this.game = null;
     audio.stopMusic();
     this.go('title');
@@ -393,9 +485,9 @@ class GameStore {
 
   newGameFlow() {
     this.game = null;
-    this.moments = [];
+    this.cards = [];
     this.panel = null;
-    // A new game gets a new name, chosen on the name screen.
+    // A new game gets a new name, chosen on the name screen. The rest of the last setup is kept.
     this.setup = { ...this.setup, name: '' };
     this.go('name');
   }
@@ -409,7 +501,7 @@ class GameStore {
     this.lastSaveDay = game.day;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({ ...game, feed: [] }));
-      localStorage.setItem(MOMENTS_KEY, JSON.stringify(this.moments));
+      localStorage.setItem(CARDS_KEY, JSON.stringify({ cards: this.cards, fresh: this.fresh }));
     } catch {
       this.toast('저장 공간이 부족해 자동 저장에 실패했어요', 'info');
     }
@@ -420,7 +512,7 @@ class GameStore {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
       const g = JSON.parse(raw) as GameState;
-      return { name: g.name, day: g.day };
+      return g.version === 5 ? { name: g.name, day: g.day } : null;
     } catch {
       return null;
     }
@@ -431,13 +523,15 @@ class GameStore {
     if (!raw) return;
     try {
       const game = JSON.parse(raw) as GameState;
+      if (game.version !== 5) throw new Error('old save');
       game.feed = [];
       this.loadGame(game);
       try {
-        const pending: unknown = JSON.parse(localStorage.getItem(MOMENTS_KEY) ?? '[]');
-        this.moments = Array.isArray(pending) ? (pending as Moment[]) : [];
+        const pending = JSON.parse(localStorage.getItem(CARDS_KEY) ?? '{}') as { cards?: Card[]; fresh?: FeatureId[] };
+        this.cards = Array.isArray(pending.cards) ? pending.cards : [];
+        this.fresh = Array.isArray(pending.fresh) ? pending.fresh : [];
       } catch {
-        this.moments = [];
+        this.cards = [];
       }
       this.notify();
     } catch {
@@ -491,8 +585,8 @@ class GameStore {
     this.notify();
   }
 
-  dismissMoment() {
-    this.moments.shift();
+  dismissCard() {
+    this.cards.shift();
     audio.sfx('click');
     this.notify();
   }
@@ -501,10 +595,11 @@ class GameStore {
     const target = e.target as HTMLElement;
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
     if (this.screen !== 'play') return;
-    if (this.moments.length) {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') {
+    // A card's own button takes Enter and the space bar; the briefing turns its own pages.
+    if (this.cards.length) {
+      if (e.key === 'Escape' && this.cards[0].type !== 'brief') {
         e.preventDefault();
-        this.dismissMoment();
+        this.dismissCard();
       }
       return;
     }
@@ -529,6 +624,17 @@ class GameStore {
       case 'ㄷ':
         if (this.panel === 'office') this.setPanel(null);
         else this.openOffice('home');
+        break;
+      case 'k':
+      case 'K':
+      case 'ㅏ':
+        if (this.panel === 'skills') this.setPanel(null);
+        else this.openSkills();
+        break;
+      case 'h':
+      case 'H':
+      case 'ㅗ':
+        if (!this.panel) this.harvestAll();
         break;
       case 'Escape':
         this.setPanel(this.panel ? null : 'settings');

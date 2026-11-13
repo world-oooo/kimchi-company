@@ -1,9 +1,12 @@
 import { josa } from '../data/korean';
 import { KIMCHIS } from '../data/kimchis';
+import { SKILLS } from '../data/skills';
 import { useStore } from '../game/store';
+import { DIFFICULTY } from '../sim/constants';
 import { companyValue, founderOf, founderVote, listed, marketCap } from '../sim/equity';
 import { netOf, trailing } from '../sim/finance';
 import { hasProduct } from '../sim/market';
+import { founderTitle } from '../sim/origin';
 import type { EndReason, GameState } from '../sim/types';
 import { LedgerChart } from './Graph';
 import { asset, eok, people, percent } from './util';
@@ -38,7 +41,10 @@ export function EndScreen() {
     <div className={`end ${end.won ? 'won' : 'lost'}`}>
       <div className="end-photo" style={{ backgroundImage: `url(${asset(`images/moments/${copy.image}.webp`)})` }} />
       <div className="end-sheet">
-        <p className="step-label">주식회사 {game.name}</p>
+        <p className="step-label">
+          주식회사 {game.name} · {DIFFICULTY[game.difficulty].name}
+          {game.origin && ` · ${founderTitle(game.origin).title}`}
+        </p>
         <h1>{copy.title}</h1>
         <p className="end-body">{copy.body}</p>
         {end.won && (
@@ -86,6 +92,16 @@ export function EndScreen() {
           <div>
             <span>개발한 김치</span>
             <b>{KIMCHIS.filter((p) => hasProduct(game, p.id)).length}종</b>
+          </div>
+          <div>
+            <span>배운 스킬</span>
+            <b>
+              {SKILLS.filter((x) => game.done[x.id]).length} / {SKILLS.length}
+            </b>
+          </div>
+          <div>
+            <span>연구 포인트</span>
+            <b>{game.rpEarned.toLocaleString('ko-KR')}</b>
           </div>
         </div>
         <LedgerChart ledgers={game.finance.ledgers} height={150} />

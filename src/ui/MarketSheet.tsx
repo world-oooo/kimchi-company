@@ -6,8 +6,10 @@ import { useStore } from '../game/store';
 import { engine } from '../render/engine';
 import { AD, CHANNEL_IDS, CHANNELS, ENTRY, INFORMANT, PRICE } from '../sim/constants';
 import { freshness, hasFactory, hasProduct, MARKETS, nearestFactory, netPrice, priceFit, regionName, shareOf, shelfPrice, tasteScore, tradeRate, unitCost } from '../sim/market';
-import { acquireCost, believedPref, branchMonthly, canAcquire, canBuild, canChannel, canEnter, canExpand, canRegionalHq, canSendInformant, channelFee, expandCost, expandStep, informantIn, knowsMarket, lineupFee, MODE_NAME, MODE_RANK, reportDays, reportHeadline, setupCost, siteCost } from '../sim/ops';
+import { acquireCost, believedPref, branchMonthly, canAcquire, canBuild, canChannel, canEnter, canExpand, canRegionalHq, canSendInformant, channelFee, expandCost, expandStep, informantIn, knowsMarket, lineupFee, MODE_NAME, MODE_RANK, regionalHqCost, reportDays, reportHeadline, setupCost, siteCost } from '../sim/ops';
 import { salesPay, salesStaff } from '../sim/people';
+import { labMonthly } from '../sim/skills';
+import { FEATURE, isOpen } from '../sim/unlock';
 import type { EntryMode, GameState, ResearchLevel, Tier } from '../sim/types';
 import { Icon } from './Icon';
 import { asset, eok, people, percent } from './util';
@@ -61,7 +63,7 @@ function Intel({ k, game }: { k: number; game: GameState }) {
                 <li key={p.id} className={hasProduct(game, p.id) ? 'own' : ''}>
                   <span>{p.name}</span>
                   <Stars value={v} />
-                  <small>{hasProduct(game, p.id) ? '보유' : '미개발'}</small>
+                  <small>{hasProduct(game, p.id) ? '보유' : '스킬 필요'}</small>
                 </li>
               ))}
           </ul>
@@ -155,7 +157,7 @@ function Selling({ k, game }: { k: number; game: GameState }) {
           const on = c.lineup.includes(p.id);
           const b = believedPref(game, k, KIMCHIS.indexOf(p));
           return (
-            <button key={p.id} className={`ms-chip ${on ? 'on' : ''}`} onClick={() => s.dispatch({ type: 'lineup', country: k, kimchi: p.id })} title={on ? '내리기' : `진열비 ${eok(lineupFee(k))}`}>
+            <button key={p.id} className={`ms-chip ${on ? 'on' : ''}`} onClick={() => s.dispatch({ type: 'lineup', country: k, kimchi: p.id })} title={on ? '내리기' : `진열비 ${eok(lineupFee(game, k))}`}>
               {p.name}
               {b !== null && <small>{Math.round(b * 100)}</small>}
             </button>
@@ -269,10 +271,10 @@ function Assets({ k, game }: { k: number; game: GameState }) {
         {lab ? (
           <span className="ms-card static">
             <b>연구소</b>
-            <small>{lab.readyOn > game.day ? `공사 중 · ${lab.readyOn - game.day}일` : '가동 중'}</small>
+            <small>{lab.readyOn > game.day ? `공사 중 · ${lab.readyOn - game.day}일` : `매달 연구 포인트 +${labMonthly(game, k).toFixed(1)}`}</small>
           </span>
         ) : (
-          <button className="ms-card" disabled={!canBuild(game, 'lab', k)} onClick={() => s.dispatch({ type: 'build', kind: 'lab', country: k })}>
+          <button className="ms-card" disabled={!canBuild(game, 'lab', k)} title={`매달 연구 포인트 +${labMonthly(game, k).toFixed(1)}, 이 권역 취향 점수 +6%p`} onClick={() => s.dispatch({ type: 'build', kind: 'lab', country: k })}>
             <b>연구소 짓기</b>
             <small>{managed || home ? eok(siteCost(game, 'lab', k)) : '법인 필요'}</small>
           </button>
@@ -286,7 +288,7 @@ function Assets({ k, game }: { k: number; game: GameState }) {
         {!home && (
           <button className="ms-card" disabled={!canRegionalHq(game, k)} title={`이 권역 법인 운영비 ${Math.round(ENTRY.regionalHqSaving * 100)}% 절감`} onClick={() => s.dispatch({ type: 'regionalHq', country: k })}>
             <b>{game.regionalHq.includes(k) ? '지역본부 운영 중' : '지역본부 설치'}</b>
-            <small>{game.regionalHq.some((h) => MARKETS[h].region === MARKETS[k].region) ? '권역에 있어요' : eok(ENTRY.regionalHqCost)}</small>
+            <small>{game.regionalHq.some((h) => MARKETS[h].region === MARKETS[k].region) ? '권역에 있어요' : eok(regionalHqCost(game))}</small>
           </button>
         )}
       </div>
@@ -346,13 +348,34 @@ export function MarketSheet({ k, game }: { k: number; game: GameState }) {
             {c.fill < 0.98 && <p className="ms-warn">공장이 모자라 주문의 {percent(c.fill)}만 채우고 있어요</p>}
           </div>
         )}
-        <Intel k={k} game={game} />
-        <Entry k={k} game={game} />
-        <Selling k={k} game={game} />
-        <Kilo k={k} game={game} />
-        <Assets k={k} game={game} />
+        {isOpen(game, 'global') ? (
+          <>
+            <Intel k={k} game={game} />
+            <Entry k={k} game={game} />
+          </>
+        ) : (
+          <Locked text={`${FEATURE.global.name}가 열리면 정보원을 보내고 수출을 시작할 수 있어요. ${FEATURE.global.hint}.`} />
+        )}
+        {isOpen(game, 'sales') ? (
+          <>
+            <Selling k={k} game={game} />
+            <Kilo k={k} game={game} />
+          </>
+        ) : (
+          c.mode !== 'none' && <Locked text={`${FEATURE.sales.name}가 열리면 매장, 가격, 광고를 정할 수 있어요. ${FEATURE.sales.hint}.`} />
+        )}
+        {isOpen(game, 'ops') ? <Assets k={k} game={game} /> : (k === game.startCountry || c.mode !== 'none') && <Locked text={`${FEATURE.ops.name}가 열리면 공장과 연구소를 지을 수 있어요. ${FEATURE.ops.hint}.`} />}
       </div>
     </aside>
+  );
+}
+
+/** A part of the card the tutorial has not opened yet. */
+function Locked({ text }: { text: string }) {
+  return (
+    <p className="ms-locked">
+      <Icon name="lock" size="1.2em" /> {text}
+    </p>
   );
 }
 

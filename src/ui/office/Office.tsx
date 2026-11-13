@@ -1,7 +1,8 @@
 // Head office. Time stands still while the chief executive is in the building.
 import { ROLES } from '../../data/people';
-import { useStore, type OfficeTab } from '../../game/store';
+import { TAB_FEATURE, useStore, type OfficeTab } from '../../game/store';
 import { execOf } from '../../sim/effects';
+import { FEATURE } from '../../sim/unlock';
 import type { ExecRole, GameState } from '../../sim/types';
 import { Icon } from '../Icon';
 import { asset, dateOf, eok } from '../util';
@@ -56,14 +57,19 @@ export function Office({ game, tab }: { game: GameState; tab: OfficeTab }) {
           <b>{game.name}</b>
           <em>{dateOf(game.day)}</em>
         </div>
-        {OFFICE_TABS.map((x) => (
-          <button key={x.id} className={x.id === tab ? 'on' : ''} onClick={() => s.openOffice(x.id)}>
-            <Icon name={x.icon} size="1.4em" />
-            <span>{x.label}</span>
-            {x.id === 'home' && inbox > 0 && <i className="nav-badge">{inbox}</i>}
-            <NavFace game={game} tab={x} />
-          </button>
-        ))}
+        {OFFICE_TABS.map((x) => {
+          const open = s.tabOpen(x.id);
+          const feature = TAB_FEATURE[x.id];
+          return (
+            <button key={x.id} className={`${x.id === tab ? 'on' : ''} ${open ? '' : 'locked'}`} onClick={() => s.openOffice(x.id)} title={open || !feature ? undefined : FEATURE[feature].hint}>
+              <Icon name={open ? x.icon : 'lock'} size="1.4em" />
+              <span>{x.label}</span>
+              {x.id === 'home' && inbox > 0 && <i className="nav-badge">{inbox}</i>}
+              {open && feature && s.fresh.includes(feature) && <i className="nav-new">NEW</i>}
+              {open && <NavFace game={game} tab={x} />}
+            </button>
+          );
+        })}
         <button className="office-back" onClick={() => s.setPanel(null)}>
           ← 지도로 돌아가기
         </button>

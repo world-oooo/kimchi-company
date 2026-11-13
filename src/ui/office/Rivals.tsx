@@ -1,16 +1,81 @@
-// The competition: who they are, where they are strong, what they are worth, and whether we can buy them.
+// The competition: who they are, where they are strong, what they are worth, what secrets they
+// keep, and whether we can buy them or send a spy in.
 import { REGION_NAMES } from '../../data/markets';
 import { RIVAL_DEFS } from '../../data/rivals';
 import { useStore } from '../../game/store';
-import { EQUITY, RIVAL } from '../../sim/constants';
+import { EQUITY, RIVAL, SPY } from '../../sim/constants';
 import { marketCap } from '../../sim/equity';
 import { MARKETS } from '../../sim/market';
 import { canBuyRival, homeShareWith, rivalCustomers, rivalPrice, rivalSharePrice } from '../../sim/rivals';
+import { has } from '../../sim/skills';
+import { canSpy, spyBlock, spySlots, spyTerms, vaultMax } from '../../sim/spy';
 import type { GameState, Rival } from '../../sim/types';
+import { Icon } from '../Icon';
 import { eok, people, percent, won } from '../util';
 import { Meter } from './parts';
 
 const STYLE = { incumbent: '국내 1위', global: '글로벌 식품 그룹', value: '저가 수입 김치' };
+
+/** One of the two jobs a spy can be sent on, with the odds shown before the money is spent. */
+function Job({ r, deep, game }: { r: Rival; deep: boolean; game: GameState }) {
+  const s = useStore();
+  const t = spyTerms(game, r.id, deep);
+  const job = deep ? SPY.deep : SPY.light;
+  const block = spyBlock(game, r.id, deep);
+  return (
+    <button className={`spy-job ${deep ? 'deep' : ''}`} disabled={!canSpy(game, r.id, deep)} onClick={() => s.dispatch({ type: 'spy', rival: r.id, deep })} title={block ?? undefined}>
+      <b>{job.name}</b>
+      <span className="spy-haul">
+        <i className="rp-gem" />
+        {t.low === t.high ? `+${t.high}` : `+${t.low}~${t.high}`}
+      </span>
+      <span className="spy-odds">
+        <em className="up">성공 {percent(t.chance)}</em>
+        <em className="down">발각 {percent(t.caught)}</em>
+      </span>
+      <small>
+        공작금 {eok(t.cost)} · {t.days}일
+      </small>
+    </button>
+  );
+}
+
+function Espionage({ r, game }: { r: Rival; game: GameState }) {
+  const s = useStore();
+  const inside = game.spies.find((x) => x.rival === r.id);
+  const vault = vaultMax(r);
+  return (
+    <div className="spy-box">
+      <div className="goal-row">
+        <span>기밀 창고</span>
+        <Meter v={r.secrets / vault} />
+        <em>약 {Math.floor(r.secrets)} 포인트</em>
+      </div>
+      <div className="goal-row">
+        <span>보안 경계</span>
+        <Meter v={r.guard} tone={r.guard > 0.5 ? 'bad' : 'warn'} />
+        <em>{r.guard > 0.5 ? '삼엄해요' : r.guard > 0.15 ? '높아졌어요' : '평소 수준'}</em>
+      </div>
+      {!has(game, 'spy') ? (
+        <button className="ms-link block" onClick={() => s.openSkills('spy')}>
+          스킬 트리에서 산업 스파이를 배우면 기밀을 빼 올 수 있어요
+        </button>
+      ) : inside ? (
+        <p className="spy-inside">
+          <Icon name="briefcase" size="1.2em" /> 스파이가 {inside.deep ? SPY.deep.name : SPY.light.name} 중이에요 · {Math.max(0, inside.done - game.day)}일 뒤 결과
+        </p>
+      ) : (
+        <>
+          <div className="spy-jobs">
+            <Job r={r} deep={false} game={game} />
+            <Job r={r} deep game={game} />
+          </div>
+          {spyBlock(game, r.id, false) && <small className="dim">{spyBlock(game, r.id, false)}</small>}
+        </>
+      )}
+    </div>
+  );
+}
 
 function RivalCard({ r, game }: { r: Rival; game: GameState }) {
   const s = useStore();
@@ -19,7 +84,7 @@ function RivalCard({ r, game }: { r: Rival; game: GameState }) {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4);
   const customers = game.countries.reduce((sum, _, k) => sum + rivalCustomers(game, r, k), 0);
-  const price = rivalPrice(r);
+  const price = rivalPrice(game, r);
   const blocked = r.style === 'incumbent' && homeShareWith(game, r) > RIVAL.antitrust;
   return (
     <section className={`rival ${r.acquired ? 'gone' : ''}`}>
@@ -55,6 +120,7 @@ function RivalCard({ r, game }: { r: Rival; game: GameState }) {
               <em>{g === r.focus ? '공략 중' : ''}</em>
             </div>
           ))}
+          <Espionage r={r} game={game} />
           <div className="rival-buy">
             <button className="btn ghost small" disabled={!canBuyRival(game, r.id)} onClick={() => s.dispatch({ type: 'buyRival', rival: r.id })}>
               인수 {eok(price)}
@@ -86,6 +152,7 @@ export function Rivals({ game }: { game: GameState }) {
   });
   const ours = game.totals.i + game.totals.d;
   const all = ours + game.totals.c;
+  const armed = has(game, 'spy');
   return (
     <>
       <section className="box full">
@@ -105,6 +172,22 @@ export function Rivals({ game }: { game: GameState }) {
                 </em>
               </div>
             ))}
+        </div>
+      </section>
+      <section className="box full spy-brief">
+        <Icon name="briefcase" size="2em" />
+        <div>
+          <h3>
+            산업 스파이{' '}
+            <em className="h-note">
+              {armed ? `잠입 중 ${game.spies.length} / ${spySlots(game)}명` : '스킬 트리에서 배우면 쓸 수 있어요'}
+              {game.rpFrom.spies > 0 && ` · 지금까지 빼 온 연구 포인트 ${Math.round(game.rpFrom.spies)}`}
+            </em>
+          </h3>
+          <p className="dim">
+            경쟁사마다 기밀 창고가 있어요. 스파이가 성공하면 창고에 든 만큼 연구 포인트를 들고 와요. 가벼운 정보 수집은 안전하지만 적게, 핵심 기밀 탈취는 크게 얻는 대신 자주 들켜요. 들키면 벌금을 물고 주가와 이사회 신임이 떨어지고, 상대가 값을 내려
+            보복하기도 해요. 한 번 다녀온 회사는 한동안 경계가 높아져요.
+          </p>
         </div>
       </section>
       <div className="rivals">

@@ -12,6 +12,9 @@
     "bake": "tsx tools/bake-world.ts",
     "images": "tsx tools/prepare-images.ts",
     "balance": "tsx tools/balance.ts",
+    "race": "tsx tools/race.ts",
+    "people": "tsx tools/bake-people.ts",
+    "regions": "tsx tools/bake-regions.ts",
     "unify": "tsx tools/unify-korea.ts"
   },
   "dependencies": {

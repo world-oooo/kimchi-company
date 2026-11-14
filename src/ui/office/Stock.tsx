@@ -1,6 +1,6 @@
+import { grouped, josa } from '../../data/korean';
 // Shares and investor relations: the price, the listing, who owns the company, the board, results
 // against expectations, and what can be done with the capital.
-import { josa } from '../../data/korean';
 import { useStore } from '../../game/store';
 import { CREDIT_NAMES, EARNINGS, EQUITY, OPINIONS } from '../../sim/constants';
 import { planFor, yearOf } from '../../sim/earnings';
@@ -23,7 +23,7 @@ import { equity, preTax, trailing } from '../../sim/finance';
 import type { Director, GameState, HolderKind } from '../../sim/types';
 import { Icon } from '../Icon';
 import { eok, percent, won } from '../util';
-import { Face, Meter } from './parts';
+import { Face, Kpi, Meter } from './parts';
 
 const HOLDER_KIND: Record<HolderKind, string> = { founder: '창업자', vc: '벤처캐피털', raider: '행동주의 펀드', ally: '우호 기업', rival: '경쟁사' };
 const DIRECTOR_KIND: Record<Director['kind'], string> = { ceo: '대표이사', inside: '사내이사', vc: '기타비상무이사 (투자사)', outside: '사외이사', raider: '주주 추천 이사', rival: '경쟁사 측 이사' };
@@ -193,32 +193,16 @@ export function Stock({ game }: { game: GameState }) {
   return (
     <>
       <div className="kpis">
-        <div className={`kpi ${listed(game) ? (change >= 0 ? 'up' : 'down') : ''}`}>
-          <span>{listed(game) ? '주가' : '주당 가치 (비상장)'}</span>
-          <b>{won(e.price)}</b>
-          {listed(game) && (
-            <small>
-              {change >= 0 ? '▲' : '▼'} {Math.abs(change * 100).toFixed(1)}% · 한 달
-            </small>
-          )}
-        </div>
-        <div className="kpi">
-          <span>{listed(game) ? '시가총액' : '기업가치'}</span>
-          <b>{eok(listed(game) ? marketCap(game) : companyValue(game))}</b>
-          <small>
-            발행주식 {Math.round(e.shares).toLocaleString('ko-KR')}만 주 · {LISTING[e.listing]}
-          </small>
-        </div>
-        <div className="kpi">
-          <span>{e.listing === 'kospi' ? '코스피' : '코스닥'} 지수</span>
-          <b>{Math.round(e.index * (e.listing === 'kospi' ? 2600 : 870)).toLocaleString('ko-KR')}</b>
-          <small>증시 분위기 {e.index >= e.indexAvg ? '좋아요' : '나빠요'}</small>
-        </div>
-        <div className="kpi">
-          <span>증권가 의견</span>
-          <b>{listed(game) ? OPINIONS[e.opinion] : '-'}</b>
-          <small>신용등급 {CREDIT_NAMES[e.credit]}</small>
-        </div>
+        <Kpi
+          icon="candles"
+          label={listed(game) ? '주가' : '주당 가치 (비상장)'}
+          value={won(e.price)}
+          tone={listed(game) ? (change >= 0 ? 'up' : 'down') : undefined}
+          note={listed(game) ? `${change >= 0 ? '▲' : '▼'} ${Math.abs(change * 100).toFixed(1)}% · 한 달` : undefined}
+        />
+        <Kpi icon="stock" label={listed(game) ? '시가총액' : '기업가치'} value={eok(listed(game) ? marketCap(game) : companyValue(game))} note={`발행주식 ${grouped(Math.round(e.shares))}만 주 · ${LISTING[e.listing]}`} />
+        <Kpi icon="trend" label={`${e.listing === 'kospi' ? '코스피' : '코스닥'} 지수`} value={grouped(Math.round(e.index * (e.listing === 'kospi' ? 2600 : 870)))} note={`증시 분위기 ${e.index >= e.indexAvg ? '좋아요' : '나빠요'}`} />
+        <Kpi icon="rating" label="증권가 의견" value={listed(game) ? OPINIONS[e.opinion] : '-'} note={`신용등급 ${CREDIT_NAMES[e.credit]}`} />
       </div>
       <section className="box full">
         <Tape game={game} />

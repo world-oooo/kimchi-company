@@ -13,6 +13,7 @@ import { LedgerChart } from '../Graph';
 import { Icon } from '../Icon';
 import { dateOf, eok, people, percent } from '../util';
 import { Kpi, Meter, Progress, ProposalPaper } from './parts';
+import { RaceLine } from './RaceBoard';
 
 /** What is coming, nearest first. */
 export function agenda(game: GameState): { day: number; text: string; icon: string }[] {
@@ -101,25 +102,43 @@ export function Home({ game }: { game: GameState }) {
   const plan = planFor(game, yearOf(game.day));
   return (
     <div className="home">
-      <section className="tray">
-        <h3>
-          결재함 <em>{game.inbox.length}건</em>
-        </h3>
-        {game.inbox.length === 0 && (
-          <p className="tray-empty">
-            {game.people.execs.length
-              ? '올라온 기안이 없어요. 본부장들이 상황을 보고 한 건씩 올려요.'
-              : s.tabOpen('people')
-                ? '임원이 없어서 기안을 올릴 사람이 없어요. 인사실에서 본부장을 영입하세요.'
-                : '아직은 대표가 직접 다 챙겨요. 회사가 조금 더 크면 인사실이 열리고, 본부장을 영입하면 여기로 기안이 올라와요.'}
-          </p>
-        )}
-        <div className="tray-list">
-          {[...game.inbox].reverse().map((p) => (
-            <ProposalPaper key={p.id} p={p} game={game} />
-          ))}
-        </div>
-      </section>
+      <div className="home-main">
+        <section className="tray">
+          <h3>
+            결재함 <em>{game.inbox.length}건</em>
+          </h3>
+          {game.inbox.length === 0 && (
+            <p className="tray-empty">
+              <Icon name="tray" />
+              {game.people.execs.length
+                ? '올라온 기안이 없어요. 본부장들이 상황을 보고 한 건씩 올려요.'
+                : s.tabOpen('people')
+                  ? '임원이 없어서 기안을 올릴 사람이 없어요. 인사실에서 본부장을 영입하세요.'
+                  : '아직은 대표가 직접 다 챙겨요. 회사가 조금 더 크면 인사실이 열리고, 본부장을 영입하면 여기로 기안이 올라와요.'}
+            </p>
+          )}
+          <div className="tray-list">
+            {[...game.inbox].reverse().map((p) => (
+              <ProposalPaper key={p.id} p={p} game={game} />
+            ))}
+          </div>
+        </section>
+        <section className="box">
+          <h3>세계 1위까지</h3>
+          <Progress label="연 매출" v={g.revenue} note={`${eok(y.revenue)} / ${eok(GOAL.revenue)}`} />
+          <Progress label="진출 국가" v={g.countries} note={`${game.totals.active} / ${GOAL.countries}개국`} />
+          <Progress label="세계 고객" v={g.customers} note={`${people(game.totals.i + game.totals.d)} / ${people(GOAL.customers)}명`} />
+          <RaceLine game={game} />
+          <small className="dim">순이익 {eok(netOf(y))} · 공장 {game.sites.filter((x) => x.kind === 'factory').length}곳 · 직원은 인사실에서</small>
+        </section>
+        <section className="box">
+          <h3>월별 손익</h3>
+          <LedgerChart ledgers={game.finance.ledgers} height={120} />
+          <button className="ms-link" onClick={() => s.openOffice('finance')}>
+            재무제표 보기
+          </button>
+        </section>
+      </div>
       <div className="home-side">
         <section className="box">
           <h3>일정</h3>
@@ -139,10 +158,10 @@ export function Home({ game }: { game: GameState }) {
           <Control game={game} />
         </section>
         <div className="kpis two">
-          <Kpi label="최근 1년 매출" value={eok(y.revenue)} note={plan ? `올해 계획 ${eok(plan.revenue)}` : undefined} />
-          <Kpi label="영업이익" value={eok(op)} bad={op < 0} note={y.revenue > 0 ? `이익률 ${((op / y.revenue) * 100).toFixed(1)}%` : undefined} />
-          <Kpi label="현금" value={eok(game.cash)} bad={game.cash < 0} note={`빚 ${eok(borrowings(game))}`} />
-          <Kpi label={listed(game) ? '시가총액' : '기업가치'} value={eok(listed(game) ? marketCap(game) : companyValue(game))} note={listed(game) ? `투자의견 ${OPINIONS[game.equity.opinion]}` : '비상장'} />
+          <Kpi icon="earnings" label="최근 1년 매출" value={eok(y.revenue)} note={plan ? `올해 계획 ${eok(plan.revenue)}` : undefined} />
+          <Kpi icon="trend" label="영업이익" value={eok(op)} bad={op < 0} note={y.revenue > 0 ? `이익률 ${((op / y.revenue) * 100).toFixed(1)}%` : undefined} />
+          <Kpi icon="coins" label="현금" value={eok(game.cash)} bad={game.cash < 0} note={`빚 ${eok(borrowings(game))}`} />
+          <Kpi icon="candles" label={listed(game) ? '시가총액' : '기업가치'} value={eok(listed(game) ? marketCap(game) : companyValue(game))} note={listed(game) ? `투자의견 ${OPINIONS[game.equity.opinion]}` : '비상장'} />
         </div>
         {warnings.length > 0 && (
           <ul className="office-warnings">
@@ -153,20 +172,6 @@ export function Home({ game }: { game: GameState }) {
             ))}
           </ul>
         )}
-        <section className="box">
-          <h3>세계 1위까지</h3>
-          <Progress label="연 매출" v={g.revenue} note={`${eok(y.revenue)} / ${eok(GOAL.revenue)}`} />
-          <Progress label="진출 국가" v={g.countries} note={`${game.totals.active} / ${GOAL.countries}개국`} />
-          <Progress label="세계 고객" v={g.customers} note={`${people(game.totals.i + game.totals.d)} / ${people(GOAL.customers)}명`} />
-          <small className="dim">순이익 {eok(netOf(y))} · 공장 {game.sites.filter((x) => x.kind === 'factory').length}곳 · 직원은 인사실에서</small>
-        </section>
-        <section className="box">
-          <h3>월별 손익</h3>
-          <LedgerChart ledgers={game.finance.ledgers} height={120} />
-          <button className="ms-link" onClick={() => s.openOffice('finance')}>
-            재무제표 보기
-          </button>
-        </section>
       </div>
     </div>
   );

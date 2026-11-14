@@ -1,4 +1,4 @@
-import { josa } from '../data/korean';
+import { grouped, josa } from '../data/korean';
 import { useEffect, useRef } from 'react';
 import { SKILL } from '../data/skills';
 import { COUNTRIES } from '../data/world';
@@ -68,7 +68,7 @@ const COPY: Record<MomentId, (g: GameState, m: Moment, country: string) => { tit
     const pop = num(m, 'close') / Math.max(1, num(m, 'offer'));
     return {
       title: `${g.name}, 코스닥 상장`,
-      body: `기관 경쟁률 ${num(m, 'demand').toLocaleString('ko-KR')} 대 1. 공모가 ${won(num(m, 'offer'))}에서 첫날 ${won(num(m, 'close'))}으로 마감했어요 (${pop >= 1 ? '+' : ''}${Math.round((pop - 1) * 100)}%). 공모로 ${josa(eok(num(m, 'raised')), '이', '가')} 들어왔어요. 이제 분기마다 실적을 발표하고, 3월마다 주주총회를 열어요.`,
+      body: `기관 경쟁률 ${grouped(num(m, 'demand'))} 대 1. 공모가 ${won(num(m, 'offer'))}에서 첫날 ${won(num(m, 'close'))}으로 마감했어요 (${pop >= 1 ? '+' : ''}${Math.round((pop - 1) * 100)}%). 공모로 ${josa(eok(num(m, 'raised')), '이', '가')} 들어왔어요. 이제 분기마다 실적을 발표하고, 3월마다 주주총회를 열어요.`,
     };
   },
   kospi: (g) => ({ title: `${g.name}, 코스피로`, body: '대형 우량주 시장에 들어왔어요. 기관과 연기금 돈이 들어오고 주가가 덜 흔들려요.' }),

@@ -34,8 +34,9 @@ export function Tips({ game }: { game: GameState }) {
   if (!tip) return null;
   return (
     <div className="tip" role="status">
+      <span className="tip-head">비서실 메모</span>
       <p>{tip.text}</p>
-      <button className="link" onClick={() => s.dismissTip(tip.id)}>
+      <button className="tip-ok" onClick={() => s.dismissTip(tip.id)}>
         알겠어요
       </button>
     </div>

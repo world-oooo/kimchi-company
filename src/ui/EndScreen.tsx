@@ -1,4 +1,4 @@
-import { josa } from '../data/korean';
+import { grouped, josa } from '../data/korean';
 import { KIMCHIS } from '../data/kimchis';
 import { SKILLS } from '../data/skills';
 import { useStore } from '../game/store';
@@ -9,6 +9,7 @@ import { hasProduct } from '../sim/market';
 import { founderTitle } from '../sim/origin';
 import type { EndReason, GameState } from '../sim/types';
 import { LedgerChart } from './Graph';
+import { raceHeadline } from './office/RaceBoard';
 import { asset, eok, people, percent } from './util';
 
 function copyOf(game: GameState, reason: EndReason, years: string): { title: string; body: string; image: string } {
@@ -37,6 +38,9 @@ export function EndScreen() {
   const copy = copyOf(game, end.reason, years);
   const stake = founderVote(game);
   const worth = (founderOf(game).shares * game.equity.price) / 10000;
+  // How the race with the rivals ended, and how often first place changed hands on the way.
+  const race = game.race;
+  const head = raceHeadline(game);
   return (
     <div className={`end ${end.won ? 'won' : 'lost'}`}>
       <div className="end-photo" style={{ backgroundImage: `url(${asset(`images/moments/${copy.image}.webp`)})` }} />
@@ -60,6 +64,15 @@ export function EndScreen() {
           창업자 지분 <b>{percent(stake, 1)}</b> · 평가액 <b>{eok(worth)}</b>
           <small>{stake >= 0.5 ? '경영권을 지킨 채로 끝났어요' : '회사를 키우는 동안 지분 대부분을 내줬어요'}</small>
         </p>
+        {race && race.rank > 0 && (
+          <p className="end-founder end-race">
+            김치 매출 <b>{head.rank}위</b>로 마쳤어요 · {head.text}
+            <small>
+              {race.firsts + race.losses > 0 ? `경쟁사와 1위 자리를 ${race.firsts + race.losses}번 주고받았어요` : '한 번도 1위 자리가 바뀌지 않았어요'}
+              {race.first >= 0 && ` · 처음 1위에 오른 건 ${(race.first / 360).toFixed(1)}년째`}
+            </small>
+          </p>
+        )}
         <div className="end-numbers">
           <div>
             <span>걸린 시간</span>
@@ -101,7 +114,7 @@ export function EndScreen() {
           </div>
           <div>
             <span>연구 포인트</span>
-            <b>{game.rpEarned.toLocaleString('ko-KR')}</b>
+            <b>{grouped(game.rpEarned)}</b>
           </div>
         </div>
         <LedgerChart ledgers={game.finance.ledgers} height={150} />

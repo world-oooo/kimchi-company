@@ -451,6 +451,47 @@ export const RIVAL = {
   antitrust: 0.4,
 } as const;
 
+/**
+ * The race for first place in kimchi sales. The rivals answer the gap: the further we pull ahead of
+ * where the race allows, the harder they push (they spread faster and cut prices and launch more
+ * often); while they are far ahead they ease off. Through the middle of the game that keeps the race
+ * close, with the lead changing hands; as the goal comes near the line they defend moves our way, so
+ * a good game ends a little ahead.
+ */
+export const RACE = {
+  /** The line the rivals hold through the middle of the game, our sales over the best rival's, by
+   *  difficulty (mild, normal, hot), and how much further ahead the late game lets us get. */
+  even: [1.06, 1, 0.94] as readonly number[],
+  lateLead: [0.22, 0.2, 0.12] as readonly number[],
+  /** Goal progress (the mean of the three goals) where the late game begins, and where its lead is whole. */
+  lateFrom: 0.45,
+  lateTo: 0.95,
+  /** The rivals' growth is scaled by our lead over that line raised to this power, within these bounds. */
+  push: 3.5,
+  low: 0.25,
+  high: 3,
+  /** A gap that lasts: each month this share of it (as a log) is added to the push, the sum keeps this
+   *  much of itself from month to month and stays within the bound; it starts once the company is settled. */
+  integral: 0.3,
+  leak: 0.88,
+  biasMax: 1,
+  settle: 270,
+  /** The same push on the competition's customer pool: how far it can shrink or grow from where it would be. */
+  poolLow: 0.4,
+  poolHigh: 2.6,
+  /** The rivals' offensives come and go: the line they hold swings this much either way over this many
+   *  days, so first place changes hands through the middle of the game. The swing fades as the goal nears. */
+  wave: 0.1,
+  wavePeriod: 270,
+  waveLate: 0.7,
+  /** Chance a month of a rival move that makes the news, scaled by the same push within these bounds. */
+  move: 0.12,
+  moveLow: 0.5,
+  moveHigh: 2.2,
+  /** A place on the sales board changes hands only past this margin, so a near tie does not flip it every month. */
+  margin: 0.03,
+} as const;
+
 // ---------------------------------------------------------------------------------------------
 // Research points, the coins they arrive as, and the skill tree they buy
 // ---------------------------------------------------------------------------------------------

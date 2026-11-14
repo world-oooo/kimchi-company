@@ -65,7 +65,14 @@ export function wrapDistance(a: readonly number[], b: readonly number[]): number
   return Math.hypot(dx, (a[1] - b[1]) * 0.45);
 }
 
-export const worldDistance = (from: number, to: number) => (from === to ? 0 : wrapDistance(COUNTRIES[from].label, COUNTRIES[to].label));
+/** Distances between countries never change, so each pair is worked out once. */
+const DISTANCES = new Float64Array(COUNTRIES.length * COUNTRIES.length).fill(-1);
+export const worldDistance = (from: number, to: number) => {
+  if (from === to) return 0;
+  const i = from * COUNTRIES.length + to;
+  if (DISTANCES[i] < 0) DISTANCES[i] = wrapDistance(COUNTRIES[from].label, COUNTRIES[to].label);
+  return DISTANCES[i];
+};
 export const shippingDays = (from: number, to: number) => (from === to ? 0 : SHIPPING.base + worldDistance(from, to) * SHIPPING.perWorld);
 
 export const readyFactories = (s: GameState) => s.sites.filter((x) => x.kind === 'factory' && x.readyOn <= s.day);
@@ -73,7 +80,9 @@ export const readyFactories = (s: GameState) => s.sites.filter((x) => x.kind ===
 export function nearestFactory(s: GameState, k: number): number {
   let best = s.startCountry;
   let bestDays = shippingDays(best, k);
-  for (const f of readyFactories(s)) {
+  // The same walk as readyFactories(), without building a new list on every call.
+  for (const f of s.sites) {
+    if (f.kind !== 'factory' || f.readyOn > s.day) continue;
     const days = shippingDays(f.country, k);
     if (days < bestDays) {
       best = f.country;

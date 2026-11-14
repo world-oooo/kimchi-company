@@ -1,20 +1,26 @@
+import { AUDIO_ENABLED } from '../audio/audio';
 import { useStore } from '../game/store';
+import { launchVars } from './motion';
 
-export function SettingsPanel({ onClose, inGame }: { onClose: () => void; inGame?: boolean }) {
+export function SettingsPanel({ onClose, inGame, leaving }: { onClose: () => void; inGame?: boolean; leaving?: boolean }) {
   const s = useStore();
   const set = s.settings;
   return (
-    <div className="sheet-back" onClick={onClose}>
-      <div className="sheet settings" onClick={(e) => e.stopPropagation()}>
+    <div className={`sheet-back ${leaving ? 'leaving' : ''}`} onClick={onClose}>
+      <div className={`sheet settings launch ${leaving ? 'leaving' : ''}`} style={launchVars()} onClick={(e) => e.stopPropagation()}>
         <h2>설정</h2>
-        <label className="slider">
-          <span>효과음</span>
-          <input type="range" min={0} max={1} step={0.05} value={set.sfx} onChange={(e) => s.updateSettings({ sfx: Number(e.target.value) })} />
-        </label>
-        <label className="slider">
-          <span>음악</span>
-          <input type="range" min={0} max={1} step={0.05} value={set.music} onChange={(e) => s.updateSettings({ music: Number(e.target.value) })} />
-        </label>
+        {AUDIO_ENABLED && (
+          <>
+            <label className="slider">
+              <span>효과음</span>
+              <input type="range" min={0} max={1} step={0.05} value={set.sfx} onChange={(e) => s.updateSettings({ sfx: Number(e.target.value) })} />
+            </label>
+            <label className="slider">
+              <span>음악</span>
+              <input type="range" min={0} max={1} step={0.05} value={set.music} onChange={(e) => s.updateSettings({ music: Number(e.target.value) })} />
+            </label>
+          </>
+        )}
         <label className="check">
           <input type="checkbox" checked={set.tips} onChange={(e) => s.updateSettings({ tips: e.target.checked })} />
           <span>

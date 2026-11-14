@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { playBot } from '../tools/bot';
+import { playBot, playBotState } from '../tools/bot';
 import { KIMCHIS } from '../src/data/kimchis';
 import { ALL_MARKET_IDS, LEANS, marketOf } from '../src/data/markets';
 import { BRANCHES, SKILL, SKILLS } from '../src/data/skills';
@@ -15,7 +15,7 @@ import { egmVote, founderVote, holdAgm, ipoReady, offerTermSheet, outstanding } 
 import { borrow, canBorrow, checkBooks, creditLine, emptyLedger, equity, interestRate, netOf, plantFinancing, rateWith, repay, trailing } from '../src/sim/finance';
 import { newGame } from '../src/sim/init';
 import { founderTitle, QUESTIONS } from '../src/sim/origin';
-import { priceWarMul, rivalPrice } from '../src/sim/rivals';
+import { priceWarMul, raceBoard, racePush, raceRatio, raceTarget, rivalPrice, stepRace } from '../src/sim/rivals';
 import { addCoin, canLearn, coinRate, coinsWaiting, gainRp, labMonthly, labsMonthly, skillBlock, skillCost } from '../src/sim/skills';
 import { canSpy, sendSpy, spyBlock, spyTerms, stepSpies, vaultMax } from '../src/sim/spy';
 import { FEATURES, isOpen, stepUnlocks } from '../src/sim/unlock';
@@ -393,6 +393,9 @@ describe('diffusion and demand', () => {
     const mid = c.i + c.d;
     expect(mid).toBeGreaterThan(early);
     expect(mid).toBeLessThan(COUNTRIES[USA].pop);
+    // An import ban from the news can empty the shelves for a while; the ceiling is the one without it.
+    c.banUntil = 0;
+    refreshMarket(s, USA);
     expect(mid).toBeLessThanOrEqual(c.potential * 1.2);
   });
   it('sells nothing where the company is absent', () => {
@@ -1102,6 +1105,86 @@ describe('rivals', () => {
     expect(applyAction(s, { type: 'buyRival', rival: r.id })).toBe(false);
     expect(checkBooks(s)).toBeLessThan(1e-6);
   });
+});
+
+describe('the race for first place in kimchi sales', () => {
+  /** Puts our sales at a pace of `yearly` 억 by filling the last three months' books. */
+  const pace = (s: GameState, yearly: number) => {
+    s.finance.ledgers = [0, 1, 2].map((m) => ({ ...emptyLedger(s.day - 60 + m * 30), revenue: yearly / 12 }));
+  };
+  const top = (s: GameState) => raceBoard(s).find((x) => x.id >= 0)!.pace;
+
+  it('ranks us among the rivals by kimchi sales', () => {
+    const s = start();
+    run(s, 360);
+    pace(s, top(s) * 1.5);
+    const board = raceBoard(s);
+    expect(board[0].id).toBe(-1);
+    expect(raceRatio(s, board)).toBeCloseTo(1.5, 5);
+    expect(board.every((x, i) => i === 0 || board[i - 1].pace >= x.pace)).toBe(true);
+  });
+  it('makes the rivals push harder the further we lead, and coast while they are far ahead', () => {
+    const s = start();
+    run(s, 360);
+    pace(s, top(s) * 2);
+    const ahead = racePush(s);
+    pace(s, top(s) * 0.4);
+    const behind = racePush(s);
+    expect(ahead).toBeGreaterThan(1.5);
+    expect(behind).toBeLessThan(0.6);
+  });
+  it('lets us lead a little more as the goal comes near', () => {
+    const s = start();
+    run(s, 360);
+    // Seen at the same point of the rivals' swing, so only the progress differs.
+    s.race!.phase = 0;
+    s.day = 0;
+    const early = raceTarget(s);
+    s.totals.active = GOAL.countries;
+    s.totals.i = GOAL.customers;
+    s.finance.ledgers = Array.from({ length: 12 }, (_, m) => ({ ...emptyLedger(m * 30), revenue: GOAL.revenue / 12 }));
+    const late = raceTarget(s);
+    expect(late).toBeGreaterThan(early * 1.15);
+    expect(late).toBeLessThan(early * 1.5);
+  });
+  it('announces taking and losing first place once, and not on a near tie', () => {
+    const s = start();
+    run(s, 120);
+    pace(s, top(s) * 0.5);
+    stepRace(s);
+    const rank = s.race!.rank;
+    expect(rank).toBeGreaterThan(1);
+    s.feed.length = 0;
+    pace(s, top(s) * 1.01);
+    stepRace(s);
+    expect(s.race!.rank).not.toBe(1);
+    pace(s, top(s) * 1.2);
+    stepRace(s);
+    expect(s.race!.rank).toBe(1);
+    expect(s.race!.firsts).toBe(1);
+    expect(s.feed.some((e) => e.t === 'toast' && e.tone === 'good' && e.text.includes('1위'))).toBe(true);
+    stepRace(s);
+    expect(s.race!.firsts).toBe(1);
+    pace(s, top(s) * 0.7);
+    stepRace(s);
+    expect(s.race!.losses).toBe(1);
+    expect(s.feed.some((e) => e.t === 'toast' && e.tone === 'bad')).toBe(true);
+  });
+  it('picks up a game saved before the race existed', () => {
+    const s = start();
+    delete s.race;
+    run(s, 120);
+    expect(s.race).toBeDefined();
+    expect(Number.isFinite(s.race!.push)).toBe(true);
+  });
+  it('keeps a good game close, with first place changing hands, and ends it a little ahead', () => {
+    const s = playBotState({ seed: 77 }, 360 * 8);
+    expect(s.end?.won).toBe(true);
+    expect(s.race!.firsts + s.race!.losses).toBeGreaterThanOrEqual(2);
+    const ratio = raceRatio(s);
+    expect(ratio).toBeGreaterThan(1);
+    expect(ratio).toBeLessThan(2);
+  }, 120000);
 });
 
 describe('rivals holding our shares', () => {

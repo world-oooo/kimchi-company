@@ -10,9 +10,10 @@ import { payBonus } from './people';
 import { random } from './rng';
 import { pushDoc } from './desk';
 import type { GameState, PlanState, Quarter } from './types';
+import { grouped } from '../data/korean';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-const eok = (v: number) => `${Math.round(v).toLocaleString('ko-KR')}억`;
+const eok = (v: number) => `${grouped(Math.round(v))}억`;
 
 /** The three closed months that make up quarter n. A ledger's day is the day its month began. */
 export function quarterBooks(s: GameState, n: number): { revenue: number; op: number; net: number } {

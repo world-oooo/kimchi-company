@@ -10,6 +10,7 @@ import { pushNews } from './news';
 import { chance, pick, random, range, weighted } from './rng';
 import { gainRp, has } from './skills';
 import type { EventCard, GameState } from './types';
+import { grouped } from '../data/korean';
 
 type Data = Record<string, number | string>;
 
@@ -33,7 +34,7 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const REGION = REGION_NAMES as Record<string, string>;
 const num = (d: Data, key: string) => Number(d[key] ?? 0);
 const pct = (v: number) => `${Math.round(Math.abs(v) * 100)}%`;
-const eok = (v: number) => `${v >= 100 ? Math.round(v).toLocaleString('ko-KR') : v.toFixed(1).replace(/\.0$/, '')}억`;
+const eok = (v: number) => `${v >= 100 ? grouped(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '')}억`;
 const name = (d: Data, key = 'country') => COUNTRIES[num(d, key)]?.name ?? '';
 const up = (text: string): EventLine => ({ text, good: true });
 const down = (text: string): EventLine => ({ text, good: false });

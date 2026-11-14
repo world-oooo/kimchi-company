@@ -86,7 +86,14 @@ export function setTarget(s: GameState, days: number): boolean {
 // The cold store
 // ---------------------------------------------------------------------------------------------
 export const storeLife = (s: GameState) => Math.min(STORE.maxAge - 1, Math.round(STORE.life * (s.done.ambient ? STORE.ambient : s.done.starter ? STORE.starter : 1)));
-export const stockKg = (site: Site) => site.stock.reduce((a, b) => a + b, 0);
+/** Kilos in a site's cold store. A plain loop: this runs a few hundred times a simulated day, and
+ *  `reduce` with a callback made it a third of the whole simulation. Same order of addition, same sum. */
+export const stockKg = (site: Site) => {
+  const st = site.stock;
+  let kg = 0;
+  for (let a = 0; a < st.length; a++) kg += st[a];
+  return kg;
+};
 export const stockDays = (_s: GameState, site: Site) => stockKg(site) / Math.max(1, site.flow);
 /** Share of the line in use, judged by what the market asks of the plant. */
 export const utilization = (site: Site) => (site.cap > 0 ? Math.min(1.5, site.flow / (site.cap * 1000)) : 0);
@@ -212,16 +219,20 @@ export function stepSales(s: GameState) {
   for (const x of factories) wanted.set(x, 0);
   order.length = 0;
   for (let k = 0; k < s.countries.length; k++) if (s.countries[k].mode !== 'none' && (s.countries[k].i > 0 || s.countries[k].d > 0)) order.push(k);
+  // Which markets have a plant of their own, and how much each wants today: neither changes while
+  // selling, so each is worked out once rather than inside the sort and again in the loop.
+  const own = order.map((k) => hasFactory(s, k));
+  const demand = order.map((k) => demandKg(s, k));
   // A market with its own factory is served from it first. Everyone else shares what is left in
   // proportion, so a shortage thins every shelf instead of emptying the far ones completely.
-  const rank = order.map((_, i) => i).sort((a, b) => (hasFactory(s, order[b]) ? 1 : 0) - (hasFactory(s, order[a]) ? 1 : 0));
+  const rank = order.map((_, i) => i).sort((a, b) => (own[b] ? 1 : 0) - (own[a] ? 1 : 0));
   let ration = -1;
   const tradeCut = relief(s, 'sales', EXEC_EFFECT.trade);
 
   for (const r of rank) {
     const k = order[r];
     const c = s.countries[k];
-    const want = demandKg(s, k);
+    const want = demand[r];
     if (want <= 0) continue;
     if (c.mode === 'license') {
       // The licensee makes and sells it. We only collect.
@@ -231,12 +242,12 @@ export function stepSales(s: GameState) {
       continue;
     }
     const banned = c.banUntil > s.day;
-    const local = hasFactory(s, k);
+    const local = own[r];
     if (!local && ration < 0) {
       let left = 0;
       for (const x of factories) left += stockKg(x);
       let asked = 0;
-      for (const m of order) if (!hasFactory(s, m) && s.countries[m].mode !== 'license') asked += demandKg(s, m);
+      for (let i = 0; i < order.length; i++) if (!own[i] && s.countries[order[i]].mode !== 'license') asked += demand[i];
       ration = asked > 0 ? Math.min(1, left / asked) : 1;
     }
     const sources = factories.filter((x) => (local ? x.country === k : !banned)).sort((a, b) => shippingDays(a.country, k) - shippingDays(b.country, k));

@@ -1,10 +1,12 @@
 // Head office. Time stands still while the chief executive is in the building.
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ROLES } from '../../data/people';
 import { TAB_FEATURE, useStore, type OfficeTab } from '../../game/store';
 import { execOf } from '../../sim/effects';
 import { FEATURE } from '../../sim/unlock';
 import type { ExecRole, GameState } from '../../sim/types';
 import { Icon } from '../Icon';
+import { launchVars } from '../motion';
 import { asset, dateOf, eok } from '../util';
 import { Finance } from './Finance';
 import { Global } from './Global';
@@ -45,24 +47,43 @@ function NavFace({ game, tab }: { game: GameState; tab: (typeof OFFICE_TABS)[num
   );
 }
 
-export function Office({ game, tab }: { game: GameState; tab: OfficeTab }) {
+export function Office({ game, tab, leaving }: { game: GameState; tab: OfficeTab; leaving?: boolean }) {
   const s = useStore();
   const def = OFFICE_TABS.find((x) => x.id === tab) ?? OFFICE_TABS[0];
   const inbox = game.inbox.length;
+  // The company's seal: up to four letters of its name, read top to bottom from the right like a dojang.
+  const seal = [...game.name.replace(/\s/g, '')].slice(0, 4);
+  // The red highlight glides from the old department to the new one instead of jumping.
+  const nav = useRef<HTMLElement>(null);
+  const [glide, setGlide] = useState<{ y: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const on = nav.current?.querySelector<HTMLElement>(':scope > button.on');
+    if (on) setGlide({ y: on.offsetTop, h: on.offsetHeight });
+  }, [tab]);
   return (
-    <div className="office" role="dialog" aria-modal="true" aria-label="본사">
-      <aside className="office-nav">
+    <div className={`office launch ${leaving ? 'leaving' : ''}`} data-tab={tab} style={launchVars()} role="dialog" aria-modal="true" aria-label="본사">
+      <aside className="office-nav" ref={nav}>
+        {glide && <i className="nav-glide" style={{ transform: `translateY(${glide.y}px)`, height: glide.h }} aria-hidden />}
         <div className="office-brand">
-          <small>주식회사</small>
-          <b>{game.name}</b>
-          <em>{dateOf(game.day)}</em>
+          <span className={`brand-seal n${seal.length}`} aria-hidden>
+            {seal.map((c, i) => (
+              <i key={i}>{c}</i>
+            ))}
+          </span>
+          <div>
+            <small>주식회사</small>
+            <b>{game.name}</b>
+            <em>{dateOf(game.day)}</em>
+          </div>
         </div>
         {OFFICE_TABS.map((x) => {
           const open = s.tabOpen(x.id);
           const feature = TAB_FEATURE[x.id];
           return (
-            <button key={x.id} className={`${x.id === tab ? 'on' : ''} ${open ? '' : 'locked'}`} onClick={() => s.openOffice(x.id)} title={open || !feature ? undefined : FEATURE[feature].hint}>
-              <Icon name={open ? x.icon : 'lock'} size="1.4em" />
+            <button key={x.id} data-tab={x.id} className={`${x.id === tab ? 'on' : ''} ${open ? '' : 'locked'}`} onClick={() => s.openOffice(x.id)} title={open || !feature ? undefined : FEATURE[feature].hint}>
+              <span className="nav-ico" aria-hidden>
+                <Icon name={open ? x.icon : 'lock'} />
+              </span>
               <span>{x.label}</span>
               {x.id === 'home' && inbox > 0 && <i className="nav-badge">{inbox}</i>}
               {open && feature && s.fresh.includes(feature) && <i className="nav-new">NEW</i>}
@@ -71,15 +92,27 @@ export function Office({ game, tab }: { game: GameState; tab: OfficeTab }) {
           );
         })}
         <button className="office-back" onClick={() => s.setPanel(null)}>
-          ← 지도로 돌아가기
+          <Icon name="globe" /> 지도로 돌아가기
         </button>
       </aside>
       <main className="office-main">
-        <header className="office-head" style={{ backgroundImage: `linear-gradient(90deg, rgba(6,24,38,.96) 30%, rgba(6,24,38,.4)), url(${asset(`images/moments/${def.image}.webp`)})` }}>
-          <h2>{def.label}</h2>
-          <p>현금 {eok(game.cash)} · 본사에 있는 동안 시간이 멈춰요</p>
+        <header key={`head-${tab}`} className="office-head" data-tab={tab} style={{ backgroundImage: `linear-gradient(90deg, rgba(6,18,28,.97) 26%, rgba(6,18,28,.55) 58%, rgba(6,18,28,.15)), url(${asset(`images/moments/${def.image}.webp`)})` }}>
+          <span className="head-ico" aria-hidden>
+            <Icon name={def.icon} />
+          </span>
+          <div className="head-text">
+            <h2>{def.label}</h2>
+            <p>
+              <span className="head-chip cash">
+                <Icon name="coins" /> 현금 <b>{eok(game.cash)}</b>
+              </span>
+              <span className="head-chip">
+                <i className="pause-mark" aria-hidden /> 본사에 있는 동안 시간이 멈춰요
+              </span>
+            </p>
+          </div>
         </header>
-        <div className="office-body">
+        <div className="office-body" key={`body-${tab}`}>
           {tab === 'home' && <Home game={game} />}
           {tab === 'global' && <Global game={game} />}
           {tab === 'sales' && <Sales game={game} />}

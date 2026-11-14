@@ -337,7 +337,7 @@ export interface BotResult {
 
 const emptyStats = (): BotStats => ({ maxDesk: 0, rounds: 0, listedDay: -1, agms: 0, earnings: 0, raids: 0, strikes: 0, incidents: 0, approved: 0, rejected: 0, hires: 0, skills: 0, spies: 0, caught: 0, cards: 0 });
 
-function run(o: BotOptions, maxDays: number, onYear?: (s: GameState) => void): { s: GameState; stats: BotStats } {
+function run(o: BotOptions, maxDays: number, onYear?: (s: GameState) => void, onDay?: (s: GameState) => void): { s: GameState; stats: BotStats } {
   const s = newGame({ name: '봇', startCountry: countryIndex.get(o.start ?? 'KOR')!, seed: o.seed, difficulty: o.difficulty, origin: o.origin });
   const every = o.thinkEvery ?? 5;
   const stats = emptyStats();
@@ -353,6 +353,8 @@ function run(o: BotOptions, maxDays: number, onYear?: (s: GameState) => void): {
       if (ev.id === 'invested') stats.rounds++;
       if (ev.id === 'listed') stats.listedDay = s.day;
     }
+    // The day's feed is still there for a watcher: what would have reached the screen.
+    onDay?.(s);
     s.feed.length = 0;
     if (onYear && s.day % 360 === 0) onYear(s);
     if (s.status !== 'playing') break;
@@ -364,6 +366,11 @@ function run(o: BotOptions, maxDays: number, onYear?: (s: GameState) => void): {
 
 export function playBotState(o: BotOptions, maxDays = 360 * 30): GameState {
   return run(o, maxDays).s;
+}
+
+/** A game played by the bot with a look at the state after every day (tools/race.ts watches the race with the rivals this way). */
+export function playBotWatching(o: BotOptions, maxDays: number, onDay: (s: GameState) => void): GameState {
+  return run(o, maxDays, undefined, onDay).s;
 }
 
 export function playBot(o: BotOptions, maxDays = 360 * 30): BotResult {

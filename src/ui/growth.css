@@ -50,6 +50,18 @@
 .ticker.rp.ready {
   box-shadow: 0 0 calc(var(--u) * 0.9) rgba(255, 210, 120, 0.45);
 }
+/* Our place on the kimchi sales board: the number pops when it changes, and first place is gold. */
+.ticker.race b {
+  animation: count-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.ticker.race.first {
+  border-color: rgba(255, 210, 120, 0.9);
+  background: linear-gradient(90deg, rgba(72, 50, 10, 0.96), rgba(32, 22, 6, 0.94));
+}
+.ticker.race.first b,
+.ticker.race.first .icon {
+  color: var(--gold);
+}
 @keyframes gem-pop {
   from {
     transform: rotate(45deg) scale(1.9);
@@ -906,7 +918,12 @@
 }
 
 /* ------------------------------------------------------------------ the skill tree */
+/* A star chart in a dark observatory: a gold astrolabe with the skills set into it as medallions. */
 .skilltree {
+  --st-gold: #e8cf98;
+  --st-ink: rgba(4, 9, 15, 0.86);
+  /* The metal of a gold rim: a conic sweep reads as polished metal catching the light. */
+  --st-metal: conic-gradient(from 210deg, #fff4d2, #c99a45, #fbe6ae, #8a6322, #f1d48f, #fff4d2);
   position: fixed;
   inset: 0;
   z-index: 25;
@@ -915,36 +932,55 @@
   font-size: var(--u);
   color: var(--bone);
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 1 L55 16.5 V47.5 L28 63 L1 47.5 V16.5 Z M28 63 V96 M1 47.5 L-27 63 M55 47.5 L83 63' fill='none' stroke='%237fc4e8' stroke-opacity='0.055' stroke-width='1'/%3E%3C/svg%3E"),
-    radial-gradient(ellipse 70% 78% at 42% 52%, #17384f 0%, #0b2032 46%, #050e17 100%);
+    radial-gradient(circle at 23% 31%, rgba(255, 255, 255, 0.6) 0.7px, transparent 1.5px) 0 0 / 173px 151px,
+    radial-gradient(circle at 71% 64%, rgba(206, 226, 255, 0.45) 0.6px, transparent 1.4px) 0 0 / 127px 113px,
+    radial-gradient(circle at 46% 82%, rgba(255, 234, 196, 0.55) 0.9px, transparent 1.9px) 0 0 / 263px 229px,
+    radial-gradient(circle at 12% 58%, rgba(255, 255, 255, 0.35) 0.5px, transparent 1.2px) 0 0 / 89px 97px,
+    radial-gradient(ellipse 55% 65% at 40% 52%, rgba(34, 70, 100, 0.5) 0%, rgba(12, 30, 46, 0.3) 50%, transparent 78%),
+    radial-gradient(ellipse 120% 100% at 40% 45%, #0b1b2a 0%, #060f19 55%, #02060b 100%);
   animation: veil 0.22s ease both;
 }
 .st-top {
+  position: relative;
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 1.4);
-  height: calc(var(--u) * 4.4);
-  padding: 0 calc(var(--u) * 1.2) 0 calc(var(--u) * 1.6);
+  height: calc(var(--u) * 4.6);
+  padding: 0 calc(var(--u) * 1.2) 0 calc(var(--u) * 1.8);
   flex: none;
-  background: linear-gradient(180deg, rgba(4, 14, 24, 0.92), rgba(4, 14, 24, 0.55));
-  border-bottom: 1px solid rgba(132, 205, 232, 0.35);
+  background: linear-gradient(180deg, rgba(3, 8, 14, 0.92), rgba(3, 8, 14, 0.4));
+}
+/* A gold hairline that fades out at both ends. */
+.st-top::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(232, 207, 152, 0.55) 16%, rgba(232, 207, 152, 0.55) 84%, transparent);
 }
 .st-title {
   display: flex;
   align-items: baseline;
-  gap: calc(var(--u) * 1);
+  gap: calc(var(--u) * 1.2);
   margin-right: auto;
   min-width: 0;
 }
 .st-title h2 {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: calc(var(--u) * 2);
-  letter-spacing: 0.03em;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: calc(var(--u) * 1.85);
+  letter-spacing: 0.14em;
   white-space: nowrap;
+  color: transparent;
+  background: linear-gradient(180deg, #fff7de 15%, #e8cf98 55%, #b8893f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 .st-title p {
   font-size: calc(var(--u) * 0.84);
+  letter-spacing: 0.02em;
   color: var(--bone-3);
   white-space: nowrap;
   overflow: hidden;
@@ -954,42 +990,51 @@
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 0.5);
-  height: calc(var(--u) * 2.8);
-  padding: 0 calc(var(--u) * 1.1);
+  height: calc(var(--u) * 2.9);
+  padding: 0 calc(var(--u) * 1.3) 0 calc(var(--u) * 1.1);
   white-space: nowrap;
-  border: 1px solid rgba(140, 200, 255, 0.8);
-  background: linear-gradient(90deg, rgba(14, 40, 78, 0.95), rgba(8, 26, 44, 0.9));
-  clip-path: polygon(calc(var(--u) * 0.7) 0, 100% 0, calc(100% - var(--u) * 0.7) 100%, 0 100%);
+  border: 1px solid rgba(232, 207, 152, 0.42);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(20, 34, 50, 0.94), rgba(6, 13, 21, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 .st-wallet span {
-  font-size: calc(var(--u) * 0.86);
+  font-size: calc(var(--u) * 0.84);
   color: var(--bone-2);
 }
 .st-wallet b {
   font-family: var(--display);
   font-weight: 400;
-  font-size: calc(var(--u) * 1.9);
-  color: #dff6ff;
+  font-size: calc(var(--u) * 1.8);
+  color: #e6f7ff;
   font-variant-numeric: tabular-nums;
   animation: count-pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
 .st-wallet small {
-  margin-left: calc(var(--u) * 0.6);
+  margin-left: calc(var(--u) * 0.5);
   padding-left: calc(var(--u) * 0.8);
-  border-left: 1px solid rgba(140, 200, 255, 0.4);
+  border-left: 1px solid rgba(232, 207, 152, 0.3);
   font-size: calc(var(--u) * 0.8);
   color: var(--bone-3);
 }
 .st-close {
   display: grid;
   place-items: center;
-  width: calc(var(--u) * 2.8);
-  height: calc(var(--u) * 2.8);
-  border: 1px solid var(--hud-line);
-  background: var(--hud);
+  width: calc(var(--u) * 2.9);
+  height: calc(var(--u) * 2.9);
+  border-radius: 50%;
+  color: var(--st-gold);
+  border: 1px solid rgba(232, 207, 152, 0.4);
+  background: rgba(6, 13, 21, 0.85);
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    border-color 0.15s;
 }
 .st-close:hover {
+  color: #fff;
   background: var(--red);
+  border-color: transparent;
 }
 .st-body {
   flex: 1;
@@ -1001,13 +1046,30 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
+.st-wrap.grabbing {
+  cursor: grabbing;
+}
+/* The camera writes the transform: pan, zoom, then the tree's middle onto the origin. */
 .st-stage {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform-origin: center;
+  left: 0;
+  top: 0;
+  display: none;
+  transform-origin: 0 0;
   font-size: 13px;
+  --lpx: 20px;
+}
+/* Shown once the camera has measured the room and sized the name plates. */
+.st-stage.ready {
+  display: block;
+}
+/* While the camera moves the tree slides and scales as one picture; once it stops it is drawn sharp again. */
+.st-stage.moving {
+  will-change: transform;
 }
 .st-lines {
   position: absolute;
@@ -1015,84 +1077,198 @@
   width: 100%;
   height: 100%;
   overflow: visible;
+  pointer-events: none;
 }
-.st-wedge {
-  opacity: 0.065;
+.st-face {
+  fill: rgba(8, 18, 29, 0.55);
 }
 .st-ring {
   fill: none;
-  stroke: rgba(160, 210, 235, 0.11);
-  stroke-width: 1;
-  stroke-dasharray: 2 8;
+  stroke: rgba(232, 207, 152, 0.1);
+  stroke-width: 1.2;
 }
-.st-spoke {
-  stroke: rgba(160, 210, 235, 0.1);
-  stroke-width: 1;
-}
-.st-link {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.11);
-  stroke-width: 2;
+.st-ring.outer {
+  stroke: rgba(232, 207, 152, 0.14);
+  stroke-dasharray: 2 9;
   stroke-linecap: round;
 }
+.st-rim {
+  fill: none;
+  stroke: rgba(232, 207, 152, 0.55);
+  stroke-width: 2;
+}
+.st-rim.inner {
+  stroke: rgba(232, 207, 152, 0.22);
+  stroke-width: 1.2;
+}
+.st-tick {
+  fill: none;
+  stroke: rgba(232, 207, 152, 0.3);
+  stroke-width: 1.4;
+}
+.st-tick.long {
+  stroke: rgba(232, 207, 152, 0.62);
+  stroke-width: 2.2;
+}
+.st-spoke {
+  stroke: rgba(232, 207, 152, 0.12);
+  stroke-width: 1.2;
+}
+.st-jewel {
+  fill: #f1dca6;
+  stroke: #5d4419;
+  stroke-width: 1.5;
+}
+/* Lines still to come are rows of fine dots; the next ones to learn flow; learnt ones are lit gold-cored beams. */
+.st-link {
+  fill: none;
+  stroke: rgba(200, 216, 230, 0.2);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 9;
+}
 .st-link.half {
-  opacity: 0.38;
+  opacity: 0.6;
 }
 .st-link.open {
-  stroke-width: 2.6;
-  opacity: 0.9;
-  stroke-dasharray: 5 8;
-  animation: st-flow 0.9s linear infinite;
+  stroke-width: 3;
+  opacity: 0.95;
+  stroke-dasharray: 7 10;
+  animation: st-flow 1s linear infinite;
 }
-.st-link.done {
-  stroke-width: 3.6;
+/* The flowing dashes repaint every frame; on a layer of their own they leave the rest of the tree alone. */
+.st-flowing {
+  will-change: transform;
+}
+.st-lit .st-link,
+.st-lit .st-glow {
+  stroke: inherit;
+}
+/* A soft glow under each learnt line, in place of a blur filter. */
+.st-glow {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+  opacity: 0.2;
+}
+.st-glow.wide {
+  stroke-width: 22;
+  opacity: 0.07;
+}
+.st-lit .st-link.done {
+  stroke-width: 3.8;
+  stroke-dasharray: none;
+}
+.st-core-line {
+  fill: none;
+  stroke: rgba(255, 249, 232, 0.72);
+  stroke-width: 1.1;
+  stroke-linecap: round;
 }
 @keyframes st-flow {
   to {
-    stroke-dashoffset: -26;
+    stroke-dashoffset: -34;
   }
 }
 
+/* Without a graphics card every pixel is drawn on the CPU, and there the dial's engraving (the big soft
+   fills, the long hairline rings and ticks, the glow under each learnt line) cost more than the whole
+   rest of the tree. Such machines (see engine.ts) get the medallions and their lines on a plain face. */
+.lite .st-ring,
+.lite .st-tick,
+.lite .st-face,
+.lite .st-lines [fill^='url'],
+.lite .st-glow {
+  display: none;
+}
+/* The same machines draw soft shadows and the starry sky pixel by pixel too, and redrew the whole
+   layer of flowing dashes on every frame. */
+.lite .skilltree {
+  background: radial-gradient(ellipse 120% 100% at 40% 45%, #0b1b2a 0%, #060f19 55%, #02060b 100%);
+}
+.lite .skilltree *,
+.lite .skilltree *::before,
+.lite .skilltree *::after {
+  text-shadow: none !important;
+  box-shadow: none !important;
+}
+.lite .st-link.open,
+.lite .st-dial,
+.lite .st-node.cap::before {
+  animation: none;
+}
+
+/* The cabbage kimchi in the middle, ringed by a slowly turning dial. */
 .st-root {
   position: absolute;
-  width: 100px;
-  height: 100px;
-  margin: -50px 0 0 -50px;
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1);
   border-radius: 50%;
   z-index: 2;
 }
-.st-root span {
+.st-dial {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 220px;
+  height: 220px;
+  margin: -110px 0 0 -110px;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: rgba(232, 207, 152, 0.55);
+  stroke-width: 1.2;
+  animation: st-orbit 160s linear infinite;
+}
+.st-dial .faint {
+  stroke: rgba(232, 207, 152, 0.2);
+}
+.st-root-disc {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
   overflow: hidden;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 30%, #ffc2bc 0%, #e02a3d 52%, #5a0710 100%);
-  border: 3px solid var(--gold);
-  box-shadow: 0 0 0 6px rgba(255, 224, 138, 0.16), 0 0 38px rgba(255, 80, 90, 0.65);
-  transition: transform 0.14s;
+  border: 4px solid transparent;
+  background:
+    radial-gradient(circle at 42% 30%, #ffc6bd 0%, #e2323f 48%, #64101a 100%) padding-box,
+    var(--st-metal) border-box;
+  box-shadow:
+    0 0 0 7px rgba(4, 9, 15, 0.85),
+    0 0 0 8.5px rgba(232, 207, 152, 0.45),
+    0 0 50px rgba(255, 86, 86, 0.5),
+    0 10px 26px rgba(0, 0, 0, 0.6);
+  transition: scale 0.18s var(--ease-out);
 }
-.st-root:hover span {
-  transform: scale(1.05);
+.st-root:hover .st-root-disc {
+  scale: 1.05;
 }
-.st-root.sel span {
-  box-shadow: 0 0 0 3px #fff, 0 0 0 8px rgba(255, 224, 138, 0.2), 0 0 38px rgba(255, 80, 90, 0.65);
+.st-root.sel .st-root-disc {
+  box-shadow:
+    0 0 0 7px rgba(4, 9, 15, 0.85),
+    0 0 0 9.5px #fff,
+    0 0 50px rgba(255, 86, 86, 0.55),
+    0 10px 26px rgba(0, 0, 0, 0.6);
 }
 .st-root img {
-  width: 86%;
+  width: 88%;
 }
 .st-root b {
   position: absolute;
   left: 50%;
-  top: calc(100% + 7px);
+  top: calc(100% + 20px);
   transform: translateX(-50%);
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 17px;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: calc(var(--lpx) * 1.1);
+  letter-spacing: 0.1em;
   white-space: nowrap;
-  color: #fff;
-  text-shadow: 0 2px 5px #000, 0 0 12px #000;
+  color: #fff1d0;
+  text-shadow:
+    0 2px 6px #000,
+    0 0 16px rgba(0, 0, 0, 0.9);
 }
 
 .st-node {
@@ -1106,70 +1282,124 @@
 .st-node:focus-visible {
   outline: none;
 }
+/* A medallion: dark enamel in a metal rim, set into the dial with a thin shadow ring. */
 .st-disc {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
   border-radius: 50%;
-  color: rgba(255, 255, 255, 0.3);
-  background: radial-gradient(circle at 36% 30%, #24455e 0%, #0d2233 62%, #071521 100%);
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
-  transition: transform 0.14s ease, box-shadow 0.2s, border-color 0.2s;
+  color: rgba(214, 226, 236, 0.3);
+  border: 3px solid transparent;
+  background:
+    radial-gradient(circle at 50% 30%, #1b3043 0%, #0c1a27 58%, #060d15 100%) padding-box,
+    linear-gradient(165deg, #50626f 0%, #1b2632 50%, #3b4a57 100%) border-box;
+  box-shadow:
+    0 0 0 4px var(--st-ink),
+    0 6px 14px rgba(0, 0, 0, 0.55);
+  transition:
+    scale 0.16s var(--ease-out),
+    box-shadow 0.2s;
+}
+/* An engraved hairline just inside the rim, and the light falling on the top of the enamel. */
+.st-disc::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), transparent 46%);
+  pointer-events: none;
 }
 .st-node:hover .st-disc,
 .st-node:focus-visible .st-disc {
-  transform: scale(1.1);
-}
-.st-node.locked .st-disc {
-  background: radial-gradient(circle at 36% 30%, #1a2c3a 0%, #0a1824 70%);
+  scale: 1.08;
 }
 .st-node.open .st-disc {
-  color: #d5e3ec;
-  border-color: color-mix(in srgb, var(--b) 62%, #0a1824);
+  color: #d3e1ea;
+  background:
+    radial-gradient(circle at 50% 30%, #1f394d 0%, #0e2030 58%, #07111b 100%) padding-box,
+    linear-gradient(165deg, color-mix(in srgb, var(--b) 75%, #fff) 0%, color-mix(in srgb, var(--b) 40%, #0a1520) 55%, color-mix(in srgb, var(--b) 65%, #fff) 100%) border-box;
 }
 .st-node.ready .st-disc {
   color: #fff;
-  border-color: var(--b);
-  animation: st-pulse 1.7s ease-in-out infinite;
+  background:
+    radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--b) 30%, #1f3a4f) 0%, #0e2030 62%, #07111b 100%) padding-box,
+    var(--st-metal) border-box;
+  box-shadow:
+    0 0 0 4px var(--st-ink),
+    0 6px 14px rgba(0, 0, 0, 0.55),
+    0 0 24px color-mix(in srgb, var(--b) 55%, transparent);
+}
+/* The pulse is a ready-made glow that only fades and grows, which the compositor does without repainting. */
+.st-node.ready .st-disc::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--b) 45%, transparent),
+    0 0 26px color-mix(in srgb, var(--b) 85%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: st-pulse 1.8s ease-in-out infinite;
 }
 @keyframes st-pulse {
-  0%,
-  100% {
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55), 0 0 0 0 color-mix(in srgb, var(--b) 60%, transparent), 0 0 12px color-mix(in srgb, var(--b) 45%, transparent);
-  }
   50% {
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55), 0 0 0 7px color-mix(in srgb, var(--b) 0%, transparent), 0 0 24px color-mix(in srgb, var(--b) 85%, transparent);
+    opacity: 1;
+    transform: scale(1.1);
   }
 }
 .st-node.done .st-disc {
   color: #fff;
-  background: radial-gradient(circle at 36% 28%, color-mix(in srgb, var(--b) 55%, #fff) 0%, var(--b) 46%, color-mix(in srgb, var(--b) 48%, #000) 100%);
-  border-color: rgba(255, 255, 255, 0.75);
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5), 0 0 18px color-mix(in srgb, var(--b) 70%, transparent);
+  background:
+    radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--b) 55%, #fff) 0%, var(--b) 46%, color-mix(in srgb, var(--b) 40%, #000) 100%) padding-box,
+    var(--st-metal) border-box;
+  box-shadow:
+    0 0 0 4px var(--st-ink),
+    0 0 0 5.5px rgba(232, 207, 152, 0.42),
+    0 6px 14px rgba(0, 0, 0, 0.5),
+    0 0 32px color-mix(in srgb, var(--b) 60%, transparent);
 }
 .st-node.done .st-disc .icon {
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
 }
+/* Capstones: a bigger medallion on a gold diamond, inside a slowly turning ring. */
 .st-node.cap .st-disc {
-  border-width: 3px;
+  border-width: 4px;
+}
+.st-frame {
+  position: absolute;
+  inset: calc(var(--r) * 0.08);
+  border-radius: 7px;
+  rotate: 45deg;
+  border: 1.5px solid rgba(232, 207, 152, 0.45);
+  background: linear-gradient(135deg, rgba(232, 207, 152, 0.16), rgba(4, 9, 15, 0.7) 62%);
+  box-shadow: 0 0 0 4px rgba(4, 9, 15, 0.55);
+  pointer-events: none;
+}
+.st-node.cap.done .st-frame {
+  border-color: rgba(255, 236, 190, 0.9);
+  background: linear-gradient(135deg, #fbe6ae, #a97c32 60%, #f1d48f);
+}
+.st-node.cap.locked .st-frame {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(4, 9, 15, 0.7);
 }
 .st-node.cap::before {
   content: '';
   position: absolute;
-  inset: -7px;
+  inset: -18px;
   border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--b) 55%, transparent);
-  border-left-color: transparent;
-  border-right-color: transparent;
-  animation: st-orbit 9s linear infinite;
+  border: 1.5px dashed color-mix(in srgb, var(--b) 60%, transparent);
+  pointer-events: none;
+  animation: st-orbit 30s linear infinite;
 }
 .st-node.cap.locked::before {
-  border-color: rgba(255, 255, 255, 0.14);
-  border-left-color: transparent;
-  border-right-color: transparent;
+  border-color: rgba(255, 255, 255, 0.12);
 }
+/* Turned with transform rather than the rotate property: the browser runs a transform animation of
+   the dial's svg on the compositor, but redid the page's layers on the main thread every frame for rotate. */
 @keyframes st-orbit {
   to {
     transform: rotate(360deg);
@@ -1177,7 +1407,7 @@
 }
 .st-node.sel .st-disc {
   outline: 2px solid #fff;
-  outline-offset: 3px;
+  outline-offset: 6px;
 }
 .st-node.just .st-disc {
   animation: st-burst 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both;
@@ -1187,7 +1417,7 @@
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 3px solid var(--b);
+  border: 3px solid var(--st-gold);
   animation: st-wave 0.9s ease-out both;
 }
 @keyframes st-burst {
@@ -1206,157 +1436,264 @@
     opacity: 0;
   }
 }
+/* A gold seal once learnt, a dark padlock while locked. */
 .st-check,
 .st-lock {
   position: absolute;
-  right: -3px;
-  bottom: -3px;
+  right: calc(var(--r) * -0.1);
+  bottom: calc(var(--r) * -0.1);
   display: grid;
   place-items: center;
-  width: 19px;
-  height: 19px;
+  width: calc(var(--r) * 0.62);
+  height: calc(var(--r) * 0.62);
   border-radius: 50%;
   font-style: normal;
-  font-size: 12px;
+  font-size: calc(var(--r) * 0.38);
   font-weight: 700;
+  z-index: 1;
 }
 .st-check {
-  color: #04160f;
-  background: #fff;
-  box-shadow: 0 0 0 2px var(--b);
+  color: #3b2706;
+  background: radial-gradient(circle at 40% 30%, #fff6da, #e3c27a 60%, #a57a30);
+  box-shadow:
+    0 0 0 2.5px var(--st-ink),
+    0 2px 6px rgba(0, 0, 0, 0.5);
 }
 .st-lock {
-  color: #8ba0ad;
-  background: #0a1824;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #8296a5;
+  background: #08121c;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.16);
 }
+/* Name plates: small dark lozenges with a gold hairline, sized for the whole-tree view. */
 .st-label {
   position: absolute;
   white-space: nowrap;
   pointer-events: none;
-  font-size: 13.5px;
+  font-size: var(--lpx);
   font-weight: 500;
   line-height: 1.2;
-  color: #c9d8e2;
-  text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.01em;
+  padding: 0.2em 0.62em 0.22em;
+  border-radius: 999px;
+  color: #cddae3;
+  background: rgba(5, 11, 18, 0.76);
+  border: 1px solid rgba(232, 207, 152, 0.14);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
 }
 .st-node.below .st-label {
   left: 50%;
-  top: calc(100% + 5px);
+  top: calc(100% + 12px);
   transform: translateX(-50%);
 }
 .st-node.right .st-label {
-  left: calc(100% + 9px);
+  left: calc(100% + 14px);
   top: 50%;
   transform: translateY(-50%);
 }
 .st-node.left .st-label {
-  right: calc(100% + 9px);
+  right: calc(100% + 14px);
   top: 50%;
   transform: translateY(-50%);
 }
-.st-node.done .st-label {
+.st-node.cap.below .st-label {
+  top: calc(100% + 22px);
+}
+.st-node.cap.right .st-label {
+  left: calc(100% + 24px);
+}
+.st-node.cap.left .st-label {
+  right: calc(100% + 24px);
+}
+.st-node.ready .st-label {
   color: #fff;
+  border-color: rgba(232, 207, 152, 0.42);
+}
+.st-node.done .st-label {
+  color: #fff1d2;
   font-weight: 700;
+  background: rgba(24, 18, 8, 0.8);
+  border-color: rgba(232, 207, 152, 0.55);
 }
 .st-node.locked .st-label {
-  color: #6f8696;
+  color: #71879a;
+  background: rgba(5, 11, 18, 0.55);
+  border-color: rgba(255, 255, 255, 0.05);
+  box-shadow: none;
 }
-/* What it costs, on the rim of the medallion like a price tag. */
+.st-node.sel .st-label,
+.st-node:hover .st-label {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.85);
+}
+/* What it costs, a small gem badge on the shoulder of the medallion. */
 .st-cost {
   position: absolute;
-  right: -9px;
-  top: -7px;
-  min-width: 22px;
-  padding: 0 5px;
-  border-radius: 10px;
+  right: calc(var(--r) * -0.42);
+  top: calc(var(--r) * -0.2);
+  display: flex;
+  align-items: center;
+  gap: 0.32em;
+  padding: 0.12em 0.55em 0.12em 0.45em;
+  border-radius: 999px;
   font-style: normal;
-  font-size: 12px;
+  font-size: calc(var(--lpx) * 0.74);
   font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-  color: #bfe8ff;
-  background: rgba(4, 16, 30, 0.94);
-  border: 1px solid rgba(140, 200, 255, 0.5);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  color: #cfeaff;
+  background: linear-gradient(180deg, #10233a, #060e17);
+  border: 1px solid rgba(140, 200, 255, 0.45);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
   z-index: 1;
 }
+.st-cost::before {
+  content: '';
+  flex: none;
+  width: 0.6em;
+  height: 0.6em;
+  rotate: 45deg;
+  border-radius: 0.1em;
+  background: linear-gradient(135deg, var(--gem-1), var(--gem-2) 50%, var(--gem-3));
+}
 .st-node.ready .st-cost {
-  color: #201400;
-  background: linear-gradient(180deg, var(--gold), var(--gold-2));
-  border-color: #fff3c9;
+  color: #2a1b02;
+  background: linear-gradient(180deg, #fff1c6, #e0b85e);
+  border-color: #fff4d6;
 }
 .st-node.locked .st-cost {
-  color: #6f8696;
-  border-color: rgba(255, 255, 255, 0.16);
+  color: #6c8191;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+.st-node.locked .st-cost::before {
+  background: #3a4b59;
 }
 
+/* Each branch's name, engraved in the open space near the rim of its slice. */
 .st-branch {
   position: absolute;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  width: max-content;
-  pointer-events: none;
-}
-.st-branch.right {
-  transform: translateX(-100%);
-  align-items: flex-end;
-}
-.st-branch.center {
-  transform: translateX(-50%);
   align-items: center;
+  gap: calc(var(--lpx) * 0.3);
+  width: max-content;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
 }
 .st-branch-name {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-family: var(--display);
-  font-size: 25px;
+  gap: 0.35em;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: calc(var(--lpx) * 1.4);
   line-height: 1.1;
+  letter-spacing: 0.08em;
+  color: color-mix(in srgb, var(--b) 70%, #fff);
+  text-shadow:
+    0 0 22px color-mix(in srgb, var(--b) 50%, transparent),
+    0 2px 6px rgba(0, 0, 0, 0.9);
+}
+.st-branch-name .icon {
   color: var(--b);
-  text-shadow: 0 0 20px color-mix(in srgb, var(--b) 55%, transparent), 0 2px 4px rgba(0, 0, 0, 0.8);
 }
 .st-branch small {
-  font-size: 13px;
-  color: #9db1bf;
+  font-size: calc(var(--lpx) * 0.8);
+  letter-spacing: 0.04em;
+  color: #9fb3c2;
+  text-shadow: 0 1px 4px #000;
 }
 .st-branch-bar {
   display: flex;
-  gap: 3px;
+  gap: calc(var(--lpx) * 0.26);
+  margin-top: calc(var(--lpx) * 0.12);
 }
 .st-branch-bar i {
-  width: 11px;
-  height: 5px;
-  background: rgba(255, 255, 255, 0.14);
-  transform: skewX(-20deg);
+  width: calc(var(--lpx) * 0.4);
+  height: calc(var(--lpx) * 0.4);
+  rotate: 45deg;
+  border: 1px solid rgba(232, 207, 152, 0.35);
+  background: rgba(5, 11, 18, 0.6);
 }
 .st-branch-bar i.on {
   background: var(--b);
-  box-shadow: 0 0 7px var(--b);
+  border-color: color-mix(in srgb, var(--b) 45%, #fff);
+  box-shadow: 0 0 8px var(--b);
 }
 
+/* Zoom buttons, in a small glass pill at the corner of the chart. */
+.st-zoom {
+  position: absolute;
+  left: calc(var(--u) * 1.2);
+  bottom: calc(var(--u) * 1.1);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  cursor: default;
+  background: rgba(5, 11, 18, 0.84);
+  border: 1px solid rgba(232, 207, 152, 0.3);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+.st-zoom button {
+  display: grid;
+  place-items: center;
+  min-width: calc(var(--u) * 2.2);
+  height: calc(var(--u) * 2.2);
+  padding: 0 calc(var(--u) * 0.65);
+  border-radius: 999px;
+  font-size: calc(var(--u) * 0.82);
+  font-weight: 700;
+  color: #ecdfc2;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.st-zoom button:hover {
+  color: #fff;
+  background: rgba(232, 207, 152, 0.16);
+}
+.st-zoom svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.st-hint {
+  padding: 0 calc(var(--u) * 0.8) 0 calc(var(--u) * 0.45);
+  font-size: calc(var(--u) * 0.74);
+  color: var(--bone-3);
+  white-space: nowrap;
+}
+
+/* The card on the right: smoked glass with gold hairlines. */
 .st-side {
   display: flex;
   flex-direction: column;
   width: calc(var(--u) * 23.5);
   flex: none;
-  background: rgba(4, 14, 24, 0.86);
-  border-left: 1px solid rgba(132, 205, 232, 0.35);
+  background: linear-gradient(180deg, rgba(9, 18, 28, 0.92), rgba(4, 9, 15, 0.95));
+  border-left: 1px solid rgba(232, 207, 152, 0.24);
+  box-shadow: -18px 0 40px rgba(0, 0, 0, 0.35);
 }
 .st-card {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 0.55);
-  padding: calc(var(--u) * 1.2) calc(var(--u) * 1.3);
+  gap: calc(var(--u) * 0.6);
+  padding: calc(var(--u) * 1.4) calc(var(--u) * 1.4) calc(var(--u) * 1.2);
   overflow-y: auto;
   --b: var(--gold);
 }
 .st-card-head {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 0.9);
+  gap: calc(var(--u) * 1);
+  padding-bottom: calc(var(--u) * 0.9);
+  border-bottom: 1px solid rgba(232, 207, 152, 0.16);
 }
 .st-medal {
   display: grid;
@@ -1366,39 +1703,52 @@
   flex: none;
   border-radius: 50%;
   color: #fff;
-  background: radial-gradient(circle at 36% 28%, color-mix(in srgb, var(--b) 45%, #fff) 0%, var(--b) 46%, color-mix(in srgb, var(--b) 42%, #000) 100%);
-  border: 2px solid rgba(255, 255, 255, 0.7);
-  box-shadow: 0 0 calc(var(--u) * 1.3) color-mix(in srgb, var(--b) 60%, transparent);
+  border: 3px solid transparent;
+  background:
+    radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--b) 50%, #fff) 0%, var(--b) 46%, color-mix(in srgb, var(--b) 40%, #000) 100%) padding-box,
+    conic-gradient(from 210deg, #fff4d2, #c99a45, #fbe6ae, #8a6322, #f1d48f, #fff4d2) border-box;
+  box-shadow:
+    0 0 0 3px rgba(4, 9, 15, 0.9),
+    0 0 calc(var(--u) * 1.4) color-mix(in srgb, var(--b) 55%, transparent);
 }
 .st-card.locked .st-medal,
 .st-card.open .st-medal {
   color: #d5e3ec;
-  background: radial-gradient(circle at 36% 30%, #24455e 0%, #0d2233 62%, #071521 100%);
-  border-color: color-mix(in srgb, var(--b) 70%, #0a1824);
-  box-shadow: none;
+  background:
+    radial-gradient(circle at 50% 30%, #1f394d 0%, #0e2030 58%, #07111b 100%) padding-box,
+    linear-gradient(165deg, color-mix(in srgb, var(--b) 75%, #fff) 0%, color-mix(in srgb, var(--b) 40%, #0a1520) 55%, color-mix(in srgb, var(--b) 65%, #fff) 100%) border-box;
+  box-shadow: 0 0 0 3px rgba(4, 9, 15, 0.9);
 }
 .st-card.ready .st-medal {
-  box-shadow: 0 0 calc(var(--u) * 1.6) color-mix(in srgb, var(--b) 80%, transparent);
+  box-shadow:
+    0 0 0 3px rgba(4, 9, 15, 0.9),
+    0 0 calc(var(--u) * 1.8) color-mix(in srgb, var(--b) 80%, transparent);
+}
+.st-medal.cap {
+  border-radius: 22%;
 }
 .st-medal.root {
   overflow: hidden;
-  background: radial-gradient(circle at 40% 30%, #ffc2bc 0%, #e02a3d 52%, #5a0710 100%);
-  border-color: var(--gold);
+  background:
+    radial-gradient(circle at 42% 30%, #ffc6bd 0%, #e2323f 48%, #64101a 100%) padding-box,
+    conic-gradient(from 210deg, #fff4d2, #c99a45, #fbe6ae, #8a6322, #f1d48f, #fff4d2) border-box;
 }
 .st-medal.root img {
-  width: 86%;
+  width: 88%;
 }
 .st-tag {
-  font-size: calc(var(--u) * 0.76);
+  font-size: calc(var(--u) * 0.74);
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
   color: var(--b);
 }
 .st-card h3 {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: calc(var(--u) * 1.55);
-  line-height: 1.2;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: calc(var(--u) * 1.5);
+  line-height: 1.25;
+  letter-spacing: 0.03em;
+  color: #fbf3e2;
 }
 .st-card-head small {
   font-size: calc(var(--u) * 0.82);
@@ -1412,57 +1762,73 @@
 }
 .st-desc {
   font-size: calc(var(--u) * 0.94);
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--bone-2);
 }
+/* Section headings in spaced small capitals, each trailing a fading gold rule. */
 .st-card h4 {
-  margin-top: calc(var(--u) * 0.4);
-  font-size: calc(var(--u) * 0.78);
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  margin-top: calc(var(--u) * 0.5);
+  font-size: calc(var(--u) * 0.76);
   font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--bone-3);
+  letter-spacing: 0.12em;
+  color: #cdb784;
+}
+.st-card h4::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(232, 207, 152, 0.35), transparent);
 }
 .st-effects {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 0.28);
+  gap: calc(var(--u) * 0.3);
 }
 .st-effects li {
   position: relative;
-  padding: calc(var(--u) * 0.32) calc(var(--u) * 0.6) calc(var(--u) * 0.32) calc(var(--u) * 1.5);
+  padding: calc(var(--u) * 0.36) calc(var(--u) * 0.7) calc(var(--u) * 0.36) calc(var(--u) * 1.6);
   font-size: calc(var(--u) * 0.92);
   font-weight: 500;
   color: #fff;
-  background: color-mix(in srgb, var(--b) 11%, transparent);
-  border-left: 2px solid var(--b);
+  border-radius: calc(var(--u) * 0.3);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--b) 16%, transparent), color-mix(in srgb, var(--b) 4%, transparent));
+  border: 1px solid color-mix(in srgb, var(--b) 22%, transparent);
 }
 .st-effects li::before {
   content: '';
   position: absolute;
-  left: calc(var(--u) * 0.6);
+  left: calc(var(--u) * 0.65);
   top: 0.85em;
-  width: 0.4em;
-  height: 0.4em;
+  width: 0.42em;
+  height: 0.42em;
   transform: rotate(45deg);
   background: var(--b);
+  box-shadow: 0 0 6px var(--b);
 }
 .st-needs {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--u) * 0.3);
+  gap: calc(var(--u) * 0.32);
 }
 .st-needs button {
   display: flex;
   align-items: center;
   gap: 0.4em;
-  padding: calc(var(--u) * 0.18) calc(var(--u) * 0.6);
+  padding: calc(var(--u) * 0.2) calc(var(--u) * 0.7);
   font-size: calc(var(--u) * 0.84);
   color: var(--bone-2);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(232, 207, 152, 0.2);
   border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02);
+  transition:
+    border-color 0.15s,
+    color 0.15s;
 }
 .st-needs button:hover {
-  border-color: #fff;
+  border-color: var(--st-gold);
   color: #fff;
 }
 .st-needs i {
@@ -1481,10 +1847,10 @@
 .st-buy {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 0.45);
+  gap: calc(var(--u) * 0.5);
   margin-top: auto;
-  padding-top: calc(var(--u) * 0.8);
-  border-top: 1px solid rgba(132, 205, 232, 0.25);
+  padding-top: calc(var(--u) * 0.9);
+  border-top: 1px solid rgba(232, 207, 152, 0.18);
 }
 .st-price {
   display: flex;
@@ -1503,7 +1869,7 @@
   font-family: var(--display);
   font-weight: 400;
   font-size: calc(var(--u) * 1.5);
-  color: #dff6ff;
+  color: #e6f7ff;
 }
 .st-price .icon {
   color: var(--gold);
@@ -1518,26 +1884,30 @@
   color: var(--bone-3);
 }
 .st-learn {
-  height: calc(var(--u) * 3);
+  position: relative;
+  overflow: hidden;
+  height: calc(var(--u) * 3.1);
   font-family: var(--display);
   font-size: calc(var(--u) * 1.35);
-  letter-spacing: 0.06em;
-  color: #201400;
-  background: linear-gradient(180deg, #ffe7ad 0%, var(--gold-2) 100%);
-  border: 1px solid #fff3c9;
-  clip-path: polygon(0 0, calc(100% - var(--u) * 0.8) 0, 100% calc(var(--u) * 0.8), 100% 100%, calc(var(--u) * 0.8) 100%, 0 calc(100% - var(--u) * 0.8));
-  transition: filter 0.14s, transform 0.1s;
+  letter-spacing: 0.1em;
+  color: #2a1a02;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff3cf 0%, #edc977 48%, #c8963c 100%);
+  border: 1px solid #fff4d6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 0 0 3px rgba(4, 9, 15, 0.9),
+    0 0 0 4px rgba(232, 207, 152, 0.4),
+    0 8px 20px rgba(0, 0, 0, 0.4);
 }
 .st-learn:hover:not(:disabled) {
-  filter: brightness(1.12);
-}
-.st-learn:active:not(:disabled) {
-  transform: translateY(1px);
+  filter: brightness(1.1);
 }
 .st-learn:disabled {
   color: #7f8f9b;
-  background: #1a2c3a;
-  border-color: rgba(255, 255, 255, 0.14);
+  background: #142230;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: none;
 }
 .st-block {
   font-size: calc(var(--u) * 0.84);
@@ -1549,6 +1919,7 @@
   font-size: calc(var(--u) * 0.84);
   color: var(--bone-3);
   text-decoration: underline;
+  text-decoration-color: rgba(232, 207, 152, 0.4);
   text-underline-offset: 3px;
 }
 .st-back:hover {
@@ -1557,17 +1928,20 @@
 .st-income {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  background: rgba(132, 205, 232, 0.18);
-  border: 1px solid rgba(132, 205, 232, 0.25);
+  overflow: hidden;
+  border-radius: calc(var(--u) * 0.45);
+  border: 1px solid rgba(232, 207, 152, 0.2);
 }
 .st-income div {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: calc(var(--u) * 0.6);
-  padding: calc(var(--u) * 0.4) calc(var(--u) * 0.7);
-  background: rgba(4, 14, 24, 0.92);
+  padding: calc(var(--u) * 0.48) calc(var(--u) * 0.8);
+  background: rgba(255, 255, 255, 0.025);
+}
+.st-income div + div {
+  border-top: 1px solid rgba(232, 207, 152, 0.1);
 }
 .st-income dt {
   font-size: calc(var(--u) * 0.84);
@@ -1580,21 +1954,21 @@
   font-size: calc(var(--u) * 0.92);
 }
 .st-mini {
-  padding: calc(var(--u) * 0.1) calc(var(--u) * 0.6);
+  padding: calc(var(--u) * 0.12) calc(var(--u) * 0.7);
   font-size: calc(var(--u) * 0.78);
   font-weight: 700;
-  color: #201400;
-  background: linear-gradient(180deg, var(--gold), var(--gold-2));
+  color: #2a1a02;
+  background: linear-gradient(180deg, #fff1c6, #e0b85e);
   border-radius: 999px;
 }
 .st-mini:disabled {
   color: #7f8f9b;
-  background: #1a2c3a;
+  background: #142230;
 }
 .st-sources {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 0.3);
+  gap: calc(var(--u) * 0.32);
 }
 .st-sources li {
   display: grid;
@@ -1605,86 +1979,98 @@
   color: var(--bone-2);
 }
 .st-sources i {
-  height: calc(var(--u) * 0.5);
-  background: rgba(255, 255, 255, 0.1);
+  height: calc(var(--u) * 0.42);
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
 }
 .st-sources i b {
   display: block;
   height: 100%;
+  border-radius: 999px;
   background: linear-gradient(90deg, var(--gem-2), var(--gem-1));
 }
 .st-sources em {
   font-style: normal;
   font-weight: 700;
   text-align: right;
-  color: #dff6ff;
+  color: #e6f7ff;
   font-variant-numeric: tabular-nums;
 }
 .st-ready {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 0.25);
+  gap: calc(var(--u) * 0.28);
 }
 .st-ready button {
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 0.6);
   width: 100%;
-  padding: calc(var(--u) * 0.35) calc(var(--u) * 0.7);
+  padding: calc(var(--u) * 0.4) calc(var(--u) * 0.8);
   font-size: calc(var(--u) * 0.9);
   text-align: left;
-  background: color-mix(in srgb, var(--b) 10%, transparent);
-  border-left: 2px solid var(--b);
+  border-radius: calc(var(--u) * 0.3);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--b) 14%, transparent), transparent);
+  border: 1px solid color-mix(in srgb, var(--b) 24%, transparent);
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
 }
 .st-ready button:hover {
-  background: color-mix(in srgb, var(--b) 24%, transparent);
+  background-color: color-mix(in srgb, var(--b) 18%, transparent);
+  border-color: color-mix(in srgb, var(--b) 60%, transparent);
 }
 .st-ready .icon {
   color: var(--b);
 }
-.st-ready span {
+/* The name, not the icon (an icon is a span too, and taking half the row pushed every name to the middle). */
+.st-ready span:not(.icon) {
   flex: 1;
   text-align: left;
 }
 .st-ready em {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
   font-style: normal;
   font-weight: 700;
   color: var(--gold);
 }
 .st-note {
   font-size: calc(var(--u) * 0.8);
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--bone-3);
 }
 .st-legend {
   display: flex;
   justify-content: space-between;
   gap: calc(var(--u) * 0.4);
-  padding: calc(var(--u) * 0.6) calc(var(--u) * 1.3);
+  padding: calc(var(--u) * 0.7) calc(var(--u) * 1.4);
   flex: none;
   font-size: calc(var(--u) * 0.74);
   color: var(--bone-3);
-  border-top: 1px solid rgba(132, 205, 232, 0.2);
+  border-top: 1px solid rgba(232, 207, 152, 0.16);
 }
 .st-legend li {
   display: flex;
   align-items: center;
-  gap: 0.4em;
+  gap: 0.45em;
   white-space: nowrap;
 }
 .st-legend i {
-  width: 0.9em;
-  height: 0.9em;
+  width: 0.95em;
+  height: 0.95em;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.18);
-  background: #0d2233;
+  border: 2px solid #46576a;
+  background: #0d1c2a;
 }
 .st-legend .done {
-  background: var(--bone);
-  border-color: #fff;
+  border-color: #e3c27a;
+  background: radial-gradient(circle at 40% 30%, #fff, #ff7a7a 60%, #a3202c);
 }
 .st-legend .ready {
-  border-color: var(--gold);
+  border-color: #e3c27a;
   box-shadow: 0 0 6px var(--gold);
 }
 .st-legend .open {

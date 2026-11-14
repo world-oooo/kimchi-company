@@ -10,9 +10,10 @@ import { chance, normal, pick, random, range } from './rng';
 import { pushDoc } from './desk';
 import { gainRp } from './skills';
 import type { AgmItem, AgmResult, DirectorKind, Doc, GameState, Holder } from './types';
+import { grouped } from '../data/korean';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-const eok = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(1)}조` : `${Math.round(v).toLocaleString('ko-KR')}억`);
+const eok = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(1)}조` : `${grouped(Math.round(v))}억`);
 
 // ---------------------------------------------------------------------------------------------
 // The register
@@ -113,7 +114,7 @@ export function stepStock(s: GameState) {
   for (const mark of EQUITY.marks) {
     if (e.mark < mark && e.price >= mark) {
       e.mark = mark;
-      pushNews(s, `${s.name} 주가 ${(mark / 10000).toLocaleString('ko-KR')}만 원 돌파`, 1);
+      pushNews(s, `${s.name} 주가 ${grouped(mark / 10000)}만 원 돌파`, 1);
       s.feed.push({ t: 'stock', up: true });
     }
   }
@@ -139,7 +140,7 @@ export function stepStock(s: GameState) {
     if (opinion !== e.opinion) {
       e.opinion = opinion;
       e.opinionDay = s.day;
-      pushNews(s, `증권가, ${s.name} 투자의견 '${OPINIONS[opinion]}'. 목표주가 ${(Math.round((e.price * (opinion >= 3 ? 1.25 : 0.9)) / 100) * 100).toLocaleString('ko-KR')}원`, 1);
+      pushNews(s, `증권가, ${s.name} 투자의견 '${OPINIONS[opinion]}'. 목표주가 ${grouped(Math.round((e.price * (opinion >= 3 ? 1.25 : 0.9)) / 100) * 100)}원`, 1);
     }
   }
 }
@@ -298,7 +299,7 @@ export function listShares(s: GameState, doc: Doc, size: number) {
   for (let i = e.board.filter((d) => d.kind === 'outside').length; i < 2; i++) addDirector(s, 'outside');
   e.governance = Math.min(1, e.governance + 0.2);
   e.confidence = Math.min(100, e.confidence + 10);
-  pushNews(s, `${s.name} 코스닥 상장. 공모가 ${price.toLocaleString('ko-KR')}원, 첫날 ${Math.round((pop - 1) * 100)}% ${pop >= 1 ? '상승' : '하락'}`, 2);
+  pushNews(s, `${s.name} 코스닥 상장. 공모가 ${grouped(price)}원, 첫날 ${Math.round((pop - 1) * 100)}% ${pop >= 1 ? '상승' : '하락'}`, 2);
   gainRp(s, RESEARCH.firsts.listed, 'firsts');
   s.feed.push({ t: 'moment', id: 'listed', data: { offer: price, close: Math.round(e.price), raised: Math.round(raised - fee), demand } });
 }
@@ -463,7 +464,7 @@ export function holdAgm(s: GameState): AgmResult {
   let paid = 0;
   if (dividend > 0) {
     const perShare = Math.round((dividend * 10000) / e.shares);
-    if (managementItem(`이익 배당 (주당 ${perShare.toLocaleString('ko-KR')}원)`, `배당 총액 ${eok(dividend)}, 배당성향 ${Math.round(e.payout * 100)}%`)) {
+    if (managementItem(`이익 배당 (주당 ${grouped(perShare)}원)`, `배당 총액 ${eok(dividend)}, 배당성향 ${Math.round(e.payout * 100)}%`)) {
       returnEquity(s, dividend);
       paid = dividend;
       e.confidence = Math.min(100, e.confidence + 3);

@@ -9,6 +9,7 @@ import type { Candidate, ExecRole, GameState } from '../../sim/types';
 import { Icon } from '../Icon';
 import { eok, percent, won } from '../util';
 import { Face, Meter, payNote, Skill } from './parts';
+import { grouped } from '../../data/korean';
 
 function CandidateCard({ c, game }: { c: Candidate; game: GameState }) {
   const s = useStore();
@@ -115,14 +116,14 @@ export function People({ game }: { game: GameState }) {
       <div className="office-cols">
         <section className="box">
           <h3>
-            직원 {h.total.toLocaleString('ko-KR')}명 <em className="h-note">한 해 인건비 {eok(h.factoryPay + h.officePay)}</em>
+            직원 {grouped(h.total)}명 <em className="h-note">한 해 인건비 {eok(h.factoryPay + h.officePay)}</em>
           </h3>
           <table className="tbl">
             <tbody>
               {rows.map(([label, n]) => (
                 <tr key={label}>
                   <td>{label}</td>
-                  <td className="num">{n.toLocaleString('ko-KR')}명</td>
+                  <td className="num">{grouped(n)}명</td>
                 </tr>
               ))}
             </tbody>

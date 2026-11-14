@@ -3,14 +3,15 @@
 import { RIVAL_DEFS } from '../data/rivals';
 import { REGION_NAMES } from '../data/markets';
 import { COUNTRIES } from '../data/world';
-import { DEMAND, DIFFICULTY, EQUITY, PACE, RIVAL, SPY, YEAR } from './constants';
-import { invest } from './finance';
+import { DEMAND, DIFFICULTY, EQUITY, GOAL, PACE, RACE, RIVAL, SPY, YEAR } from './constants';
+import { invest, trailing } from './finance';
 import { consumption, MARKETS, openMarket, refreshAll, rivalStrength, shelfPrice } from './market';
 import { makeSite } from './ops';
 import { pushNews } from './news';
 import { chance, pick, random } from './rng';
 import { pushDoc } from './desk';
-import type { GameState, Rival } from './types';
+import type { GameState, RaceState, Rival } from './types';
+import { grouped, josa } from '../data/korean';
 
 const REGIONS = Object.keys(REGION_NAMES);
 
@@ -59,14 +60,126 @@ export function kimchiRevenue(s: GameState, r: Rival): number {
   return v;
 }
 
+// ---------------------------------------------------------------------------------------------
+// The race for first place
+// ---------------------------------------------------------------------------------------------
+/** Our kimchi sales at the pace of the last three months, 억 a year: what the sales board shows for us. */
+export function ourPace(s: GameState): number {
+  const months = Math.min(3, s.finance.ledgers.length);
+  return months > 0 ? (trailing(s, months).revenue * 12) / months : 0;
+}
+
+export interface RaceRow {
+  /** -1 is us. */
+  id: number;
+  name: string;
+  /** Kimchi sales, 억 a year. */
+  pace: number;
+}
+
+/** Every kimchi maker still in business, best seller first. */
+export function raceBoard(s: GameState): RaceRow[] {
+  const rows: RaceRow[] = [{ id: -1, name: s.name, pace: ourPace(s) }];
+  for (const r of s.rivals) if (!r.acquired) rows.push({ id: r.id, name: r.name, pace: kimchiRevenue(s, r) });
+  return rows.sort((a, b) => b.pace - a.pace);
+}
+
+/** Our sales against the best-selling rival's: above 1 we lead. */
+export function raceRatio(s: GameState, board = raceBoard(s)): number {
+  const top = board.find((x) => x.id >= 0);
+  const ours = board.find((x) => x.id < 0)!.pace;
+  if (!top || top.pace <= 0) return ours > 0 ? 9 : 1;
+  return ours / top.pace;
+}
+
+/** How far along the game is, 0..1: the mean of the three goals, each counted up to full. */
+export function raceProgress(s: GameState): number {
+  const t = s.totals;
+  const parts = [trailing(s).revenue / GOAL.revenue, t.active / GOAL.countries, (t.i + t.d) / GOAL.customers];
+  return parts.reduce((a, x) => a + Math.min(1, Math.max(0, x)), 0) / parts.length;
+}
+
+/**
+ * The lead the rivals put up with: about level through the middle of the game, swinging either way as
+ * their offensives come and go, and a little ours near the goal.
+ */
+export function raceTarget(s: GameState): number {
+  const x = Math.max(0, Math.min(1, (raceProgress(s) - RACE.lateFrom) / (RACE.lateTo - RACE.lateFrom)));
+  const late = x * x * (3 - 2 * x);
+  const swing = RACE.wave * (1 - RACE.waveLate * late) * Math.sin((2 * Math.PI * s.day) / RACE.wavePeriod + (s.race?.phase ?? 0));
+  return (RACE.even[s.difficulty] + RACE.lateLead[s.difficulty] * late) * (1 + swing);
+}
+
+/** The race as it stands, set up for a game saved before there was one. */
+export const raceOf = (s: GameState): RaceState => (s.race ??= { rank: 0, firsts: 0, losses: 0, since: -1, first: -1, push: 1, phase: 0, bias: 0 });
+
+/** How far we are from the lead the rivals put up with, as a log: above 0 we are further ahead. */
+export function raceGap(s: GameState, board = raceBoard(s)): number {
+  return Math.log(Math.max(0.01, raceRatio(s, board)) / raceTarget(s));
+}
+
+/** How hard the rivals push this month: above 1 while we are further ahead than they put up with. */
+export function racePush(s: GameState, board = raceBoard(s)): number {
+  const v = Math.exp(RACE.push * raceGap(s, board) + (s.race?.bias ?? 0));
+  return Math.max(RACE.low, Math.min(RACE.high, v));
+}
+
+/**
+ * Monthly: where we stand on the sales board. A place changes only once the gap passes the margin;
+ * taking or losing first place makes the news and a note on screen, other places just the news.
+ */
+export function stepRace(s: GameState, board = raceBoard(s)) {
+  const race = raceOf(s);
+  // The first months are too early to call: the company has barely sold anything.
+  if (s.day < 90 || board.length < 2) return;
+  const ours = board.find((x) => x.id < 0)!.pace;
+  const rivals = board.filter((x) => x.id >= 0);
+  // Rivals we have not clearly passed, and rivals clearly ahead: the place moves only outside that band.
+  const best = 1 + rivals.filter((x) => ours <= x.pace * (1 + RACE.margin)).length;
+  const worst = 1 + rivals.filter((x) => x.pace > ours * (1 + RACE.margin)).length;
+  const was = race.rank;
+  if (was === 0) {
+    race.rank = worst;
+    return;
+  }
+  const now = best < was ? best : worst > was ? worst : was;
+  if (now === was) return;
+  race.rank = now;
+  const top = rivals[0];
+  if (now === 1) {
+    race.firsts++;
+    race.since = s.day;
+    if (race.first < 0) race.first = s.day;
+    // The rival we passed for the top: the best seller among the others.
+    pushNews(s, `${s.name}, ${top.name} 제치고 김치 매출 1위`, 2);
+    s.feed.push({ t: 'toast', text: `김치 매출 1위에 올랐어요. ${josa(top.name, '을', '를')} 제쳤어요`, tone: 'good' });
+  } else if (was === 1) {
+    race.losses++;
+    race.since = s.day;
+    pushNews(s, `${top.name}, ${s.name}에게서 김치 매출 1위 되찾아`, 2);
+    s.feed.push({ t: 'toast', text: `${top.name}에 김치 매출 1위를 내줬어요`, tone: 'bad' });
+  } else if (now < was) {
+    pushNews(s, `${s.name}, 김치 매출 ${now}위로 올라서`, 1);
+  } else {
+    pushNews(s, `${s.name}, 김치 매출 ${now}위로 밀려`, 1);
+  }
+}
+
 /** Monthly: each rival grows where it lives and goes after the regions we are winning. */
 export function stepRivals(s: GameState) {
   const share: Record<string, number> = {};
   for (const r of REGIONS) share[r] = ourShareIn(s, r);
   // Kimchi gets more popular every year, and so does the business of selling it.
   const trend = 1 + Math.min(1.5, ((s.day / YEAR) * PACE) / 12);
+  // How hard they push in the race for first place: harder the further we lead (see RACE).
+  const board = raceBoard(s);
+  const race = raceOf(s);
+  // A gap that lasts makes them answer harder month by month, and the grudge fades when it closes.
+  if (s.day >= RACE.settle) race.bias = Math.max(-RACE.biasMax, Math.min(RACE.biasMax, race.bias * RACE.leak + RACE.integral * raceGap(s, board)));
+  const push = racePush(s, board);
+  race.push = push;
   // How hard they are to live with: the difficulty, a patent that slows everyone, and analysts who see them coming.
-  const pace = DIFFICULTY[s.difficulty].rival * (s.done.patent ? 0.85 : 1);
+  const pace = DIFFICULTY[s.difficulty].rival * (s.done.patent ? 0.85 : 1) * push;
   const chase = RIVAL.chase * (s.done.watch ? 0.75 : 1);
   for (const r of s.rivals) {
     if (r.acquired) continue;
@@ -88,8 +201,8 @@ export function stepRivals(s: GameState) {
     r.value = r.revenue * multiple * (0.92 + random(s) * 0.16) * (s.equity.index / Math.max(0.5, s.equity.indexAvg));
   }
 
-  // Now and then one of them makes a move that makes the news.
-  if (!chance(s, 0.12)) return;
+  // Now and then one of them makes a move that makes the news: more often while we lead.
+  if (!chance(s, RACE.move * Math.max(RACE.moveLow, Math.min(RACE.moveHigh, push)))) return;
   const live = s.rivals.filter((r) => !r.acquired);
   if (!live.length) return;
   const r = pick(s, live);
@@ -196,7 +309,7 @@ export function buyRival(s: GameState, id: number): boolean {
   }
   s.equity.sentiment += 0.04;
   refreshAll(s);
-  pushNews(s, `${s.name}, ${r.name} 인수. ${Math.round(price).toLocaleString('ko-KR')}억 규모`, 2);
+  pushNews(s, `${s.name}, ${r.name} 인수. ${grouped(Math.round(price))}억 규모`, 2);
   s.feed.push({ t: 'moment', id: 'rival_bought', data: { rival: r.id, price: Math.round(price) } });
   return true;
 }

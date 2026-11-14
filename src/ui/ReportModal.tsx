@@ -11,6 +11,7 @@ import type { GameState } from '../sim/types';
 import { Cutout } from './Icon';
 import { Stars } from './MarketSheet';
 import { asset, eok, people } from './util';
+import { grouped } from '../data/korean';
 
 function Distance({ label, v }: { label: string; v: number }) {
   return (
@@ -92,7 +93,7 @@ export function ReportModal({ k, game }: { k: number; game: GameState }) {
                 </div>
                 <div>
                   <dt>매장 가격</dt>
-                  <dd>{c.lineup.length ? `kg당 ${Math.round(shelfPrice(game, k)).toLocaleString('ko-KR')}원` : '판매 전'}</dd>
+                  <dd>{c.lineup.length ? `kg당 ${grouped(Math.round(shelfPrice(game, k)))}원` : '판매 전'}</dd>
                 </div>
                 <div>
                   <dt>투자 위험</dt>

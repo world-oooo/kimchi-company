@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { TOTAL_POP } from '../data/world';
-import { store, TAB_FEATURE, useStore, type Flight, type OfficeTab, type Speed } from '../game/store';
+import { store, TAB_FEATURE, useStore, type Card, type Flight, type OfficeTab, type Speed } from '../game/store';
 import { companyValue, listed, marketCap, priceChange } from '../sim/equity';
 import { netOf, trailing } from '../sim/finance';
 import { affordable, coinsWaiting } from '../sim/skills';
@@ -11,13 +11,14 @@ import { DocModal } from './DocModal';
 import { Icon } from './Icon';
 import { MarketSheet } from './MarketSheet';
 import { MomentModal } from './MomentModal';
+import { bounce, dockButton, shake, tabOf, toDockVars, useExit, useMagnify } from './motion';
 import { agenda } from './office/Home';
 import { OFFICE_TABS, Office } from './office/Office';
 import { ReportModal } from './ReportModal';
 import { SettingsPanel } from './SettingsPanel';
-import { SkillTree } from './SkillTree';
+import { preloadTreeFonts, SkillTree } from './SkillTree';
 import { Tips } from './Tips';
-import { asset, dateOf, eok, people, percent, won } from './util';
+import { dateOf, dateParts, eok, people, percent, won } from './util';
 
 const SCROLL_PX_PER_SEC = 120;
 
@@ -59,7 +60,7 @@ function NewsBar({ game }: { game: GameState }) {
 
   return (
     <div className="news-bar">
-      <button className="news-tab" onClick={() => store.openOffice('news')} title="소식 보기" style={{ backgroundImage: `linear-gradient(rgba(5, 40, 30, 0.2), rgba(5, 40, 30, 0.55)), url(${asset('map/earth.webp')})` }}>
+      <button className="news-tab" onClick={() => store.openOffice('news')} title="소식 보기">
         뉴스
       </button>
       <div className="news-track" ref={track}>
@@ -105,53 +106,118 @@ function ResearchChip({ game }: { game: GameState }) {
   const ready = affordable(game).length;
   return (
     <button id="rp-chip" className={`ticker rp ${ready ? 'ready' : ''}`} onClick={() => s.openSkills()} title="스킬 트리 열기 (K)">
-      <i className="rp-gem" key={s.rpPulse} />
-      연구 포인트
+      <span className="tk-medal" aria-hidden>
+        <i className="rp-gem" key={s.rpPulse} />
+      </span>
+      <span className="tk-label">연구 포인트</span>
       <b key={`n${s.rpPulse}`}>{game.rp}</b>
       {ready > 0 && <em>배울 수 있어요 {ready}</em>}
     </button>
   );
 }
 
+/** Our place on the kimchi sales board once there is enough to rank. The number pops when it changes. */
+function RaceChip({ game }: { game: GameState }) {
+  const s = useStore();
+  const rank = game.race?.rank ?? 0;
+  if (!rank) return null;
+  return (
+    <button className={`ticker race ${rank === 1 ? 'first' : ''}`} onClick={() => s.openOffice('rivals')} title="김치 매출 순위 보기 (경쟁사 동향)">
+      <span className="tk-medal" aria-hidden>
+        <Icon name={rank === 1 ? 'medal' : 'pricewar'} />
+      </span>
+      <span className="tk-label">김치 매출</span>
+      <b key={rank}>{rank}위</b>
+    </button>
+  );
+}
+
+/**
+ * A change of cash far out of the ordinary floats off the counter: a factory paid for, a loan banked.
+ * Daily takings never do; they are measured by a running average of the day-to-day change.
+ */
+function useCashPop(cash: number) {
+  const last = useRef(cash);
+  const usual = useRef(0);
+  const [pop, setPop] = useState<{ id: number; v: number } | null>(null);
+  useEffect(() => {
+    const d = cash - last.current;
+    last.current = cash;
+    if (d === 0) return;
+    // The first change after loading only sets what a usual day looks like.
+    if (usual.current === 0) {
+      usual.current = Math.abs(d);
+      return;
+    }
+    const big = Math.abs(d) >= Math.max(5, Math.abs(cash) * 0.03, usual.current * 5);
+    usual.current = usual.current * 0.9 + Math.abs(d) * 0.1;
+    if (big) setPop((p) => ({ id: (p?.id ?? 0) + 1, v: d }));
+  }, [cash]);
+  return pop;
+}
+
+/** A desk calendar, the speed buttons and the menu, with the company's numbers hanging below. */
 function TimeBox({ game }: { game: GameState }) {
   const s = useStore();
   const change = priceChange(game);
+  const d = dateParts(game.day);
+  const pop = useCashPop(game.cash);
   return (
     <div className="time-box">
       <div className="time-top">
-        <strong>{dateOf(game.day)}</strong>
-        <button className="menu-x" onClick={() => s.setPanel('settings')} aria-label="설정" title="설정 (Esc)">
-          <svg viewBox="0 0 12 12" width="14" height="14" aria-hidden>
-            <path d="M1 1 L11 11 M11 1 L1 11" stroke="currentColor" strokeWidth="1.6" />
+        <span className="cal" aria-hidden>
+          <i>{d.month}월</i>
+          <b>{d.date}</b>
+        </span>
+        <div className="time-mid">
+          <strong aria-label={dateOf(game.day)}>
+            {d.year}년 <small>{d.quarter}분기</small>
+          </strong>
+          <div className={`speed ${s.paused ? 'paused' : ''}`} role="group" aria-label="시간 속도">
+            <button className={s.paused ? 'on' : ''} onClick={() => s.togglePause()} aria-label="일시정지" title="일시정지 (스페이스)">
+              <svg viewBox="0 0 10 10" width="12" height="12" aria-hidden>
+                <rect x="1.5" y="1" width="2.6" height="8" rx="0.6" fill="currentColor" />
+                <rect x="5.9" y="1" width="2.6" height="8" rx="0.6" fill="currentColor" />
+              </svg>
+            </button>
+            {SPEEDS.map(({ v, label: name }) => (
+              <button key={v} className={!s.paused && s.speed === v ? 'on' : ''} onClick={() => s.setSpeed(v)} aria-label={name} title={`${name} (${v})`}>
+                <svg viewBox={`0 0 ${v * 6 + 2} 10`} height="12" width={(v * 6 + 2) * 1.2} aria-hidden>
+                  {Array.from({ length: v }, (_, i) => (
+                    <path key={i} d={`M${i * 6 + 0.5} 1 L${i * 6 + 6.5} 5 L${i * 6 + 0.5} 9 Z`} fill="currentColor" />
+                  ))}
+                </svg>
+              </button>
+            ))}
+          </div>
+        </div>
+        <button className="menu-x" onClick={() => s.setPanel('settings')} aria-label="메뉴" title="메뉴 · 설정 (Esc)">
+          <svg viewBox="0 0 16 14" width="16" height="14" aria-hidden>
+            <rect x="0" y="0.5" width="16" height="2.6" rx="1.3" fill="currentColor" />
+            <rect x="0" y="5.7" width="16" height="2.6" rx="1.3" fill="currentColor" />
+            <rect x="0" y="10.9" width="16" height="2.6" rx="1.3" fill="currentColor" />
           </svg>
         </button>
-      </div>
-      <div className="speed" role="group" aria-label="시간 속도">
-        <button className={s.paused ? 'on' : ''} onClick={() => s.togglePause()} aria-label="일시정지" title="일시정지 (스페이스)">
-          <svg viewBox="0 0 10 10" width="12" height="12" aria-hidden>
-            <rect x="1.5" y="1" width="2.6" height="8" fill="currentColor" />
-            <rect x="5.9" y="1" width="2.6" height="8" fill="currentColor" />
-          </svg>
-        </button>
-        {SPEEDS.map(({ v, label: name }) => (
-          <button key={v} className={!s.paused && s.speed === v ? 'on' : ''} onClick={() => s.setSpeed(v)} aria-label={name} title={`${name} (${v})`}>
-            <svg viewBox={`0 0 ${v * 6 + 2} 10`} height="12" width={(v * 6 + 2) * 1.2} aria-hidden>
-              {Array.from({ length: v }, (_, i) => (
-                <path key={i} d={`M${i * 6 + 0.5} 1 L${i * 6 + 6.5} 5 L${i * 6 + 0.5} 9 Z`} fill="currentColor" />
-              ))}
-            </svg>
-          </button>
-        ))}
       </div>
       <ResearchChip game={game} />
-      <button className={`ticker ${game.cash < 0 ? 'down' : 'up'}`} onClick={() => s.openOffice('finance')} title="재무실 열기">
-        <Icon name="coins" size="1.2em" />
-        현금
+      <button className={`ticker cash ${game.cash < 0 ? 'down' : 'up'}`} onClick={() => s.openOffice('finance')} title="재무실 열기">
+        <span className="tk-medal" aria-hidden>
+          <Icon name="coins" />
+        </span>
+        <span className="tk-label">현금</span>
         <b>{eok(game.cash)}</b>
+        {pop && (
+          <i key={pop.id} className={`cash-pop ${pop.v > 0 ? 'gain' : 'loss'}`} aria-hidden>
+            {pop.v > 0 ? '+' : '−'}
+            {eok(Math.abs(pop.v))}
+          </i>
+        )}
       </button>
-      <button className={`ticker ${change >= 0 ? 'up' : 'down'}`} onClick={() => s.openOffice('stock')} title="주식·IR 열기">
-        <Icon name="candles" size="1.2em" />
-        {listed(game) ? '주가' : '기업가치'}
+      <button className={`ticker stock ${change >= 0 ? 'up' : 'down'}`} onClick={() => s.openOffice('stock')} title="주식·IR 열기">
+        <span className="tk-medal" aria-hidden>
+          <Icon name="candles" />
+        </span>
+        <span className="tk-label">{listed(game) ? '주가' : '기업가치'}</span>
         <b>{listed(game) ? won(game.equity.price) : eok(companyValue(game))}</b>
         {listed(game) && (
           <em>
@@ -159,6 +225,7 @@ function TimeBox({ game }: { game: GameState }) {
           </em>
         )}
       </button>
+      <RaceChip game={game} />
     </div>
   );
 }
@@ -169,9 +236,11 @@ function WorldStrip({ game }: { game: GameState }) {
   const t = game.totals;
   const year = trailing(game);
   const next = agenda(game)[0];
+  const dock = useRef<HTMLElement>(null);
+  useMagnify(dock);
   return (
     <div className="world-strip">
-      <nav className="hq-dock" aria-label="본사">
+      <nav className="hq-dock" aria-label="본사" ref={dock}>
         {OFFICE_TABS.filter((x) => x.id !== 'news').map((x) => {
           const feature = TAB_FEATURE[x.id];
           const open = s.tabOpen(x.id);
@@ -180,14 +249,32 @@ function WorldStrip({ game }: { game: GameState }) {
           return (
             <button
               key={x.id}
+              data-tab={x.id}
               className={`${open ? '' : 'locked'} ${open && feature && s.fresh.includes(feature) ? 'fresh' : ''}`}
-              onClick={() => (skills && open ? s.openSkills() : s.openOffice(x.id))}
+              onClick={(e) => {
+                // Like an app launching from the macOS Dock: the icon jumps as its window grows out of it.
+                if (open) bounce(e.currentTarget);
+                else shake(e.currentTarget);
+                if (skills && open) s.openSkills();
+                else s.openOffice(x.id);
+              }}
               title={open ? (skills ? '스킬 트리 (K)' : x.label) : `${x.label}: ${feature ? FEATURE[feature].hint : ''}`}
             >
-              <Icon name={open ? x.icon : 'lock'} size="1.5em" />
-              <span>{skills ? '스킬' : x.short}</span>
-              {x.id === 'home' && game.inbox.length > 0 && <i className="dock-badge">{game.inbox.length}</i>}
-              {skills && open && ready > 0 && <i className="dock-badge gold">{ready}</i>}
+              <span className="dock-ico">
+                <Icon name={open ? x.icon : 'lock'} />
+              </span>
+              <span className="dock-label">{skills ? '스킬' : x.short}</span>
+              {/* Keyed by the count, so a badge pops each time its number changes. */}
+              {x.id === 'home' && game.inbox.length > 0 && (
+                <i key={game.inbox.length} className="dock-badge">
+                  {game.inbox.length}
+                </i>
+              )}
+              {skills && open && ready > 0 && (
+                <i key={ready} className="dock-badge gold">
+                  {ready}
+                </i>
+              )}
             </button>
           );
         })}
@@ -217,11 +304,12 @@ function WorldStrip({ game }: { game: GameState }) {
           <i className="wr-cust" style={{ width: percent(t.i / TOTAL_POP, 2) }} />
           <i className="wr-rival" style={{ width: percent(t.c / TOTAL_POP, 2) }} />
         </div>
-        <div className="wr-legend">
+        <div className="wr-legend" title="주·도마다 우리 고객과 경쟁사 고객의 비율대로 색이 섞여요. 반반이면 보라색이고, 그 지역 사람이 많이 사 먹을수록 진해져요.">
           <i className="k-loyal" />
           우리 단골
           <i className="k-cust" />
           우리 고객
+          <i className="k-mix" />
           <i className="k-rival" />
           경쟁사 고객
           {next && (
@@ -270,38 +358,83 @@ function Flights({ flights }: { flights: Flight[] }) {
   );
 }
 
+/** A stable key for each card in the queue, so a new card always plays its entrance. */
+const cardKeys = new WeakMap<Card, number>();
+let nextCardKey = 1;
+const cardKey = (card: Card) => {
+  let key = cardKeys.get(card);
+  if (key === undefined) cardKeys.set(card, (key = nextCardKey++));
+  return key;
+};
+
 export function PlayScreen() {
   const s = useStore();
   const game = s.game!;
   const reportCountry = s.reading ?? game.reportQueue[0];
   const card = s.cards[0];
+  // Everything below keeps its last state for a moment after it closes, so it can animate away.
+  const [panel, panelLeaving] = useExit(s.panel, 320);
+  const [sheet, sheetLeaving] = useExit(s.selected >= 0 && !s.panel ? s.selected : null, 300);
+  const [shown, cardLeaving] = useExit(card ?? null, 540);
+  const [doc, docLeaving] = useExit(!card && game.desk.length > 0 ? game.desk[0] : null, 280);
+  const [report, reportLeaving] = useExit(!card && game.desk.length === 0 && reportCountry !== undefined ? reportCountry : null, 280);
+  // A department that just opened: its card folds down into its button on the dock, which then hops.
+  const unlockTab = shown?.type === 'unlock' ? tabOf(shown.feature) : null;
+  const toDock = cardLeaving && unlockTab ? toDockVars(unlockTab) : null;
+  useEffect(() => {
+    if (!cardLeaving || !unlockTab) return;
+    const id = window.setTimeout(() => bounce(dockButton(unlockTab)), 470);
+    return () => window.clearTimeout(id);
+  }, [cardLeaving, unlockTab]);
+  useEffect(() => {
+    const id = window.setTimeout(preloadTreeFonts, 3000);
+    return () => window.clearTimeout(id);
+  }, []);
   return (
     <>
-      <div className="hud">
+      <div className={`hud ${sheet !== null && !sheetLeaving ? 'sheet-open' : ''}`}>
         <NewsBar game={game} />
         <TimeBox game={game} />
+        {s.paused && !s.panel && (
+          <button className="pause-pill" onClick={() => s.togglePause()} title="계속하기 (스페이스)">
+            <i className="pause-mark" aria-hidden /> 일시정지
+            <kbd>스페이스</kbd>
+          </button>
+        )}
         <div className="toasts" aria-live="polite">
           {s.toasts.map((x) => (
-            <div key={x.id} className={`toast ${x.tone}`}>
+            <div key={x.id} className={`toast ${x.tone} ${x.leaving ? 'leaving' : ''}`}>
               {x.text}
             </div>
           ))}
         </div>
         <Tips game={game} />
-        {s.selected >= 0 && !s.panel && <MarketSheet k={s.selected} game={game} />}
+        {sheet !== null && <MarketSheet k={sheet} game={game} leaving={sheetLeaving} />}
         <Harvest game={game} />
         <WorldStrip game={game} />
       </div>
       <Flights flights={s.flights} />
-      {s.panel === 'office' && <Office game={game} tab={s.officeTab as OfficeTab} />}
-      {s.panel === 'skills' && <SkillTree game={game} />}
-      {s.panel === 'settings' && <SettingsPanel inGame onClose={() => s.setPanel(null)} />}
-      {card?.type === 'brief' && <BriefModal game={game} />}
-      {card?.type === 'unlock' && <UnlockModal key={card.feature} feature={card.feature} />}
-      {card?.type === 'event' && <EventModal key={card.card.id} card={card.card} game={game} />}
-      {card?.type === 'moment' && <MomentModal moment={card} game={game} />}
-      {!card && game.desk.length > 0 && <DocModal key={game.desk[0].id} doc={game.desk[0]} game={game} />}
-      {!card && game.desk.length === 0 && reportCountry !== undefined && <ReportModal k={reportCountry} game={game} />}
+      {panel === 'office' && <Office game={game} tab={s.officeTab as OfficeTab} leaving={panelLeaving} />}
+      {panel === 'skills' && <SkillTree game={game} leaving={panelLeaving} />}
+      {panel === 'settings' && <SettingsPanel inGame leaving={panelLeaving} onClose={() => s.setPanel(null)} />}
+      {shown && (
+        <div key={cardKey(shown)} className={`card-layer ${cardLeaving ? 'leaving' : ''} ${toDock ? 'to-dock' : ''}`} style={toDock ?? undefined}>
+          {shown.type === 'brief' && <BriefModal game={game} />}
+          {shown.type === 'unlock' && <UnlockModal feature={shown.feature} />}
+          {shown.type === 'event' && <EventModal card={shown.card} game={game} />}
+          {shown.type === 'moment' && <MomentModal moment={shown} game={game} />}
+        </div>
+      )}
+      {doc && (
+        <div key={doc.id} className={`card-layer ${docLeaving ? 'leaving' : ''}`}>
+          <DocModal doc={doc} game={game} />
+        </div>
+      )}
+      {report !== null && (
+        <div className={`card-layer ${reportLeaving ? 'leaving' : ''}`}>
+          <ReportModal k={report} game={game} />
+        </div>
+      )}
       {game.status === 'ended' && <div className="ending-veil" />}
     </>
   );

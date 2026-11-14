@@ -1,7 +1,7 @@
+import { grouped, josa, ro } from '../data/korean';
 // Executives' drafts for the chief executive's seal. Each seat looks at the company from its own desk
 // and puts one proposal in the tray at a time. A weak executive aims less well: it may pick the
 // third-best market instead of the best, or forecast a little wrong.
-import { josa, ro } from '../data/korean';
 import { KIMCHIS } from '../data/kimchis';
 import { ROLES } from '../data/people';
 import { SKILLS } from '../data/skills';
@@ -36,9 +36,9 @@ import { random, range } from './rng';
 import { canLearn, labMonthly, skillCost } from './skills';
 import type { CampaignId, Exec, ExecRole, GameAction, GameState, Proposal, Site, Tier } from './types';
 
-const eok = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(1)}조` : `${v >= 100 ? Math.round(v).toLocaleString('ko-KR') : v.toFixed(1).replace(/\.0$/, '')}억`);
+const eok = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(1)}조` : `${v >= 100 ? grouped(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '')}억`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
-const people = (n: number) => (n >= 1e8 ? `${(n / 1e8).toFixed(1).replace(/\.0$/, '')}억` : n >= 1e4 ? `${Math.round(n / 1e4).toLocaleString('ko-KR')}만` : `${Math.round(n)}`);
+const people = (n: number) => (n >= 1e8 ? `${(n / 1e8).toFixed(1).replace(/\.0$/, '')}억` : n >= 1e4 ? `${grouped(Math.round(n / 1e4))}만` : `${Math.round(n)}`);
 const TIER_NAMES = ['저가', '표준', '프리미엄'];
 
 /** Picks from a ranked list: a strong executive takes the best, a weak one wanders down the list. */

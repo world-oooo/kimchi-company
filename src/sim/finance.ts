@@ -106,11 +106,14 @@ export const equity = (s: GameState) => s.finance.capital + s.finance.retained +
 /** How far the books are off. Zero, give or take rounding, or there is a bug. */
 export const checkBooks = (s: GameState) => Math.abs(totalAssets(s) - liabilities(s) - equity(s));
 
+/** The ledger lines that add up over months, in the ledger's own order. */
+const SUMMED = (Object.keys(emptyLedger(0)) as (keyof Ledger)[]).filter((key) => key !== 'day' && key !== 'cashEnd');
+
 /** The last `months` closed months added up. Cash at the end is the latest one. */
 export function trailing(s: GameState, months = 12): Ledger {
   const out = emptyLedger(s.day);
   const list = s.finance.ledgers.slice(-months);
-  for (const l of list) for (const key of Object.keys(out) as (keyof Ledger)[]) if (key !== 'day' && key !== 'cashEnd') out[key] += l[key];
+  for (const l of list) for (const key of SUMMED) out[key] += l[key];
   out.cashEnd = list[list.length - 1]?.cashEnd ?? s.cash;
   return out;
 }

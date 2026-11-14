@@ -1,3 +1,11 @@
+const NUMBERS = new Intl.NumberFormat('ko-KR');
+
+/**
+ * 12,340. One formatter shared by every screen: `toLocaleString('ko-KR')` builds a new one on each
+ * call, which costs about thirty times as much in Chrome, and a table can format hundreds of numbers.
+ */
+export const grouped = (n: number) => NUMBERS.format(n);
+
 const lastJong = (word: string): number => {
   const code = word.charCodeAt(word.length - 1);
   if (code < 0xac00 || code > 0xd7a3) return 0;

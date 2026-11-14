@@ -6,6 +6,7 @@ import { NameScreen } from './NameScreen';
 import { PlayScreen } from './PlayScreen';
 import { SetupScreen } from './SetupScreen';
 import { TitleScreen } from './TitleScreen';
+import { Tooltip } from './Tooltip';
 
 /** The Pixi canvas is only attached while the map is on screen, which also stops its render loop. */
 function MapHost({ visible }: { visible: boolean }) {
@@ -44,6 +45,7 @@ export function App() {
       {s.screen === 'setup' && <SetupScreen />}
       {s.screen === 'play' && s.game && <PlayScreen key={s.game.name + s.game.rng} />}
       {s.screen === 'end' && store.game && <EndScreen />}
+      <Tooltip />
     </>
   );
 }

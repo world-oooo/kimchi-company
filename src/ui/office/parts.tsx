@@ -164,13 +164,16 @@ export function ProposalPaper({ p, game, compact }: { p: Proposal; game: GameSta
   );
 }
 
-export function Kpi({ label, value, note, bad, icon }: { label: string; value: string; note?: string; bad?: boolean; icon?: string }) {
+/** A headline number on an enamel medallion in the page's colour. */
+export function Kpi({ label, value, note, bad, icon, tone }: { label: string; value: string; note?: string; bad?: boolean; icon?: string; tone?: 'up' | 'down' }) {
   return (
-    <div className={`kpi ${bad ? 'bad' : ''}`}>
-      <span>
-        {icon && <Icon name={icon} size="1.1em" />}
-        {label}
-      </span>
+    <div className={`kpi ${bad ? 'bad' : ''} ${tone ?? ''} ${icon ? 'with-ico' : ''}`}>
+      {icon && (
+        <span className="kpi-ico" aria-hidden>
+          <Icon name={icon} />
+        </span>
+      )}
+      <span className="kpi-label">{label}</span>
       <b>{value}</b>
       {note && <small>{note}</small>}
     </div>

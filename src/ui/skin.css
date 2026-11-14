@@ -1,0 +1,2231 @@
+/* =================================================================================================
+   The art pass: one look for every screen, after the management games people know (Two Point
+   Hospital's chunky counters, Anno 1800's painted cards and ledgers, Tropico's dossiers). See
+   docs/ui.md for the references and the rules.
+   - Lacquer: the dark navy of every panel, lit from above, a dark outline outside and a brass
+     hairline inside, so panels read as objects lying over the map rather than web boxes.
+   - Brass: trims, rules, the highlight of whatever is chosen, and money.
+   - Hanji: papers, memos and calendars, the warm paper of a Korean office.
+   - Kimchi red: the company's own colour and the main action. Icons sit on round enamel medallions
+     whose colour says which department they belong to.
+   Loaded last: it restyles what styles.css, office.css, ceo.css and growth.css lay out. Only static
+   decoration here (gradients and shadows); nothing that animates a shadow or blurs the map.
+   ================================================================================================= */
+:root {
+  --lq-0: #040b12;
+  --lq-1: #0a1924;
+  --lq-2: #112637;
+  --lq-3: #1a3a52;
+  --lq-glass: linear-gradient(180deg, rgba(21, 45, 64, 0.97), rgba(8, 20, 31, 0.97));
+  --lq-raised: linear-gradient(180deg, rgba(32, 64, 90, 0.98), rgba(13, 30, 45, 0.98));
+  --brass: #dcb76c;
+  --brass-hi: #f8e6b4;
+  --brass-lo: #8a6a33;
+  --brass-line: rgba(224, 189, 116, 0.5);
+  --brass-faint: rgba(224, 189, 116, 0.22);
+  --hanji: #f7f0e1;
+  --hanji-2: #ebdfc5;
+  --ink: #2a2017;
+  --ink-2: #6b5a46;
+  --chili: #e1263b;
+  --panel-shadow: 0 calc(var(--u) * 0.3) calc(var(--u) * 1) rgba(0, 8, 16, 0.5);
+  /* A dark outline outside, a brass hairline inside and light on the top edge. */
+  --frame: 0 0 0 1px var(--lq-0), inset 0 0 0 1px var(--brass-faint), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* ------------------------------------------------------------------ buttons */
+/* Rounded, lit from above and standing on a darker lip, so they press in under the finger. */
+.btn {
+  clip-path: none;
+  border-radius: 9px;
+  letter-spacing: 0.01em;
+}
+.btn.primary {
+  background: linear-gradient(180deg, #f43b4e 0%, #d91b32 52%, #b70f25 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.16),
+    0 0 0 1px #5a0611,
+    0 3px 0 #6b0814,
+    0 6px 14px rgba(110, 0, 18, 0.35);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+}
+.btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ff5465 0%, #e6283e 52%, #c4142a 100%);
+}
+.btn.primary:active:not(:disabled) {
+  translate: 0 2px;
+  scale: 1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 0 0 1px #5a0611,
+    0 1px 0 #6b0814;
+}
+.btn.primary:disabled {
+  background: linear-gradient(180deg, #4f3b3e, #3d2c2f);
+  box-shadow: 0 0 0 1px #24181a, 0 2px 0 #24181a;
+  color: #a8969a;
+  text-shadow: none;
+}
+.btn.ghost {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.05));
+  box-shadow:
+    inset 0 0 0 1px rgba(224, 189, 116, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.btn.ghost:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.09));
+  box-shadow:
+    inset 0 0 0 1px var(--brass),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.btn.ghost:active:not(:disabled) {
+  translate: 0 1px;
+}
+.btn.gold {
+  color: #2a1900;
+  background: linear-gradient(180deg, #ffe9ad 0%, #f2c15c 55%, #cb912e 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 0 0 1px #6b470f,
+    0 3px 0 #7a5212,
+    0 6px 14px rgba(110, 72, 0, 0.3);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.btn.gold:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+.btn.gold:active:not(:disabled) {
+  translate: 0 2px;
+  scale: 1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 0 1px #6b470f,
+    0 1px 0 #7a5212;
+}
+.btn.small {
+  border-radius: 7px;
+}
+
+/* ------------------------------------------------------------------ the news bar */
+.news-bar {
+  top: calc(var(--u) * 0.9);
+  height: calc(var(--u) * 2.3);
+  filter: none;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px var(--lq-0), var(--panel-shadow);
+}
+.news-tab {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.4);
+  width: auto;
+  padding: 0 calc(var(--u) * 0.85) 0 calc(var(--u) * 0.75);
+  border: 0;
+  border-radius: 9px 0 0 9px;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: calc(var(--u) * 0.98);
+  letter-spacing: 0.06em;
+  background: linear-gradient(180deg, #f0374a, #b0112a);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), inset 0 -2px 0 rgba(0, 0, 0, 0.22);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.news-tab::before {
+  content: '';
+  width: calc(var(--u) * 0.42);
+  height: calc(var(--u) * 0.42);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 calc(var(--u) * 0.12) rgba(255, 255, 255, 0.3);
+}
+.news-tab:hover {
+  filter: brightness(1.1);
+}
+.news-track {
+  border: 0;
+  background: var(--lq-glass);
+  box-shadow: inset 0 1px 0 var(--brass-faint), inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+}
+.crawl b {
+  padding: 0 calc(var(--u) * 0.45);
+  border-radius: 4px;
+  font-family: var(--display);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  background: linear-gradient(180deg, #f0374a, #b0112a);
+}
+.news-more {
+  border: 0;
+  clip-path: none;
+  border-radius: 0 9px 9px 0;
+  background: var(--lq-glass);
+  box-shadow: inset 1px 0 0 var(--brass-faint), inset 0 1px 0 var(--brass-faint);
+  color: var(--brass);
+}
+.news-more:hover {
+  color: #fff;
+}
+.news-drop {
+  margin-top: calc(var(--u) * 0.35);
+  border: 0;
+  border-radius: 9px;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+}
+.news-drop time {
+  color: var(--brass);
+}
+
+/* ------------------------------------------------------------------ calendar, speed and counters */
+.time-box {
+  top: calc(var(--u) * 0.9);
+  gap: calc(var(--u) * 0.42);
+  filter: none;
+}
+/* One column as wide as the widest counter, so the medallions line up under the calendar. */
+@supports (display: grid) {
+  .time-box {
+    display: grid;
+    grid-template-columns: max-content;
+    justify-items: stretch;
+  }
+}
+.time-top {
+  height: auto;
+  gap: calc(var(--u) * 0.55);
+  margin-bottom: calc(var(--u) * 0.15);
+  padding: calc(var(--u) * 0.38);
+  border: 0;
+  clip-path: none;
+  border-radius: 11px;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+}
+/* A tear-off desk calendar: the month on a red band, the day big on hanji, two rings on top. */
+.cal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--u) * 2.95);
+  text-align: center;
+  line-height: 1;
+  border-radius: 6px;
+  /* A box shadow, not a drop-shadow filter: the day changes every tick and a filter would redraw
+     the whole calendar off screen each time. */
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.45);
+}
+.cal i {
+  padding: calc(var(--u) * 0.22) 0 calc(var(--u) * 0.14);
+  border-radius: 6px 6px 0 0;
+  font-style: normal;
+  font-weight: 700;
+  font-size: calc(var(--u) * 0.66);
+  color: #fff;
+  background: linear-gradient(180deg, #ea3349, #b3122a);
+}
+.cal b {
+  padding: calc(var(--u) * 0.12) 0 calc(var(--u) * 0.1);
+  border-radius: 0 0 6px 6px;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: calc(var(--u) * 1.42);
+  color: var(--ink);
+  background: linear-gradient(180deg, #fffaf0, var(--hanji-2));
+}
+.cal::before,
+.cal::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * -0.16);
+  width: calc(var(--u) * 0.28);
+  height: calc(var(--u) * 0.48);
+  border-radius: calc(var(--u) * 0.14);
+  background: linear-gradient(180deg, #e9eef2, #7d8892);
+}
+.cal::before {
+  left: calc(var(--u) * 0.62);
+}
+.cal::after {
+  right: calc(var(--u) * 0.62);
+}
+.time-mid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.22);
+}
+.time-mid strong {
+  padding-left: calc(var(--u) * 0.2);
+  font-size: calc(var(--u) * 0.95);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.time-mid strong small {
+  margin-left: calc(var(--u) * 0.2);
+  font-size: calc(var(--u) * 0.74);
+  color: var(--brass);
+}
+.speed {
+  gap: calc(var(--u) * 0.1);
+  padding: calc(var(--u) * 0.14);
+  border: 0;
+  clip-path: none;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.38);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.speed button {
+  height: calc(var(--u) * 1.45);
+  min-width: calc(var(--u) * 1.95);
+  border-radius: 999px;
+  color: #7c94a6;
+}
+.speed button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.speed button.on {
+  color: #2b1b00;
+  background: linear-gradient(180deg, var(--brass-hi), var(--brass) 55%, #b48a44);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.speed.paused button.on {
+  color: #fff;
+  background: linear-gradient(180deg, #ff5a63, #c4142b);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.menu-x {
+  width: calc(var(--u) * 2.3);
+  border: 0;
+  border-radius: 8px;
+  color: var(--bone-2);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.menu-x:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.13);
+}
+
+/* A counter: a capsule hanging under the calendar, its enamel medallion breaking the left edge. */
+.ticker {
+  position: relative;
+  min-width: calc(var(--u) * 13.6);
+  height: calc(var(--u) * 2.05);
+  gap: calc(var(--u) * 0.45);
+  padding: 0 calc(var(--u) * 0.9) 0 calc(var(--u) * 2.75);
+  border: 0;
+  clip-path: none;
+  border-radius: 999px;
+  font-size: calc(var(--u) * 0.76);
+  color: var(--bone-2);
+  background: var(--lq-glass);
+  box-shadow:
+    0 0 0 1px var(--lq-0),
+    inset 0 0 0 1px var(--brass-faint),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 calc(var(--u) * 0.2) calc(var(--u) * 0.6) rgba(0, 8, 16, 0.45);
+}
+.ticker:hover {
+  background: var(--lq-raised);
+}
+.tk-medal {
+  --m-hi: #e6eef4;
+  --m: #7c92a5;
+  --m-lo: #2d4152;
+  position: absolute;
+  left: calc(var(--u) * -0.4);
+  top: 50%;
+  margin-top: calc(var(--u) * -1.25);
+  width: calc(var(--u) * 2.5);
+  height: calc(var(--u) * 2.5);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, var(--m-hi), var(--m) 56%, var(--m-lo));
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.12) #08131c,
+    0 0 0 calc(var(--u) * 0.2) var(--brass),
+    0 calc(var(--u) * 0.18) calc(var(--u) * 0.45) rgba(0, 0, 0, 0.55),
+    inset 0 calc(var(--u) * 0.12) calc(var(--u) * 0.1) rgba(255, 255, 255, 0.45),
+    inset 0 calc(var(--u) * -0.16) calc(var(--u) * 0.22) rgba(0, 0, 0, 0.35);
+}
+.tk-medal .icon {
+  width: calc(var(--u) * 1.32);
+  height: calc(var(--u) * 1.32);
+  background: #fff;
+}
+.tk-label {
+  flex: 1;
+  text-align: left;
+  font-weight: 500;
+}
+.ticker b {
+  font-size: calc(var(--u) * 1.12);
+  color: #fff;
+  letter-spacing: -0.01em;
+}
+.ticker .icon {
+  color: inherit;
+}
+.ticker.rp {
+  background: var(--lq-glass);
+}
+.ticker.rp .tk-medal {
+  --m-hi: #d9f6ff;
+  --m: #3a86de;
+  --m-lo: #182d78;
+}
+.ticker.rp .tk-medal .rp-gem {
+  width: calc(var(--u) * 0.95);
+  height: calc(var(--u) * 0.95);
+  margin: 0;
+}
+.ticker.rp b {
+  color: #d8f3ff;
+}
+/* "Something can be learnt": a gold tag pointing at the counter from the left. */
+.ticker.rp em {
+  position: absolute;
+  right: calc(100% + var(--u) * 0.55);
+  top: 50%;
+  margin: calc(var(--u) * -0.62) 0 0;
+  height: calc(var(--u) * 1.24);
+  line-height: calc(var(--u) * 1.24);
+  padding: 0 calc(var(--u) * 0.55);
+  border-radius: 6px;
+  white-space: nowrap;
+  font-size: calc(var(--u) * 0.72);
+  box-shadow: 0 0 0 1px #6b470f, 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.ticker.rp em::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  margin-top: calc(var(--u) * -0.32);
+  border: calc(var(--u) * 0.32) solid transparent;
+  border-left-color: var(--gold-2);
+  border-right: 0;
+}
+.ticker.rp.ready {
+  box-shadow:
+    0 0 0 1px var(--lq-0),
+    inset 0 0 0 1px rgba(255, 214, 130, 0.55),
+    0 0 calc(var(--u) * 0.9) rgba(255, 210, 120, 0.4);
+}
+.ticker.cash .tk-medal {
+  --m-hi: #fff4c6;
+  --m: #e7a92c;
+  --m-lo: #7a4c06;
+}
+.ticker.cash .tk-medal .icon {
+  background: #fffaf0;
+}
+.ticker.cash b {
+  color: var(--gold);
+}
+.ticker.cash.down b {
+  color: #ff8d80;
+}
+.ticker.stock .tk-medal {
+  --m-hi: #ffb8ac;
+  --m: #d6253a;
+  --m-lo: #640714;
+}
+.ticker.race .tk-medal {
+  --m-hi: #e6eef4;
+  --m: #6f879b;
+  --m-lo: #263848;
+}
+.ticker.race.first {
+  border: 0;
+  background: linear-gradient(180deg, rgba(86, 60, 12, 0.97), rgba(36, 24, 6, 0.97));
+  box-shadow:
+    0 0 0 1px var(--lq-0),
+    inset 0 0 0 1px rgba(255, 214, 130, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 calc(var(--u) * 0.2) calc(var(--u) * 0.6) rgba(0, 8, 16, 0.45);
+}
+.ticker.race.first .tk-medal {
+  --m-hi: #fff4c6;
+  --m: #e7a92c;
+  --m-lo: #7a4c06;
+}
+.ticker.race.first .tk-medal .icon {
+  background: #fff;
+}
+
+/* ------------------------------------------------------------------ the dock */
+.world-strip {
+  bottom: calc(var(--u) * 0.9);
+  gap: calc(var(--u) * 0.7);
+}
+.hq-dock {
+  gap: calc(var(--u) * 0.12);
+  padding: calc(var(--u) * 0.32) calc(var(--u) * 0.35) calc(var(--u) * 0.26);
+  border: 0;
+  border-radius: 13px;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+}
+.hq-dock button,
+.hq-dock > button:first-child,
+.hq-dock > button:last-child {
+  min-width: calc(var(--u) * 4.05);
+  gap: calc(var(--u) * 0.26);
+  padding: calc(var(--u) * 0.28) calc(var(--u) * 0.2) calc(var(--u) * 0.2);
+  border: 0;
+  border-radius: 9px;
+  font-size: calc(var(--u) * 0.74);
+  font-weight: 700;
+  color: var(--bone-2);
+}
+.hq-dock button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+}
+/* Each department keeps one enamel colour, on the dock and in head office. */
+[data-tab] {
+  --e-hi: #e6eef4;
+  --e: #7c92a5;
+  --e-lo: #2d4152;
+}
+[data-tab='home'] {
+  --e-hi: #ffa79c;
+  --e: #d4213a;
+  --e-lo: #650915;
+}
+[data-tab='global'] {
+  --e-hi: #b2e4ff;
+  --e: #2f80d2;
+  --e-lo: #113870;
+}
+[data-tab='sales'] {
+  --e-hi: #ffb6dc;
+  --e: #c7357f;
+  --e-lo: #580d37;
+}
+[data-tab='ops'] {
+  --e-hi: #bff2cf;
+  --e: #2f9a5d;
+  --e-lo: #0e4227;
+}
+[data-tab='rnd'] {
+  --e-hi: #ddd0ff;
+  --e: #7b54d8;
+  --e-lo: #2f186b;
+}
+[data-tab='people'] {
+  --e-hi: #b0f0e8;
+  --e: #1f9d93;
+  --e-lo: #0a4541;
+}
+[data-tab='finance'] {
+  --e-hi: #fbe1a0;
+  --e: #c98d1f;
+  --e-lo: #5f3b04;
+}
+[data-tab='stock'] {
+  --e-hi: #ffc7a3;
+  --e: #df5e2b;
+  --e-lo: #6c2410;
+}
+[data-tab='rivals'] {
+  --e-hi: #d9e2ea;
+  --e: #64798c;
+  --e-lo: #233545;
+}
+[data-tab='news'] {
+  --e-hi: #f3e9d4;
+  --e: #a88d61;
+  --e-lo: #4b3a1f;
+}
+.dock-ico {
+  width: calc(var(--u) * 2.5);
+  height: calc(var(--u) * 2.5);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, var(--e-hi), var(--e) 58%, var(--e-lo));
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.11) #07121a,
+    0 0 0 calc(var(--u) * 0.18) rgba(224, 189, 116, 0.75),
+    inset 0 calc(var(--u) * 0.12) calc(var(--u) * 0.1) rgba(255, 255, 255, 0.42),
+    inset 0 calc(var(--u) * -0.15) calc(var(--u) * 0.22) rgba(0, 0, 0, 0.35),
+    0 calc(var(--u) * 0.15) calc(var(--u) * 0.32) rgba(0, 0, 0, 0.5);
+}
+.hq-dock .dock-ico .icon {
+  width: calc(var(--u) * 1.3);
+  height: calc(var(--u) * 1.3);
+  background: #fff;
+}
+.hq-dock button.locked {
+  color: rgba(244, 240, 232, 0.4);
+}
+.hq-dock button.locked .dock-ico {
+  --e-hi: #8995a0;
+  --e: #45525e;
+  --e-lo: #1c252e;
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.11) #07121a,
+    0 0 0 calc(var(--u) * 0.18) rgba(140, 160, 176, 0.35),
+    inset 0 calc(var(--u) * 0.1) calc(var(--u) * 0.1) rgba(255, 255, 255, 0.18);
+}
+.hq-dock button.locked .dock-ico .icon {
+  width: calc(var(--u) * 1.05);
+  height: calc(var(--u) * 1.05);
+  background: rgba(244, 240, 232, 0.55);
+}
+.hq-dock button.locked:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.hq-dock button.fresh {
+  background: linear-gradient(180deg, rgba(255, 214, 130, 0.2), rgba(255, 214, 130, 0.04));
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 130, 0.45);
+}
+.hq-dock button.fresh::after {
+  top: calc(var(--u) * -0.35);
+  right: calc(var(--u) * 0.1);
+  padding: 0 calc(var(--u) * 0.3);
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px #6b470f, 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+.dock-badge,
+.hq-dock .dock-badge {
+  top: calc(var(--u) * 0.05);
+  right: calc(var(--u) * 0.45);
+  min-width: calc(var(--u) * 1.2);
+  height: calc(var(--u) * 1.2);
+  padding: 0 calc(var(--u) * 0.25);
+  border-radius: 999px;
+  line-height: calc(var(--u) * 1.2);
+  font-size: calc(var(--u) * 0.7);
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(180deg, #ff4b57, #c3112a);
+  box-shadow: 0 0 0 calc(var(--u) * 0.1) #0b1824, 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+.dock-badge.gold,
+.hq-dock .dock-badge.gold {
+  color: #2a1900;
+  background: linear-gradient(180deg, #ffe9ad, #f0b545);
+}
+
+/* ------------------------------------------------------------------ the world at a glance */
+.world-read {
+  min-width: calc(var(--u) * 34);
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 0.95) calc(var(--u) * 0.45);
+  border: 0;
+  border-radius: 13px;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+}
+.wr-nums {
+  gap: 0;
+  font-size: calc(var(--u) * 0.7);
+}
+.wr-nums span {
+  display: flex;
+  flex-direction: column;
+  padding: 0 calc(var(--u) * 0.85);
+  border-left: 1px solid var(--brass-faint);
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--bone-3);
+}
+.wr-nums span:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.wr-nums b {
+  font-size: calc(var(--u) * 1.08);
+  color: #fff;
+}
+.wr-bar {
+  height: calc(var(--u) * 0.6);
+  margin: calc(var(--u) * 0.42) 0 calc(var(--u) * 0.32);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.wr-bar i {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(0, 0, 0, 0.25);
+}
+.wr-legend {
+  color: var(--bone-3);
+}
+.wr-next {
+  padding: 0 calc(var(--u) * 0.55);
+  border-radius: 999px;
+  background: rgba(224, 189, 116, 0.1);
+  box-shadow: inset 0 0 0 1px var(--brass-line);
+}
+.wr-next .icon {
+  background: var(--brass);
+}
+.wr-next:hover {
+  background: rgba(224, 189, 116, 0.22);
+}
+
+/* ------------------------------------------------------------------ the coin button */
+.harvest {
+  border: 0;
+  filter: none;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+}
+.harvest.on {
+  background: linear-gradient(90deg, rgba(96, 62, 10, 0.97), rgba(14, 30, 44, 0.97) 74%);
+  box-shadow:
+    0 0 0 1px var(--lq-0),
+    inset 0 0 0 1px rgba(255, 214, 130, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 calc(var(--u) * 1.1) rgba(255, 200, 90, 0.35),
+    var(--panel-shadow);
+}
+.harvest.on:hover {
+  box-shadow:
+    0 0 0 1px var(--lq-0),
+    inset 0 0 0 1px rgba(255, 224, 150, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 calc(var(--u) * 1.6) rgba(255, 200, 90, 0.6),
+    var(--panel-shadow);
+}
+.harvest-count {
+  border: 0;
+  background: linear-gradient(180deg, #ff4b57, #c3112a);
+  box-shadow: 0 0 0 calc(var(--u) * 0.1) #0b1824, 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+/* ------------------------------------------------------------------ toasts and the secretary's memo */
+.toast {
+  position: relative;
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 0.85) calc(var(--u) * 0.5) calc(var(--u) * 2.1);
+  border: 0;
+  border-radius: 10px;
+  font-size: calc(var(--u) * 0.82);
+  line-height: 1.4;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+}
+.toast::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--u) * 0.75);
+  top: 50%;
+  width: calc(var(--u) * 0.72);
+  height: calc(var(--u) * 0.72);
+  margin-top: calc(var(--u) * -0.36);
+  border-radius: 50%;
+  background: var(--tone, #8fd0ef);
+  box-shadow: 0 0 0 calc(var(--u) * 0.14) rgba(255, 255, 255, 0.07), 0 0 calc(var(--u) * 0.45) var(--tone, #8fd0ef);
+}
+.toast.good {
+  --tone: #ffc95c;
+}
+.toast.bad {
+  --tone: #5ab4f0;
+}
+.tip {
+  top: calc(var(--u) * 4.1);
+  gap: calc(var(--u) * 0.35);
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 0.9) calc(var(--u) * 0.6) calc(var(--u) * 1);
+  border-radius: 5px;
+  color: var(--ink);
+  background:
+    linear-gradient(90deg, #c8102e 0, #c8102e calc(var(--u) * 0.22), transparent calc(var(--u) * 0.22)),
+    linear-gradient(180deg, #fffaf0, var(--hanji) 60%, var(--hanji-2));
+  box-shadow: 0 0 0 1px rgba(90, 66, 30, 0.45), 0 calc(var(--u) * 0.35) calc(var(--u) * 1) rgba(0, 8, 16, 0.5);
+}
+.tip-head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.35);
+  font-size: calc(var(--u) * 0.68);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #a30d1d;
+}
+.tip-head::before {
+  content: '';
+  width: calc(var(--u) * 0.55);
+  height: calc(var(--u) * 0.55);
+  border-radius: 2px;
+  background: #c8102e;
+  rotate: 45deg;
+}
+.tip p {
+  font-size: calc(var(--u) * 0.84);
+  color: #2a2017;
+}
+.tip-ok {
+  align-self: flex-end;
+  padding: calc(var(--u) * 0.18) calc(var(--u) * 0.75);
+  border-radius: 6px;
+  font-size: calc(var(--u) * 0.74);
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(180deg, #e8344a, #b3122a);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 0 #6b0814, 0 2px 5px rgba(80, 0, 10, 0.3);
+}
+.tip-ok:hover {
+  filter: brightness(1.1);
+}
+
+/* ------------------------------------------------------------------ head office */
+/* The page's department colour, for medallions and heading marks; brass when there is no department. */
+:root {
+  --e-hi: #fbe1a0;
+  --e: #c98d1f;
+  --e-lo: #5f3b04;
+}
+.office {
+  background:
+    radial-gradient(ellipse 70% 55% at 72% 0%, rgba(44, 86, 118, 0.32), transparent 72%),
+    linear-gradient(180deg, #0a1823 0%, #060f17 100%);
+}
+/* The directory board: dark lacquer with a brass edge, one enamel badge per department. */
+.office-nav {
+  gap: calc(var(--u) * 0.16);
+  padding: calc(var(--u) * 0.9) calc(var(--u) * 0.55);
+  border-right: 0;
+  background: linear-gradient(180deg, #0d2131 0%, #07131c 100%);
+  box-shadow: inset -1px 0 0 var(--brass-faint), 1px 0 0 var(--lq-0), 6px 0 18px rgba(0, 0, 0, 0.35);
+}
+.office-brand {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.6);
+  margin-bottom: calc(var(--u) * 0.45);
+  padding: calc(var(--u) * 0.15) calc(var(--u) * 0.35) calc(var(--u) * 0.85);
+  border-bottom: 1px solid var(--brass-faint);
+}
+.office-brand > div {
+  min-width: 0;
+}
+.office-brand small {
+  font-size: 0.72em;
+  letter-spacing: 0.12em;
+  color: var(--brass);
+}
+.office-brand b {
+  font-size: calc(var(--u) * 1.3);
+}
+.office-brand em {
+  margin-top: 2px;
+  font-size: 0.8em;
+  color: var(--bone-3);
+}
+/* The company seal: red stone, a pale ring cut inside its edge, letters read from the right. */
+.brand-seal {
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: 1fr;
+  direction: rtl;
+  place-items: center;
+  width: calc(var(--u) * 2.7);
+  height: calc(var(--u) * 2.7);
+  padding: calc(var(--u) * 0.24);
+  border-radius: 5px;
+  font-family: var(--display);
+  line-height: 1;
+  color: #fff3ea;
+  background: radial-gradient(circle at 30% 24%, #f0414f, #b8102a 68%, #8e0a1d);
+  box-shadow:
+    inset 0 0 0 calc(var(--u) * 0.09) #b8102a,
+    inset 0 0 0 calc(var(--u) * 0.16) rgba(255, 228, 214, 0.85),
+    0 2px 6px rgba(0, 0, 0, 0.45);
+  rotate: -4deg;
+}
+.brand-seal i {
+  font-style: normal;
+}
+.brand-seal.n1 {
+  font-size: calc(var(--u) * 1.5);
+}
+.brand-seal.n2 {
+  grid-template-rows: 1fr 1fr;
+  font-size: calc(var(--u) * 0.95);
+}
+.brand-seal.n3,
+.brand-seal.n4 {
+  grid-template-rows: 1fr 1fr;
+  grid-template-columns: 1fr 1fr;
+  font-size: calc(var(--u) * 0.86);
+}
+.brand-seal.n3 i:last-child {
+  grid-row: span 2;
+  font-size: 1.3em;
+}
+.office-nav > button {
+  gap: calc(var(--u) * 0.55);
+  padding: calc(var(--u) * 0.34) calc(var(--u) * 0.5) calc(var(--u) * 0.34) calc(var(--u) * 0.38);
+  border-radius: 9px;
+  font-size: calc(var(--u) * 0.88);
+  font-weight: 500;
+  color: var(--bone-2);
+}
+.office-nav > button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+.office-nav > button.on {
+  color: #fff;
+  font-weight: 700;
+}
+.office-nav > button > span.nav-ico {
+  flex: none;
+}
+.nav-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 1.85);
+  height: calc(var(--u) * 1.85);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, var(--e-hi), var(--e) 58%, var(--e-lo));
+  box-shadow: 0 0 0 1.5px #07121a, 0 0 0 2.5px rgba(224, 189, 116, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+}
+.office-nav > button .nav-ico .icon {
+  width: calc(var(--u) * 1.02);
+  height: calc(var(--u) * 1.02);
+  background: #fff;
+}
+.office-nav > button.locked .nav-ico {
+  --e-hi: #8995a0;
+  --e: #45525e;
+  --e-lo: #1c252e;
+}
+.office-nav > button.on .nav-ico {
+  box-shadow: 0 0 0 1.5px #5a0611, 0 0 0 2.5px rgba(255, 232, 186, 0.95), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+}
+/* The plate under the chosen department: red lacquer with a brass hairline, pointing at the page. */
+.nav-glide {
+  left: calc(var(--u) * 0.55);
+  right: calc(var(--u) * 0.55);
+  border-radius: 9px;
+  background: linear-gradient(180deg, #e4293f 0%, #b8122a 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 214, 140, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 6px 16px rgba(190, 14, 36, 0.35);
+}
+.nav-glide::after {
+  content: '';
+  position: absolute;
+  right: calc(var(--u) * -0.5);
+  top: 50%;
+  margin-top: calc(var(--u) * -0.42);
+  border: calc(var(--u) * 0.42) solid transparent;
+  border-left-color: #cc1c33;
+  border-right: 0;
+}
+.nav-faces .face {
+  border-color: #0c1f2e;
+}
+.office-nav > button.on .nav-faces .face {
+  border-color: #c3162e;
+}
+.nav-badge {
+  left: calc(var(--u) * 1.5);
+  top: calc(var(--u) * 0.05);
+  min-width: calc(var(--u) * 1.1);
+  height: calc(var(--u) * 1.1);
+  padding: 0 calc(var(--u) * 0.2);
+  border-radius: 999px;
+  line-height: calc(var(--u) * 1.1);
+  font-size: calc(var(--u) * 0.66);
+  font-weight: 700;
+  background: linear-gradient(180deg, #ff4b57, #c3112a);
+  box-shadow: 0 0 0 2px #0c1f2e;
+}
+.office-nav > button.on .nav-badge {
+  color: #c3112a;
+  background: #fff;
+  box-shadow: 0 0 0 2px #b8122a;
+}
+.nav-new {
+  border-radius: 999px;
+  padding: 0 calc(var(--u) * 0.3);
+}
+.office-nav > .office-back {
+  justify-content: center;
+  gap: calc(var(--u) * 0.4);
+  margin-top: auto;
+  padding: calc(var(--u) * 0.55);
+  border-radius: 9px;
+  font-weight: 700;
+  color: var(--brass);
+  background: rgba(224, 189, 116, 0.08);
+  box-shadow: inset 0 0 0 1px var(--brass-line);
+}
+.office-nav > .office-back .icon {
+  width: 1.15em;
+  height: 1.15em;
+  background: var(--brass);
+}
+.office-nav > .office-back:hover {
+  color: #fff;
+  background: rgba(224, 189, 116, 0.18);
+}
+.office-nav > .office-back:hover .icon {
+  background: #fff;
+}
+/* The page's banner: its photo, the department's big medallion and its name in the display face. */
+.office-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1);
+  min-height: calc(var(--u) * 7);
+  padding: calc(var(--u) * 1) calc(var(--u) * 1.6);
+  background-position: center 38%;
+  box-shadow: inset 0 -1px 0 var(--brass-line), 0 1px 0 var(--lq-0), 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+.head-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 3.5);
+  height: calc(var(--u) * 3.5);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, var(--e-hi), var(--e) 58%, var(--e-lo));
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.15) #07121a,
+    0 0 0 calc(var(--u) * 0.26) var(--brass),
+    0 calc(var(--u) * 0.3) calc(var(--u) * 0.8) rgba(0, 0, 0, 0.55),
+    inset 0 calc(var(--u) * 0.15) calc(var(--u) * 0.15) rgba(255, 255, 255, 0.4),
+    inset 0 calc(var(--u) * -0.2) calc(var(--u) * 0.3) rgba(0, 0, 0, 0.35);
+}
+.head-ico .icon {
+  width: calc(var(--u) * 1.85);
+  height: calc(var(--u) * 1.85);
+  background: #fff;
+}
+.office-head h2 {
+  font-size: calc(var(--u) * 2.2);
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 18px rgba(0, 0, 0, 0.5);
+}
+.office-head p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 0.45);
+  margin-top: calc(var(--u) * 0.45);
+}
+.head-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: calc(var(--u) * 0.18) calc(var(--u) * 0.65);
+  border-radius: 999px;
+  font-size: calc(var(--u) * 0.76);
+  color: var(--bone-2);
+  background: rgba(4, 11, 18, 0.62);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.head-chip b {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.head-chip .icon {
+  width: 1.1em;
+  height: 1.1em;
+  background: var(--gold);
+}
+.pause-mark {
+  display: inline-block;
+  width: 0.62em;
+  height: 0.72em;
+  border-left: 0.2em solid #ff8d80;
+  border-right: 0.2em solid #ff8d80;
+}
+.office-body {
+  padding: calc(var(--u) * 1.1) calc(var(--u) * 1.6) calc(var(--u) * 2);
+  scrollbar-color: rgba(224, 189, 116, 0.45) transparent;
+}
+
+/* Panels: the same lacquer as the map's, a little brighter at the top. */
+.box,
+.head-of,
+.kpi {
+  border: 0;
+  border-radius: 11px;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), 0 4px 12px rgba(0, 6, 12, 0.35);
+}
+.box {
+  padding: calc(var(--u) * 0.75) calc(var(--u) * 0.95) calc(var(--u) * 0.85);
+}
+.office-cols {
+  gap: calc(var(--u) * 0.65);
+}
+.box.full {
+  margin-bottom: calc(var(--u) * 0.65);
+}
+/* A heading: a small diamond in the page's colour, the words in pale brass and a rule that fades out. */
+.box h3,
+.tray h3 {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.45);
+  margin: 0 0 calc(var(--u) * 0.55);
+  font-size: calc(var(--u) * 0.95);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--brass-hi);
+}
+.box h3::before,
+.tray h3::before {
+  content: '';
+  flex: none;
+  width: calc(var(--u) * 0.48);
+  height: calc(var(--u) * 0.48);
+  border-radius: 1px;
+  rotate: 45deg;
+  background: linear-gradient(135deg, var(--e-hi), var(--e));
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+.box h3::after,
+.tray h3::after {
+  content: '';
+  flex: 1 1 calc(var(--u) * 2);
+  height: 1px;
+  margin-left: calc(var(--u) * 0.3);
+  background: linear-gradient(90deg, var(--brass-line), transparent);
+}
+.box h3.spaced {
+  margin-top: calc(var(--u) * 1);
+}
+.tray h3 em {
+  color: #fff;
+}
+.h-note {
+  color: var(--bone-3);
+  letter-spacing: 0;
+}
+
+/* Headline numbers: however many there are, they fill the row. */
+.kpis {
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 12), 1fr));
+  gap: calc(var(--u) * 0.55);
+  margin-bottom: calc(var(--u) * 0.65);
+}
+.kpis.two {
+  grid-template-columns: 1fr 1fr;
+}
+.kpi {
+  position: relative;
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 0.8);
+}
+.kpi.with-ico {
+  padding-left: calc(var(--u) * 3.55);
+}
+.kpi .kpi-ico {
+  position: absolute;
+  left: calc(var(--u) * 0.7);
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 2.35);
+  height: calc(var(--u) * 2.35);
+  margin-top: calc(var(--u) * -1.175);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, var(--e-hi), var(--e) 58%, var(--e-lo));
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.1) #07121a,
+    0 0 0 calc(var(--u) * 0.17) rgba(224, 189, 116, 0.7),
+    inset 0 calc(var(--u) * 0.1) calc(var(--u) * 0.1) rgba(255, 255, 255, 0.4),
+    inset 0 calc(var(--u) * -0.14) calc(var(--u) * 0.2) rgba(0, 0, 0, 0.35);
+}
+.kpi .kpi-ico .icon {
+  width: calc(var(--u) * 1.22);
+  height: calc(var(--u) * 1.22);
+  margin: 0;
+  background: #fff;
+}
+.kpi .kpi-label {
+  font-size: 0.8em;
+  font-weight: 500;
+  color: var(--bone-3);
+}
+.kpi b {
+  font-size: 1.55em;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.kpi small {
+  font-size: 0.8em;
+  color: var(--bone-3);
+}
+.kpi.bad b {
+  color: #ff8d80;
+}
+.kpi.up b {
+  color: #ff6b5e;
+}
+.kpi.down b {
+  color: #6fb2ff;
+}
+
+/* The head of a department: an ID card with the portrait in a brass ring. */
+.head-of {
+  gap: calc(var(--u) * 0.8);
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 0.95);
+  margin-bottom: calc(var(--u) * 0.65);
+}
+.head-of .face {
+  border: 0;
+  box-shadow: 0 0 0 2px #07121a, 0 0 0 3.5px var(--brass), 0 3px 8px rgba(0, 0, 0, 0.5);
+}
+.head-of b {
+  color: #fff;
+}
+.head-of small {
+  color: var(--bone-3);
+}
+.head-of.vacant {
+  border: 0;
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 10px, transparent 10px 20px),
+    var(--lq-glass);
+  box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px rgba(224, 189, 116, 0.35);
+}
+.head-of.vacant .face.empty {
+  box-shadow: 0 0 0 2px #07121a, 0 0 0 3.5px rgba(224, 189, 116, 0.45);
+}
+.pips i.on {
+  background: radial-gradient(circle at 35% 30%, #fff1c2, #f2b33a 60%, #a8700e);
+}
+.pips i.half {
+  background: linear-gradient(90deg, #f2b33a 50%, rgba(244, 240, 232, 0.18) 50%);
+}
+
+/* Tables: brass column heads, faint stripes, a warm row under the pointer. */
+.tbl th {
+  font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--brass);
+  background: #0e2131;
+  border-bottom: 1px solid var(--brass-line);
+}
+.tbl td {
+  border-bottom: 1px solid rgba(224, 189, 116, 0.08);
+}
+.tbl tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.018);
+}
+.tbl tbody tr:hover {
+  background: rgba(224, 189, 116, 0.08);
+}
+.tbl .strong td {
+  color: #fff;
+}
+.tbl .total td {
+  border-top: 1px solid var(--brass-line);
+}
+
+/* Gauges: a sunken track and a glossy bar. */
+.goal-bar,
+.meter,
+.stake-bar {
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.goal-bar {
+  height: calc(var(--u) * 0.55);
+}
+.meter {
+  height: calc(var(--u) * 0.48);
+}
+.goal-bar i,
+.meter i {
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.goal-bar i {
+  background: linear-gradient(180deg, #ff5a63, #c4142b);
+}
+.meter i {
+  background: linear-gradient(180deg, #8fd6f0, #3f9cc4);
+}
+.meter.good i {
+  background: linear-gradient(180deg, #86e3a0, #3a9d5a);
+}
+.meter.warn i {
+  background: linear-gradient(180deg, #ffe08a, #d9a531);
+}
+.meter.bad i {
+  background: linear-gradient(180deg, #ff7a70, #c7202f);
+}
+.stake-bar i {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* Warnings: a red slip with a gold warning sign. */
+.office-warnings li {
+  gap: calc(var(--u) * 0.5);
+  margin-bottom: calc(var(--u) * 0.3);
+  padding: calc(var(--u) * 0.45) calc(var(--u) * 0.75);
+  border-left: 0;
+  border-radius: 9px;
+  background: linear-gradient(90deg, rgba(200, 16, 46, 0.34), rgba(200, 16, 46, 0.1));
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 110, 0.35);
+}
+.office-warnings .icon {
+  background: #ffd27a;
+}
+
+/* The CEO's room: the tray and the way to first place on the left, the calendar and the numbers on the right. */
+.home-main {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.65);
+  min-width: 0;
+}
+.home-side {
+  gap: calc(var(--u) * 0.65);
+}
+.tray-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 0.55);
+  padding: calc(var(--u) * 2) calc(var(--u) * 1.5);
+  border: 1px dashed rgba(224, 189, 116, 0.32);
+  border-radius: 12px;
+  text-align: center;
+  color: var(--bone-3);
+  background: radial-gradient(ellipse at 50% 30%, rgba(224, 189, 116, 0.07), transparent 70%);
+}
+.tray-empty .icon {
+  width: calc(var(--u) * 3.2);
+  height: calc(var(--u) * 3.2);
+  background: var(--brass);
+  opacity: 0.6;
+}
+.agenda li {
+  border-bottom: 1px solid rgba(224, 189, 116, 0.1);
+}
+.agenda li .icon {
+  background: var(--brass);
+}
+.agenda li em {
+  padding: 0 calc(var(--u) * 0.45);
+  border-radius: 999px;
+  color: #2a1900;
+  background: linear-gradient(180deg, #ffe39b, #e9b34a);
+}
+.trust-top span {
+  color: var(--brass-hi);
+}
+.ms-link {
+  color: var(--brass);
+}
+
+/* Approval papers: warm hanji rather than copy paper. */
+.paper {
+  background: linear-gradient(180deg, #fffdf6, #f6efe0);
+  border-color: #d9cdb4;
+}
+.paper-lines dt,
+.sign-box th {
+  background: #efe6d2;
+}
+
+
+/* ------------------------------------------------------------------ cards and tiles inside the pages */
+.seat,
+.rival {
+  border: 0;
+  border-radius: 11px;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), 0 4px 12px rgba(0, 6, 12, 0.35);
+}
+.seat.open {
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.025) 0 10px, transparent 10px 20px),
+    var(--lq-glass);
+}
+.seat > header .icon {
+  background: var(--brass);
+}
+.seat > header h4 {
+  color: var(--brass-hi);
+}
+.cand {
+  border-top: 1px solid rgba(224, 189, 116, 0.12);
+}
+.cand-tags em {
+  border-color: var(--brass-line);
+  color: var(--brass-hi);
+  background: rgba(224, 189, 116, 0.08);
+}
+.seat-person .face,
+.cand .face,
+.board .face {
+  border: 0;
+  box-shadow: 0 0 0 2px #07121a, 0 0 0 3px rgba(224, 189, 116, 0.7);
+}
+/* Choices laid out as tiles: a faint brass outline that warms under the pointer. */
+.campaign,
+.project,
+.ms-card,
+.ms-mode,
+.ms-chan,
+.lab-card {
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 0 0 1px var(--brass-faint), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.campaign:hover:not(:disabled),
+.project:hover:not(:disabled),
+.ms-card:hover:not(:disabled),
+.ms-mode:hover:not(:disabled),
+.ms-chan:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(224, 189, 116, 0.18), rgba(224, 189, 116, 0.06));
+  box-shadow: inset 0 0 0 1px var(--brass-line), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.campaign .icon,
+.project .icon,
+.ms-mode .icon,
+.ms-chan .icon,
+.lab-card .icon,
+.ms-line .icon,
+.row-line .icon {
+  background: var(--brass-hi);
+}
+.project.done {
+  box-shadow: inset 0 0 0 1px rgba(110, 210, 140, 0.6);
+}
+.project.busy {
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 130, 0.65);
+}
+/* What is chosen is red lacquer, everywhere. */
+.ms-mode.here,
+.ms-chip.on,
+.ms-seg button.on,
+.ms-chan.on,
+.seg button.on {
+  color: #fff;
+  background: linear-gradient(180deg, #ef3348, #b9122a);
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 140, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.ms-mode.here .icon,
+.ms-chan.on .icon {
+  background: #fff;
+}
+/* Segmented choices sit in a sunken track, like the speed buttons. */
+.seg,
+.ms-seg {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.seg button,
+.seg button:first-child,
+.seg button:last-child,
+.ms-seg button {
+  margin: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--bone-2);
+  background: transparent;
+}
+.seg button:hover:not(:disabled):not(.on),
+.ms-seg button:hover:not(.on) {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.ms-chip {
+  border: 0;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.filter-row select,
+.fin-pick select {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--bone);
+  background: #0b1b28;
+  box-shadow: inset 0 0 0 1px var(--brass-line);
+}
+.race-line {
+  border-radius: 8px;
+  background: rgba(224, 189, 116, 0.07);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.race-line.first {
+  background: rgba(255, 210, 122, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 122, 0.45);
+}
+.race-bar,
+.taste-bar,
+.ms-reg-bar {
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+.race-board li.us {
+  border-radius: 8px;
+}
+.report-list li,
+.news-list li,
+.agm-items li {
+  border-bottom-color: rgba(224, 189, 116, 0.1);
+}
+.report-list li:hover,
+.ms-reg:hover,
+.ms-reg:focus-visible {
+  background: rgba(224, 189, 116, 0.08);
+}
+.grade {
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.box.alert {
+  background: linear-gradient(180deg, rgba(70, 18, 30, 0.97), rgba(36, 10, 18, 0.97));
+  box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px rgba(255, 110, 100, 0.55), 0 4px 12px rgba(0, 6, 12, 0.35);
+}
+.graph-empty {
+  border-color: rgba(224, 189, 116, 0.25);
+  border-radius: 8px;
+}
+.bar-rev {
+  fill: rgba(224, 189, 116, 0.42);
+}
+.ledger-chart .k-rev {
+  background: rgba(224, 189, 116, 0.6);
+}
+
+/* ------------------------------------------------------------------ the country sheet */
+.market-sheet {
+  border: 0;
+  border-radius: 13px;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+}
+.market-sheet > header {
+  box-shadow: inset 0 -1px 0 var(--brass-line);
+}
+.market-sheet h3 {
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 14px rgba(0, 0, 0, 0.6);
+}
+.ms-close {
+  display: grid;
+  place-items: center;
+  background: rgba(4, 11, 18, 0.7);
+  box-shadow: inset 0 0 0 1px var(--brass-line);
+}
+.ms-close:hover {
+  background: var(--chili);
+}
+.ms-body {
+  scrollbar-color: rgba(224, 189, 116, 0.45) transparent;
+}
+.ms-stats div {
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(224, 189, 116, 0.12);
+}
+.ms-stats span {
+  color: var(--bone-3);
+}
+.ms-stats b {
+  color: #fff;
+}
+.ms-sec {
+  border-top: 1px solid var(--brass-faint);
+}
+.ms-sec h4 {
+  color: var(--brass-hi);
+}
+.ms-warn {
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(200, 16, 46, 0.36), rgba(200, 16, 46, 0.12));
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 110, 0.35);
+}
+.ms-locked {
+  border-radius: 8px;
+  border-color: rgba(224, 189, 116, 0.3);
+}
+
+/* With a country's card open, the counters below cash step aside and the card starts under cash. */
+.market-sheet {
+  top: calc(var(--u) * 10.1);
+}
+.time-box .ticker.stock,
+.time-box .ticker.race {
+  transition:
+    opacity 0.2s,
+    translate 0.25s var(--ease-out);
+}
+.hud.sheet-open .time-box .ticker.stock,
+.hud.sheet-open .time-box .ticker.race {
+  opacity: 0;
+  translate: calc(var(--u) * 1.5) 0;
+  pointer-events: none;
+}
+
+
+/* ------------------------------------------------------------------ cards that stop the clock */
+/* A framed card: lacquer inside a band of darker lacquer, with a brass rule between the two, like a
+   picture in a frame. The photo blends into the words through a soft shade and a brass hairline. */
+.moment-back {
+  background: radial-gradient(ellipse at 50% 50%, rgba(0, 12, 22, 0.28), rgba(0, 8, 16, 0.58));
+}
+.moment {
+  border: 0;
+  clip-path: none;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse 90% 70% at 70% 0%, rgba(40, 78, 108, 0.35), transparent 70%),
+    linear-gradient(180deg, #11283a, #08151f);
+  box-shadow:
+    0 0 0 1px #02070b,
+    0 0 0 calc(var(--u) * 0.28) #0c1d2b,
+    0 0 0 calc(var(--u) * 0.28 + 1px) var(--brass-line),
+    0 calc(var(--u) * 0.7) calc(var(--u) * 1.6) rgba(0, 6, 14, 0.6);
+}
+.moment .event-photo,
+.moment > img {
+  position: relative;
+}
+.moment .event-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset calc(var(--u) * -2.2) 0 calc(var(--u) * 2) calc(var(--u) * -1.2) rgba(8, 20, 31, 0.95);
+  border-right: 1px solid var(--brass-line);
+  pointer-events: none;
+}
+.moment > img {
+  border-right: 1px solid var(--brass-line);
+}
+.moment-text h2 {
+  color: #fff;
+  letter-spacing: -0.005em;
+}
+.event-card time {
+  color: var(--brass);
+  font-weight: 700;
+}
+/* The one button: red lacquer that presses in. */
+.moment-ok {
+  height: calc(var(--u) * 2.15);
+  min-width: calc(var(--u) * 5.2);
+  padding: 0 calc(var(--u) * 1.1);
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  font-size: calc(var(--u) * 0.95);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+  background: linear-gradient(180deg, #f43b4e 0%, #d91b32 52%, #b70f25 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 0 0 1px #5a0611,
+    0 3px 0 #6b0814,
+    0 6px 14px rgba(110, 0, 18, 0.35);
+}
+.moment-ok:hover,
+.moment-ok:focus-visible {
+  background: linear-gradient(180deg, #ff5465 0%, #e6283e 52%, #c4142a 100%);
+}
+.moment-ok:active {
+  scale: 1;
+  translate: 0 2px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 0 0 1px #5a0611,
+    0 1px 0 #6b0814;
+}
+.moment-ok:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+/* Good and bad news: the frame takes the tone, and the tag is a ribbon pinned over the photo. */
+.event-card.good {
+  box-shadow:
+    0 0 0 1px #02070b,
+    0 0 0 calc(var(--u) * 0.28) #0c1d2b,
+    0 0 0 calc(var(--u) * 0.28 + 1px) rgba(70, 211, 154, 0.75),
+    0 calc(var(--u) * 0.7) calc(var(--u) * 1.6) rgba(0, 6, 14, 0.6);
+}
+.event-card.bad {
+  box-shadow:
+    0 0 0 1px #02070b,
+    0 0 0 calc(var(--u) * 0.28) #0c1d2b,
+    0 0 0 calc(var(--u) * 0.28 + 1px) rgba(255, 107, 107, 0.78),
+    0 calc(var(--u) * 0.7) calc(var(--u) * 1.6) rgba(0, 6, 14, 0.6);
+}
+.event-stamp {
+  left: 0;
+  top: calc(var(--u) * 0.8);
+  padding: calc(var(--u) * 0.2) calc(var(--u) * 1.1) calc(var(--u) * 0.2) calc(var(--u) * 0.7);
+  color: #032015;
+  background: linear-gradient(180deg, #7ff0bd, #2fb57f);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--u) * 0.55) 50%, 100% 100%, 0 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.event-card.bad .event-stamp {
+  color: #2a0303;
+  background: linear-gradient(180deg, #ff9b93, #e0464a);
+}
+.event-lines {
+  border-left: 0;
+  border-radius: 9px;
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 0.8);
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.event-card.good .event-lines {
+  background: linear-gradient(90deg, rgba(70, 211, 154, 0.16), rgba(0, 0, 0, 0.25));
+  box-shadow: inset 0 0 0 1px rgba(70, 211, 154, 0.35);
+}
+.event-card.bad .event-lines {
+  background: linear-gradient(90deg, rgba(255, 107, 107, 0.16), rgba(0, 0, 0, 0.25));
+  box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.35);
+}
+/* A department opening: a gold frame and a gold medallion over a dimmed photo. */
+.unlock-card,
+.brief-card {
+  box-shadow:
+    0 0 0 1px #02070b,
+    0 0 0 calc(var(--u) * 0.28) #0c1d2b,
+    0 0 0 calc(var(--u) * 0.28 + 1px) rgba(255, 214, 130, 0.8),
+    0 calc(var(--u) * 0.7) calc(var(--u) * 1.6) rgba(0, 6, 14, 0.6);
+}
+.unlock-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.unlock-kicker::before {
+  content: '';
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 1px;
+  rotate: 45deg;
+  background: var(--gold);
+}
+.unlock-badge {
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.18) #2a1a00,
+    0 0 0 calc(var(--u) * 0.32) rgba(255, 224, 138, 0.85),
+    0 0 calc(var(--u) * 2.5) rgba(255, 200, 90, 0.75),
+    inset 0 calc(var(--u) * 0.2) calc(var(--u) * 0.2) rgba(255, 255, 255, 0.55);
+}
+.unlock-todo {
+  border-left: 0;
+  border-radius: 9px;
+  background: linear-gradient(90deg, rgba(255, 210, 120, 0.16), rgba(255, 210, 120, 0.04));
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 120, 0.35);
+}
+.brief-goals li {
+  border: 0;
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(255, 210, 120, 0.14), rgba(255, 210, 120, 0.04));
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 120, 0.4);
+}
+.brief-foot .moment-ok,
+.brief-foot .moment-ok:hover,
+.brief-foot .moment-ok:focus-visible {
+  color: #2a1900;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+  background: linear-gradient(180deg, #ffe9ad 0%, #f2c15c 55%, #cb912e 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 0 0 1px #6b470f,
+    0 3px 0 #7a5212,
+    0 6px 14px rgba(110, 72, 0, 0.3);
+}
+.brief-foot .moment-ok:hover {
+  filter: brightness(1.07);
+}
+.brief-prev {
+  border: 0;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px var(--brass-line);
+}
+.brief-prev:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+}
+.brief-pages i {
+  height: 6px;
+  border-radius: 999px;
+}
+/* The informant's report and the desk paper share the frame. */
+.report-product {
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.report-product.current {
+  box-shadow: inset 0 0 0 1px rgba(255, 224, 138, 0.8);
+}
+.rp-fit {
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.4);
+}
+.rp-fit i {
+  border-radius: 999px;
+}
+.moment.docsheet {
+  background:
+    radial-gradient(ellipse 90% 70% at 70% 0%, rgba(40, 78, 108, 0.35), transparent 70%),
+    linear-gradient(180deg, #11283a, #08151f);
+}
+
+/* Room under the words for the button that sits in the card's corner. */
+.event-card .moment-text,
+.unlock-card .moment-text,
+.moment:not(.brief-card):not(.report-modal):not(.report-sheet):not(.docsheet) > .moment-text {
+  padding-bottom: calc(var(--u) * 3.4);
+}
+.moment-ok:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.7);
+  outline-offset: 2px;
+}
+.decision-tag {
+  padding: calc(var(--u) * 0.08) calc(var(--u) * 0.9) calc(var(--u) * 0.08) calc(var(--u) * 0.5);
+  background: linear-gradient(180deg, #ef3348, #b9122a);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--u) * 0.45) 50%, 100% 100%, 0 100%);
+}
+
+
+/* ------------------------------------------------------------------ title */
+.logo {
+  position: relative;
+  width: max-content;
+  text-shadow: 0 4px 0 rgba(90, 0, 12, 0.35), 0 10px 40px rgba(60, 0, 8, 0.7);
+}
+/* A round seal in red ink, half-pressed: a ring, a fine inner ring and two lines of letters. */
+.logo-seal {
+  position: absolute;
+  right: -0.62em;
+  top: 0.08em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 0.95em;
+  height: 0.95em;
+  border-radius: 50%;
+  font-size: 0.5em;
+  line-height: 1.02;
+  color: rgba(255, 92, 84, 0.92);
+  text-shadow: none;
+  box-shadow: inset 0 0 0 0.05em rgba(255, 92, 84, 0.9), inset 0 0 0 0.075em transparent, inset 0 0 0 0.09em rgba(255, 92, 84, 0.55);
+  rotate: 14deg;
+  opacity: 0.92;
+}
+.logo-seal i {
+  font-style: normal;
+  font-size: 0.3em;
+  letter-spacing: 0.02em;
+}
+.title-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.title-line::before {
+  content: '';
+  width: 46px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #f3c98b);
+}
+/* The menu: plates of dark lacquer with a gold hairline, the first one red and raised. */
+.title-menu {
+  gap: 10px;
+  width: min(360px, 80vw);
+  margin-top: 16px;
+  align-items: stretch;
+}
+.menu-item {
+  position: relative;
+  justify-content: center;
+  min-height: 54px;
+  padding: 10px 46px 10px 22px;
+  border-radius: 12px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffe6e2;
+  background: linear-gradient(180deg, rgba(48, 6, 11, 0.62), rgba(22, 2, 5, 0.62));
+  box-shadow: inset 0 0 0 1px rgba(243, 201, 139, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(30, 0, 4, 0.35);
+  transition:
+    color 0.14s,
+    transform 0.16s var(--ease-out),
+    background 0.14s,
+    box-shadow 0.14s;
+}
+.menu-item::after {
+  content: '›';
+  position: absolute;
+  right: 20px;
+  top: 50%;
+  margin-top: -0.62em;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 400;
+  opacity: 0.45;
+  transition: opacity 0.14s, translate 0.16s var(--ease-out);
+}
+.menu-item:hover {
+  color: #fff;
+  background: linear-gradient(180deg, rgba(78, 10, 18, 0.75), rgba(36, 3, 8, 0.75));
+  box-shadow: inset 0 0 0 1px rgba(243, 201, 139, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 18px rgba(30, 0, 4, 0.45);
+}
+.menu-item:hover::after {
+  opacity: 1;
+  translate: 4px 0;
+}
+.menu-item small {
+  color: #ffc7c0;
+}
+.menu-item.strong {
+  min-height: 64px;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 26px;
+  letter-spacing: 0.03em;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(80, 0, 12, 0.45);
+  background: linear-gradient(180deg, #f43b4e 0%, #d91b32 52%, #b70f25 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 0 1px rgba(255, 214, 140, 0.6),
+    0 0 0 1px #4a040d,
+    0 4px 0 #5e0612,
+    0 12px 26px rgba(80, 0, 12, 0.5);
+}
+.menu-item.strong small {
+  font-family: var(--sans);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-shadow: none;
+  color: #ffe1dc;
+}
+.menu-item.strong:hover {
+  background: linear-gradient(180deg, #ff5465 0%, #e6283e 52%, #c4142a 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 0 0 1px rgba(255, 224, 160, 0.9),
+    0 0 0 1px #4a040d,
+    0 4px 0 #5e0612,
+    0 14px 30px rgba(120, 0, 18, 0.55);
+}
+.menu-item.strong:active {
+  transform: translate(6px, 3px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 0 1px rgba(255, 214, 140, 0.6),
+    0 0 0 1px #4a040d,
+    0 1px 0 #5e0612;
+}
+
+/* ------------------------------------------------------------------ naming the company */
+.name-box input {
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(20, 2, 5, 0.6), rgba(40, 4, 9, 0.45));
+  box-shadow: inset 0 0 0 1px rgba(243, 201, 139, 0.4), inset 0 3px 10px rgba(0, 0, 0, 0.5);
+}
+.name-box input:focus {
+  box-shadow: inset 0 0 0 2px rgba(255, 220, 160, 0.85), inset 0 3px 10px rgba(0, 0, 0, 0.5), 0 0 24px rgba(255, 180, 120, 0.18);
+}
+
+/* ------------------------------------------------------------------ sheets: settings and records */
+.sheet {
+  border: 0;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse 90% 70% at 70% 0%, rgba(40, 78, 108, 0.35), transparent 70%),
+    linear-gradient(180deg, #11283a, #08151f);
+  box-shadow:
+    0 0 0 1px #02070b,
+    0 0 0 5px #0c1d2b,
+    0 0 0 6px var(--brass-line),
+    0 18px 50px rgba(0, 6, 14, 0.65);
+}
+.sheet h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sheet h2::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--brass-line), transparent);
+}
+.keys {
+  border-top-color: var(--brass-faint);
+}
+.keys kbd {
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.check input,
+.slider input {
+  accent-color: var(--chili);
+}
+
+
+/* ------------------------------------------------------------------ tooltips, the cash pop, the pause pill */
+.game-tip {
+  position: fixed;
+  z-index: 100;
+  left: 0;
+  max-width: min(320px, 70vw);
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-line;
+  color: var(--bone);
+  background: linear-gradient(180deg, rgba(24, 50, 70, 0.98), rgba(9, 22, 33, 0.98));
+  box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px var(--brass-line), 0 6px 18px rgba(0, 6, 14, 0.55);
+  pointer-events: none;
+  animation: tip-fade 0.14s ease backwards;
+}
+.game-tip.above {
+  translate: 0 -100%;
+}
+/* A small brass arrow pointing at what the words are about. */
+.game-tip::after {
+  content: '';
+  position: absolute;
+  left: var(--arrow, 50%);
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  rotate: 45deg;
+  background: #10273a;
+  box-shadow: inset 1px 1px 0 var(--brass-line);
+}
+.game-tip.below::after {
+  top: -4px;
+}
+.game-tip.above::after {
+  bottom: -4px;
+  background: #0b1c2a;
+  box-shadow: inset -1px -1px 0 var(--brass-line);
+}
+@keyframes tip-fade {
+  from {
+    opacity: 0;
+  }
+}
+.cash-pop {
+  position: absolute;
+  right: calc(var(--u) * 0.9);
+  top: calc(var(--u) * -0.2);
+  font-style: normal;
+  font-weight: 700;
+  font-size: calc(var(--u) * 0.86);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  animation: cash-pop 1.4s var(--ease-out) forwards;
+}
+.cash-pop.gain {
+  color: #ffe08a;
+}
+.cash-pop.loss {
+  color: #ff8d80;
+}
+@keyframes cash-pop {
+  0% {
+    opacity: 0;
+    translate: 0 6px;
+    scale: 0.8;
+  }
+  15% {
+    opacity: 1;
+    translate: 0 -4px;
+    scale: 1.1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 calc(var(--u) * -1.4);
+    scale: 1;
+  }
+}
+.pause-pill {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--u) * 0.9);
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.45);
+  height: calc(var(--u) * 2.1);
+  padding: 0 calc(var(--u) * 0.8);
+  border-radius: 999px;
+  font-size: calc(var(--u) * 0.86);
+  font-weight: 700;
+  color: #ffd9d4;
+  background: linear-gradient(180deg, rgba(92, 12, 22, 0.95), rgba(46, 6, 12, 0.95));
+  box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px rgba(255, 140, 130, 0.55), var(--panel-shadow);
+  animation: pop-in 0.35s var(--ease-spring) backwards;
+}
+.pause-pill .pause-mark {
+  width: 0.7em;
+  height: 0.8em;
+}
+.pause-pill kbd {
+  padding: 0 0.45em;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 0.78em;
+  font-weight: 500;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+}
+.pause-pill:hover {
+  color: #fff;
+}
+
+
+/* ------------------------------------------------------------------ while the Earth loads */
+.map-loading {
+  align-content: center;
+  gap: 14px;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  color: var(--brass-hi);
+  background: radial-gradient(ellipse at 50% 50%, #0d2232, #050c13 70%);
+}
+.map-loading::before {
+  content: '';
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 3px solid rgba(224, 189, 116, 0.18);
+  border-top-color: var(--brass);
+  animation: kc-spin 0.9s linear infinite;
+}
+@keyframes kc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ticker.rp:hover {
+  background: var(--lq-raised);
+}
+/* A department that just opened: NEW on the left shoulder, its count (if any) on the right. */
+.hq-dock button.fresh::after {
+  left: calc(var(--u) * 0.1);
+  right: auto;
+}
+
+/* Celebrity contracts: rounded cards whose top edge glows in the branch colour once signed. */
+.star-card {
+  border: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--b) 9%, #0e2030), #08141e);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px var(--brass-faint);
+}
+.star-card.open {
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--b) 55%, transparent), inset 0 0 0 1px var(--brass-faint);
+}
+.star-card.signed {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--b) 18%, #0e2030), #0a1622);
+  box-shadow: inset 0 3px 0 var(--b), inset 0 0 0 1px color-mix(in srgb, var(--b) 50%, transparent);
+}
+.branch-row {
+  border-radius: 0 8px 8px 0;
+}
+.spy-box {
+  border: 0;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgba(169, 139, 255, 0.4);
+}
+.spy-job {
+  border: 0;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgba(169, 139, 255, 0.5);
+}
+.spy-job.deep {
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 150, 0.6);
+}
+.spy-job:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px #fff;
+}
+.event-log button {
+  border-radius: 0 8px 8px 0;
+}
+
+
+/* ------------------------------------------------------------------ keeping the map smooth */
+/* Numbers that change every simulated day sit on layers of their own, so a new figure redraws only
+   itself and not the gradients and shadows of the panel under it. Measured on the map at 3x with the
+   CPU slowed 4 times (tools/kimchi-shot/perf3x.mjs): without this the new look lost about 7% of its
+   frames to the old flat one; with it the two are level. */
+.ticker b,
+.ticker em,
+.cal b,
+.wr-nums b,
+.wr-bar,
+.harvest-text small {
+  will-change: transform;
+}
+
+
+/* ------------------------------------------------------------------ card photos, light on the GPU */
+/* The photo is a print matted inside the card: square corners, a brass hairline, a little lacquer
+   showing round it. Rounding the photo or clipping the card to its rounded corners made the GPU redraw
+   a mask every frame while the photo and the words animated in (perf3x.mjs, the map at 3x with the CPU
+   slowed 4 times, where the bot answers about three cards a second: about 10% of the frames). And the
+   print develops (fades up) instead of zooming in from 118%, which needs no clip at all. */
+.moment {
+  --mat: calc(var(--u) * 0.36);
+  padding: var(--mat) 0 var(--mat) var(--mat);
+}
+.moment.report-sheet {
+  padding: var(--mat) var(--mat) 0;
+}
+.moment > img,
+.moment .event-photo {
+  border-radius: 0;
+  border-right: 0;
+  box-shadow: 0 0 0 1px var(--brass-line);
+}
+.moment .event-photo {
+  overflow: visible;
+}
+.moment > img,
+.moment .event-photo > img {
+  border-radius: 0;
+  animation: photo-develop 0.9s ease-out backwards;
+}
+@keyframes photo-develop {
+  from {
+    opacity: 0.2;
+  }
+}
+.moment .event-photo::after {
+  border-right: 0;
+}

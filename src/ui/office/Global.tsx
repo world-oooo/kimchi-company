@@ -85,7 +85,7 @@ export function Global({ game }: { game: GameState }) {
             {known.length === 0 && <li className="dim">아직 받은 보고서가 없어요.</li>}
           </ul>
         </section>
-        <section className="box wide">
+        <section className="box wide lazy">
           <div className="filter-row">
             <select value={region} onChange={(e) => setRegion(e.target.value)} aria-label="권역">
               <option value="all">전체 권역</option>

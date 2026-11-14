@@ -2,6 +2,13 @@
 // Music is a slow generative drone with a sparse minor figure; it darkens as people die.
 import { TOTAL_POP } from '../data/world';
 
+/**
+ * The game has no sound for now: the user asked for it to be taken out (2026-11-14) and to stay out
+ * until they ask for it again. While this is false no AudioContext is ever created, so every sfx,
+ * music and tension call below does nothing.
+ */
+export const AUDIO_ENABLED = false;
+
 export type SfxName =
   | 'click'
   | 'open'
@@ -38,6 +45,7 @@ class AudioEngine {
 
   /** Browsers only allow sound after a user gesture, so call this from one. */
   unlock() {
+    if (!AUDIO_ENABLED) return;
     if (!this.ctx) {
       const ctx = new AudioContext();
       this.ctx = ctx;

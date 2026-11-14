@@ -1,0 +1,792 @@
+/* =================================================================================================
+   Motion, in the spirit of macOS (see motion.ts).
+   - A panel grows out of whatever opened it (a dock button, a counter, a menu item) and shrinks back
+     into it when closed, like an app launching from the Dock and minimising into it.
+   - Cards spring up from below and fall away; a department's unlock card folds down into its dock icon.
+   - The dock magnifies under the pointer, bounces the icon that was pressed and shakes a locked one.
+   - Screens build themselves in a quick stagger instead of appearing all at once.
+   Only opacity and the individual translate/scale/rotate properties animate: they compose with each
+   element's own transform and run on the compositor, so the map keeps its frame rate. Entrances fill
+   backwards (nothing is held afterwards) and exits fill forwards until the element is removed.
+   Reduced motion and the light mode in styles.css still apply.
+   ================================================================================================= */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.55, 0, 0.75, 0.06);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    translate: 0 -26px;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    scale: 0.55;
+  }
+}
+@keyframes bar-grow {
+  from {
+    scale: 0 1;
+  }
+}
+
+/* ------------------------------------------------------------------ launch: grow out of the opener */
+.launch,
+.skilltree.launch {
+  animation: launch-in 0.5s var(--ease-out) backwards;
+}
+@keyframes launch-in {
+  from {
+    opacity: 0;
+    translate: var(--fx, 0px) var(--fy, 0px);
+    scale: 0.04;
+  }
+  28% {
+    opacity: 1;
+  }
+}
+/* ...and shrink back into it, like minimising a window into the Dock. */
+.launch.leaving {
+  animation: launch-out 0.32s var(--ease-in) forwards;
+  pointer-events: none;
+}
+@keyframes launch-out {
+  65% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: var(--fx, 0px) var(--fy, 0px);
+    scale: 0.04;
+  }
+}
+.sheet-back {
+  animation: fade-in 0.28s ease backwards;
+}
+/* What is on a sheet settles in just after the sheet itself. */
+.sheet.launch > * {
+  animation: rise-in 0.45s var(--ease-out) backwards;
+}
+.sheet.launch > :nth-child(2) {
+  animation-delay: 0.12s;
+}
+.sheet.launch > :nth-child(3) {
+  animation-delay: 0.17s;
+}
+.sheet.launch > :nth-child(4) {
+  animation-delay: 0.22s;
+}
+.sheet.launch > :nth-child(n + 5) {
+  animation-delay: 0.27s;
+}
+.sheet-back.leaving {
+  animation: fade-out 0.3s ease forwards;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ the dock */
+.hq-dock {
+  overflow: visible;
+}
+.hq-dock > button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.hq-dock > button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+/* Magnification: --mag (0..1) is written by useMagnify for each button from the pointer's distance. */
+.dock-ico {
+  display: grid;
+  place-items: center;
+  transform-origin: 50% 85%;
+  transform: translateY(calc(var(--mag, 0) * -11px)) scale(calc(1 + var(--mag, 0) * 0.55));
+  transition: transform 0.2s var(--ease-out);
+  will-change: transform;
+}
+.dock-label {
+  display: block;
+  transform: translateY(calc(var(--mag, 0) * -3px));
+  transition: transform 0.2s var(--ease-out);
+}
+.hq-dock > button:active .dock-ico {
+  transform: translateY(calc(var(--mag, 0) * -11px)) scale(calc((1 + var(--mag, 0) * 0.55) * 0.88));
+  transition-duration: 0.06s;
+}
+.hq-dock .dock-badge {
+  z-index: 2;
+}
+/* An app starting: two hops, the second smaller, each landing with a little weight. */
+.hq-dock > button.bounce .dock-ico .icon {
+  animation: dock-bounce 0.74s linear;
+}
+@keyframes dock-bounce {
+  0% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.4, 1);
+  }
+  28% {
+    translate: 0 -17px;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.35);
+  }
+  52% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.2, 0.75, 0.4, 1);
+  }
+  70% {
+    translate: 0 -6px;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.35);
+  }
+  86%,
+  100% {
+    translate: 0 0;
+  }
+}
+/* A department that just opened asks for attention the way a macOS app does: a few hops. */
+.hq-dock > button.fresh .dock-ico .icon {
+  animation: dock-bounce 0.8s linear 0.5s 3;
+}
+/* A locked department shakes its head, like a wrong password. */
+.hq-dock > button.deny .dock-ico .icon {
+  animation: deny-shake 0.44s ease;
+}
+@keyframes deny-shake {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  18% {
+    translate: -6px 0;
+  }
+  38% {
+    translate: 5px 0;
+  }
+  58% {
+    translate: -3px 0;
+  }
+  78% {
+    translate: 2px 0;
+  }
+}
+
+/* ------------------------------------------------------------------ the map screen builds itself */
+.hud .news-bar {
+  animation: drop-in 0.7s var(--ease-out) 0.1s backwards;
+}
+.hud .time-box {
+  animation: drop-in 0.7s var(--ease-out) 0.2s backwards;
+}
+.hud .world-strip {
+  animation: rise-in 0.75s var(--ease-out) 0.25s backwards;
+}
+.hud .harvest {
+  animation: pop-in 0.7s var(--ease-spring) 0.45s backwards;
+}
+.ticker {
+  transition:
+    background 0.14s,
+    translate 0.18s var(--ease-out),
+    scale 0.12s var(--ease-out);
+}
+.ticker:hover {
+  translate: -2px 0;
+}
+.ticker:active {
+  scale: 0.97;
+}
+
+/* ------------------------------------------------------------------ toasts and tips */
+.toast {
+  animation: toast-in 0.48s var(--ease-spring) backwards;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 44px 0;
+    scale: 0.94;
+  }
+}
+.toast.leaving {
+  animation: toast-out 0.32s var(--ease-in) forwards;
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    translate: 36px 0;
+  }
+}
+.tip {
+  transform-origin: 0 0;
+  animation: tip-in 0.5s var(--ease-spring) 0.2s backwards;
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+    scale: 0.92;
+  }
+}
+
+/* ------------------------------------------------------------------ cards: spring up, fall away */
+.moment-back {
+  animation: fade-in 0.26s ease backwards;
+}
+.moment {
+  animation: card-in 0.54s var(--ease-spring) backwards;
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    translate: 0 34px;
+    scale: 0.88;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+/* The photo settles into place as the card lands. */
+.moment > img,
+.moment .event-photo > img {
+  animation: photo-settle 1.2s var(--ease-out) backwards;
+}
+@keyframes photo-settle {
+  from {
+    scale: 1.18;
+  }
+}
+/* Then the words, one line after another. */
+.moment-text > * {
+  animation: rise-in 0.5s var(--ease-out) backwards;
+}
+.moment-text > :nth-child(1) {
+  animation-delay: 0.1s;
+}
+.moment-text > :nth-child(2) {
+  animation-delay: 0.16s;
+}
+.moment-text > :nth-child(3) {
+  animation-delay: 0.22s;
+}
+.moment-text > :nth-child(4) {
+  animation-delay: 0.28s;
+}
+.moment-text > :nth-child(5) {
+  animation-delay: 0.34s;
+}
+.moment-text > :nth-child(n + 6) {
+  animation-delay: 0.4s;
+}
+.event-lines li {
+  animation: rise-in 0.45s var(--ease-out) backwards;
+}
+.event-lines li:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.event-lines li:nth-child(n + 3) {
+  animation-delay: 0.16s;
+}
+.moment-ok {
+  transition:
+    background 0.14s,
+    scale 0.12s var(--ease-out);
+}
+.moment-ok:active {
+  scale: 0.94;
+}
+.card-layer.leaving {
+  pointer-events: none;
+}
+.card-layer.leaving .moment-back {
+  animation: fade-out 0.3s ease forwards;
+}
+.card-layer.leaving .moment {
+  animation: card-out 0.26s var(--ease-in) forwards;
+}
+@keyframes card-out {
+  to {
+    opacity: 0;
+    translate: 0 20px;
+    scale: 0.94;
+  }
+}
+/* A department's card folds into its new button on the dock. The shade lifts by its colour rather
+   than its opacity, which would fade the card riding on it before it got there. */
+.card-layer.to-dock .moment-back {
+  animation: shade-clear 0.5s ease forwards;
+}
+@keyframes shade-clear {
+  to {
+    background-color: rgba(0, 18, 30, 0);
+  }
+}
+.card-layer.to-dock .moment {
+  animation: to-dock 0.52s cubic-bezier(0.45, 0, 0.7, 0.3) forwards;
+}
+@keyframes to-dock {
+  78% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: var(--tx, 0px) var(--ty, 0px);
+    scale: 0.04;
+  }
+}
+/* A paper's options come in one after another, after its title. */
+.paper-options > li {
+  animation: rise-in 0.45s var(--ease-out) backwards;
+}
+.paper-options > li:nth-child(1) {
+  animation-delay: 0.22s;
+}
+.paper-options > li:nth-child(2) {
+  animation-delay: 0.28s;
+}
+.paper-options > li:nth-child(3) {
+  animation-delay: 0.34s;
+}
+.paper-options > li:nth-child(n + 4) {
+  animation-delay: 0.4s;
+}
+.paper-option {
+  transition:
+    background 0.14s,
+    border-color 0.14s,
+    box-shadow 0.14s,
+    scale 0.12s var(--ease-out);
+}
+.paper-option:active:not(:disabled) {
+  scale: 0.98;
+}
+
+/* ------------------------------------------------------------------ the country card */
+.market-sheet {
+  animation: sheet-in 0.52s var(--ease-out) backwards;
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0.2;
+    translate: calc(100% + 30px) 0;
+  }
+}
+.market-sheet.leaving {
+  animation: sheet-out 0.3s var(--ease-in) forwards;
+  pointer-events: none;
+}
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+    translate: calc(100% + 30px) 0;
+  }
+}
+/* Picking another country swaps the contents: the header fades, the sections slide up in turn. */
+.market-sheet > header {
+  animation: fade-in 0.35s ease backwards;
+}
+.ms-body > * {
+  animation: rise-in 0.45s var(--ease-out) backwards;
+}
+.ms-body > :nth-child(2) {
+  animation-delay: 0.04s;
+}
+.ms-body > :nth-child(3) {
+  animation-delay: 0.08s;
+}
+.ms-body > :nth-child(4) {
+  animation-delay: 0.12s;
+}
+.ms-body > :nth-child(5) {
+  animation-delay: 0.16s;
+}
+.ms-body > :nth-child(n + 6) {
+  animation-delay: 0.2s;
+}
+
+/* Badges on the dock pop whenever their number changes (they are keyed by it). */
+.hq-dock .dock-badge {
+  animation: pop-in 0.45s var(--ease-spring) backwards;
+}
+/* Speed buttons, chips and choices press in under the finger. */
+.speed button,
+.ms-chip,
+.ms-card,
+.ms-mode {
+  transition:
+    background 0.14s,
+    border-color 0.14s,
+    color 0.14s,
+    scale 0.12s var(--ease-out);
+}
+.speed button:active,
+.ms-chip:active,
+.ms-card:active:not(:disabled),
+.ms-mode:active:not(:disabled) {
+  scale: 0.94;
+}
+
+/* ------------------------------------------------------------------ the first rows of a table cascade in */
+.office-body .tbl tbody tr:nth-child(-n + 10) {
+  animation: rise-in 0.4s var(--ease-out) backwards;
+}
+.office-body .tbl tbody tr:nth-child(2) {
+  animation-delay: 0.03s;
+}
+.office-body .tbl tbody tr:nth-child(3) {
+  animation-delay: 0.06s;
+}
+.office-body .tbl tbody tr:nth-child(4) {
+  animation-delay: 0.09s;
+}
+.office-body .tbl tbody tr:nth-child(5) {
+  animation-delay: 0.12s;
+}
+.office-body .tbl tbody tr:nth-child(6) {
+  animation-delay: 0.15s;
+}
+.office-body .tbl tbody tr:nth-child(7) {
+  animation-delay: 0.18s;
+}
+.office-body .tbl tbody tr:nth-child(8) {
+  animation-delay: 0.21s;
+}
+.office-body .tbl tbody tr:nth-child(9) {
+  animation-delay: 0.24s;
+}
+.office-body .tbl tbody tr:nth-child(10) {
+  animation-delay: 0.27s;
+}
+
+/* ------------------------------------------------------------------ bars fill from the left */
+.taste-bar i,
+.st-sources i b,
+.wr-bar i {
+  transform-origin: 0 50%;
+  animation: bar-grow 0.8s var(--ease-out) 0.15s backwards;
+}
+
+/* ------------------------------------------------------------------ head office */
+.office-nav {
+  position: relative;
+}
+.office-nav > button {
+  z-index: 1;
+  transition:
+    background 0.14s,
+    scale 0.12s var(--ease-out);
+}
+.office-nav > button.on {
+  background: transparent;
+}
+.office-nav > button:active {
+  scale: 0.98;
+}
+/* The red highlight glides between departments, overshooting a hair. */
+.nav-glide {
+  position: absolute;
+  left: calc(var(--u) * 0.6);
+  right: calc(var(--u) * 0.6);
+  top: 0;
+  border-radius: 4px;
+  background: var(--red);
+  box-shadow: 0 6px 18px rgba(217, 20, 43, 0.32);
+  transition:
+    transform 0.44s var(--ease-spring),
+    height 0.3s var(--ease-out);
+  pointer-events: none;
+}
+/* When the building opens, the departments line up one after another. */
+.office-nav > .office-brand,
+.office-nav > button {
+  animation: rise-in 0.42s var(--ease-out) backwards;
+}
+.office-nav > :nth-child(3) {
+  animation-delay: 0.1s;
+}
+.office-nav > :nth-child(4) {
+  animation-delay: 0.13s;
+}
+.office-nav > :nth-child(5) {
+  animation-delay: 0.16s;
+}
+.office-nav > :nth-child(6) {
+  animation-delay: 0.19s;
+}
+.office-nav > :nth-child(7) {
+  animation-delay: 0.22s;
+}
+.office-nav > :nth-child(8) {
+  animation-delay: 0.25s;
+}
+.office-nav > :nth-child(9) {
+  animation-delay: 0.28s;
+}
+.office-nav > :nth-child(10) {
+  animation-delay: 0.31s;
+}
+.office-nav > :nth-child(11) {
+  animation-delay: 0.34s;
+}
+.office-nav > :nth-child(n + 12) {
+  animation-delay: 0.37s;
+}
+/* A new department: its photo header fades through, then its boxes rise in turn. */
+.office-head {
+  animation: fade-in 0.45s ease backwards;
+}
+.office-head > * {
+  animation: rise-in 0.5s var(--ease-out) 0.06s backwards;
+}
+.office-body {
+  animation: fade-in 0.25s ease backwards;
+}
+.office-body > *,
+.office-cols > * {
+  animation: rise-in 0.48s var(--ease-out) backwards;
+}
+.office-body > :nth-child(2),
+.office-cols > :nth-child(2) {
+  animation-delay: 0.05s;
+}
+.office-body > :nth-child(3),
+.office-cols > :nth-child(3) {
+  animation-delay: 0.1s;
+}
+.office-body > :nth-child(4),
+.office-cols > :nth-child(4) {
+  animation-delay: 0.15s;
+}
+.office-body > :nth-child(n + 5),
+.office-cols > :nth-child(n + 5) {
+  animation-delay: 0.2s;
+}
+
+/* ------------------------------------------------------------------ skill tree */
+.skilltree .st-top {
+  animation: drop-in 0.5s var(--ease-out) 0.08s backwards;
+}
+.skilltree .st-root {
+  animation: pop-in 0.6s var(--ease-spring) 0.1s backwards;
+}
+/* The medallions ripple outward ring by ring from the cabbage kimchi in the middle. */
+.skilltree .st-node {
+  animation: node-in 0.6s var(--ease-spring) backwards;
+  animation-delay: calc(0.14s + var(--ring, 1) * 0.08s);
+}
+@keyframes node-in {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+.skilltree .st-lines {
+  animation: fade-in 0.8s ease 0.2s backwards;
+}
+.skilltree .st-branch {
+  animation: rise-in 0.55s var(--ease-out) 0.4s backwards;
+}
+.skilltree .st-zoom {
+  animation: rise-in 0.5s var(--ease-out) 0.55s backwards;
+}
+.skilltree .st-side {
+  animation: side-in 0.6s var(--ease-out) 0.12s backwards;
+}
+@keyframes side-in {
+  from {
+    opacity: 0;
+    translate: 48px 0;
+  }
+}
+/* The card on the side swaps with a short lift whenever another skill is pointed at. */
+.st-card {
+  animation: card-swap 0.26s var(--ease-out) backwards;
+}
+@keyframes card-swap {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.st-learn {
+  transition:
+    filter 0.14s,
+    scale 0.12s var(--ease-out);
+}
+.st-learn:active:not(:disabled) {
+  scale: 0.96;
+}
+
+/* ------------------------------------------------------------------ title, name and setup */
+.title-body {
+  animation: none;
+}
+.title-body > .logo {
+  animation: logo-in 1.1s var(--ease-out) 0.05s backwards;
+}
+@keyframes logo-in {
+  from {
+    opacity: 0;
+    translate: 0 30px;
+    scale: 0.94;
+  }
+}
+.title-body > .title-line {
+  animation: rise-in 0.8s var(--ease-out) 0.3s backwards;
+}
+.title-menu > * {
+  animation: menu-in 0.6s var(--ease-out) backwards;
+}
+.title-menu > :nth-child(1) {
+  animation-delay: 0.45s;
+}
+.title-menu > :nth-child(2) {
+  animation-delay: 0.52s;
+}
+.title-menu > :nth-child(3) {
+  animation-delay: 0.59s;
+}
+.title-menu > :nth-child(n + 4) {
+  animation-delay: 0.66s;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    translate: -26px 0;
+  }
+}
+.title-note {
+  animation: fade-in 1.2s ease 0.9s backwards;
+}
+.name-box {
+  animation: card-in 0.6s var(--ease-spring) backwards;
+}
+.su-card {
+  animation: su-card-in 0.6s var(--ease-spring) backwards;
+}
+.su-cards > :nth-child(2) {
+  animation-delay: 0.07s;
+}
+.su-cards > :nth-child(3) {
+  animation-delay: 0.14s;
+}
+@keyframes su-card-in {
+  from {
+    opacity: 0;
+    translate: 0 34px;
+    scale: 0.93;
+  }
+}
+.su-pick {
+  animation: rise-in 0.5s var(--ease-out) backwards;
+}
+.su-summary > :nth-child(2) {
+  animation-delay: 0.06s;
+}
+.su-summary > :nth-child(3) {
+  animation-delay: 0.12s;
+}
+.su-summary > :nth-child(n + 4) {
+  animation-delay: 0.18s;
+}
+
+/* ------------------------------------------------------------------ the end of a game */
+.end {
+  overflow: hidden;
+}
+.end-photo {
+  animation: photo-settle 2.6s var(--ease-out) backwards;
+}
+.end-sheet > * {
+  animation: rise-in 0.7s var(--ease-out) backwards;
+}
+.end-sheet > :nth-child(2) {
+  animation-delay: 0.35s;
+}
+.end-sheet > :nth-child(3) {
+  animation-delay: 0.45s;
+}
+.end-sheet > :nth-child(4) {
+  animation-delay: 0.55s;
+}
+.end-sheet > :nth-child(5) {
+  animation-delay: 0.65s;
+}
+.end-sheet > :nth-child(n + 6) {
+  animation-delay: 0.75s;
+}
+/* The stars land one by one with a spin. */
+.end-stars span {
+  display: inline-block;
+  animation: star-in 0.7s var(--ease-spring) backwards;
+}
+.end-stars span:nth-child(1) {
+  animation-delay: 0.8s;
+}
+.end-stars span:nth-child(2) {
+  animation-delay: 1.05s;
+}
+.end-stars span:nth-child(3) {
+  animation-delay: 1.3s;
+}
+@keyframes star-in {
+  from {
+    opacity: 0;
+    scale: 0.2;
+    rotate: -40deg;
+  }
+  60% {
+    opacity: 1;
+    scale: 1.35;
+    rotate: 8deg;
+  }
+}
+.end-numbers > div {
+  animation: pop-in 0.5s var(--ease-spring) backwards;
+}
+.end-numbers > :nth-child(2) {
+  animation-delay: 0.05s;
+}
+.end-numbers > :nth-child(3) {
+  animation-delay: 0.1s;
+}
+.end-numbers > :nth-child(4) {
+  animation-delay: 0.15s;
+}
+.end-numbers > :nth-child(n + 5) {
+  animation-delay: 0.2s;
+}
+
+/* ------------------------------------------------------------------ buttons answer the finger */
+.btn {
+  transition:
+    background 0.14s,
+    transform 0.1s,
+    filter 0.14s,
+    translate 0.16s var(--ease-out),
+    scale 0.1s var(--ease-out);
+}
+.btn:hover:not(:disabled) {
+  translate: 0 -1px;
+}
+.btn:active:not(:disabled) {
+  translate: 0 0;
+  scale: 0.97;
+}

@@ -1,7 +1,7 @@
 // Adoption (Bass 1969): new buyers come from advertising and from people who already buy. Rivals grow
 // in every market toward their own share, whether we are there or not.
 import { COUNTRIES } from '../data/world';
-import { DIFFUSION, PACE } from './constants';
+import { DIFFUSION, PACE, RACE } from './constants';
 import { MARKETS, refreshMarket, regionRival } from './market';
 import type { GameState } from './types';
 
@@ -13,14 +13,21 @@ const DAY = PACE / 360;
 
 export function stepAdoption(s: GameState) {
   const talk = s.done.ambassador ? 1.1 : 1;
+  // The race for first place (RACE): while we lead by more than the rivals put up with they sign more
+  // shops and sign them faster; while they are far ahead they coast.
+  const push = s.race?.push ?? 1;
+  const reach = Math.max(RACE.poolLow, Math.min(RACE.poolHigh, push));
+  const fill = DIFFUSION.rival * DAY * Math.max(RACE.poolLow, Math.min(RACE.high, push));
+  // Where we already hold much of a market there is less left for them, unless they fight for it.
+  const squeeze = 0.55 / Math.max(1, Math.sqrt(push));
   for (let k = 0; k < s.countries.length; k++) {
     const c = s.countries[k];
     refreshMarket(s, k);
     const pop = COUNTRIES[k].pop;
 
-    const rivalTarget = pop * 0.42 * Math.min(1, c.comp * 0.18 + regionRival(s, MARKETS[k].region) * 0.6) * (1 - 0.55 * Math.min(1, (c.i + c.d) / Math.max(1, pop * 0.5)));
+    const rivalTarget = pop * 0.42 * reach * Math.min(1, c.comp * 0.18 + regionRival(s, MARKETS[k].region) * 0.6) * (1 - squeeze * Math.min(1, (c.i + c.d) / Math.max(1, pop * 0.5)));
     if (c.c < rivalTarget) {
-      const move = Math.min(c.h, (rivalTarget - c.c) * DIFFUSION.rival * DAY);
+      const move = Math.min(c.h, (rivalTarget - c.c) * fill);
       c.c += move;
       c.h -= move;
     } else {

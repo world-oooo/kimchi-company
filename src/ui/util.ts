@@ -1,3 +1,4 @@
+import { grouped } from '../data/korean';
 export { josa, ro } from '../data/korean';
 
 /** People, the way a Korean news anchor would say it. */
@@ -7,8 +8,8 @@ export function people(n: number): string {
     const eok = v / 1e8;
     return `${eok >= 100 ? Math.round(eok) : eok.toFixed(1).replace(/\.0$/, '')}억`;
   }
-  if (v >= 1e4) return `${Math.round(v / 1e4).toLocaleString('ko-KR')}만`;
-  return Math.round(v).toLocaleString('ko-KR');
+  if (v >= 1e4) return `${grouped(Math.round(v / 1e4))}만`;
+  return grouped(Math.round(v));
 }
 
 export const percent = (fraction: number, digits = 0) => `${(Math.max(0, Math.min(1, fraction)) * 100).toFixed(digits)}%`;
@@ -19,14 +20,21 @@ export function dateOf(day: number): string {
   return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
 }
 
+/** The pieces of a game day, for the desk calendar on the map. */
+export function dateParts(day: number): { year: number; month: number; date: number; quarter: number } {
+  const d = new Date(START + day * 86400000);
+  const month = d.getUTCMonth() + 1;
+  return { year: d.getUTCFullYear(), month, date: d.getUTCDate(), quarter: Math.ceil(month / 3) };
+}
+
 /** Won with a thousands separator: 12,340원 */
-export const won = (price: number) => `${Math.round(price).toLocaleString('ko-KR')}원`;
+export const won = (price: number) => `${grouped(Math.round(price))}원`;
 
 /** An amount given in 억 won: 3.2억, 1.2조 */
 export function eok(amount: number): string {
   if (amount < 0) return `-${eok(-amount)}`;
   if (amount >= 10000) return `${(amount / 10000).toFixed(1).replace(/\.0$/, '')}조`;
-  if (amount >= 100) return `${Math.round(amount).toLocaleString('ko-KR')}억`;
+  if (amount >= 100) return `${grouped(Math.round(amount))}억`;
   return `${amount.toFixed(amount < 10 ? 1 : 0).replace(/\.0$/, '')}억`;
 }
 

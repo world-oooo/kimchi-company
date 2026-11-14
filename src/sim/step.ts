@@ -10,7 +10,7 @@ import { acquire, build, enter, exitMarket, expand, hireTeam, recallInformant, r
 import { fire, grantOptions, hire, scout, setWage, stepPayroll, stepPeople } from './people';
 import { closeOpsMonth, setContract, setOutput, setTarget, stepAging, stepPlantCosts, stepProduction, stepQuality, stepRaw, stepSales, stepTransits } from './production';
 import { sign, stepProposals, turnDown } from './proposals';
-import { buyRival, stepRivals } from './rivals';
+import { buyRival, stepRace, stepRivals } from './rivals';
 import { collect, collectAll, learn, stepResearch } from './skills';
 import { sendSpy, stepSpies } from './spy';
 import { stepUnlocks } from './unlock';
@@ -47,6 +47,7 @@ export function stepDay(s: GameState) {
     closeOpsMonth(s);
     stepQuality(s);
     stepRivals(s);
+    stepRace(s);
     stepFunding(s);
     stepDeadlines(s);
     s.warned.capacity = false;

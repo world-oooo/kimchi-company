@@ -1,5 +1,8 @@
-// The whole world is one quad. The baked daylight Earth is the ground, and a small per-country data
-// texture decides how far customers (red), regulars (deep red) and the rival (teal) have spread across each country.
+// The whole world is one quad. The baked daylight Earth is the ground. Every state and province is one
+// region on a baked id map, and a small per-region data texture says what share of its people buy our
+// kimchi (red, deeper with regulars) and the competition's (teal): each region is filled with the two
+// mixed in that ratio, more solidly the more of its people buy kimchi at all. Up close the four nearest
+// map pixels are blended, so fills and the selected country's outline run smoothly instead of in steps.
 export const MAP_VERTEX = /* glsl */ `#version 300 es
 in vec2 aPosition;
 in vec2 aUV;
@@ -16,155 +19,155 @@ void main() {
 
 export const MAP_FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
+precision highp int;
 precision highp sampler2D;
 in vec2 vUV;
 out vec4 finalColor;
 
 uniform sampler2D uEarth;
-uniform sampler2D uLines;
-uniform sampler2D uIds;
-uniform sampler2D uData;
+uniform sampler2D uLines;      // r coast, g country borders, b where people live, a 1 - region borders
+uniform sampler2D uIds;        // country id per pixel
+uniform sampler2D uRegions;    // region id per pixel, low byte in r and high byte in g
+uniform sampler2D uRegionData; // per region: our share, regulars' share, the rivals' share, a flash when first reached
 
 uniform float uTime;
 uniform float uPixel;     // map pixels per screen pixel
 uniform float uHover;
 uniform float uSelected;
+uniform float uHoverRegion;
+uniform float uRegionLines;
+uniform float uSmooth;    // 1 to blend neighbouring map pixels up close; 0 on a machine without a graphics card
 uniform vec2 uMapSize;
 
-const float DOT = 9.0;    // map pixels per customer dot
-
-float hash(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * 0.1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
-
-vec2 hash2(vec2 p) {
-  return vec2(hash(p), hash(p + 17.31));
-}
-
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+const int REGION_ROW = 128;
 
 float idAt(vec2 uv) {
   return floor(texture(uIds, uv).r * 255.0 + 0.5);
 }
 
+// A map pixel by its whole-number position, wrapping east-west and stopping at the poles.
+ivec2 wrapped(ivec2 p) {
+  ivec2 size = ivec2(uMapSize);
+  int x = p.x < 0 ? p.x + size.x : (p.x >= size.x ? p.x - size.x : p.x);
+  return ivec2(x, clamp(p.y, 0, size.y - 1));
+}
+
+// The bilinear blend of four neighbouring pixels' values (x, y: the upper pair; z, w: the lower).
+float blend4(vec4 q, vec2 f) {
+  return mix(mix(q.x, q.y, f.x), mix(q.z, q.w, f.x), f.y);
+}
+
+// About two screen pixels of line where a country's blended coverage crosses one half. The slope of the
+// blend gives the distance to that contour, so the line follows coasts and borders smoothly.
+float contourLine(vec4 q, vec2 f) {
+  vec2 slope = vec2(mix(q.y - q.x, q.w - q.z, f.y), mix(q.z - q.x, q.w - q.y, f.x));
+  float dist = abs(blend4(q, f) - 0.5) / max(length(slope) * uPixel, 1e-4);
+  return 1.0 - smoothstep(0.6, 1.6, dist);
+}
+
 void main() {
   vec2 uv = vUV;
   vec3 color = texture(uEarth, uv).rgb;
-  vec3 lines = texture(uLines, uv).rgb;
+  vec4 lineTex = texture(uLines, uv);
+  vec3 lines = lineTex.rgb;
   float id = idAt(uv);
-  bool playable = id > 0.5 && id < 254.5;
   float lum = dot(color, vec3(0.3, 0.55, 0.15));
 
-  if (playable) {
-    vec4 d0 = texelFetch(uData, ivec2(int(id), 0), 0);
-    vec4 d1 = texelFetch(uData, ivec2(int(id), 1), 0);
+  // Up close, the four map pixels around this point, blended by how near each is; further out, or
+  // without a graphics card, only the pixel under it.
+  bool near = uSmooth > 0.5 && uPixel < 1.5;
+  vec2 st = uv * uMapSize - (near ? 0.5 : 0.0);
+  ivec2 base = ivec2(floor(st));
+  vec2 f = near ? st - floor(st) : vec2(0.0);
+  int taps = near ? 4 : 1;
 
-    if (id == uHover) color = mix(color, vec3(1.0), 0.07);
-    if (id == uSelected) color = mix(color, vec3(1.0), 0.13);
+  vec4 sel = vec4(0.0);    // each pixel: is it the selected country
+  vec4 hov = vec4(0.0);    // each pixel: is it the country under the pointer
+  vec4 country = vec4(0.0);
+  vec4 region = vec4(0.0);
+  vec4 paint = vec4(0.0);  // the regions' fill colours times their strength, and the strength
+  float coloured = 0.0;
+  float fresh = 0.0;
+  float hovered = 0.0;
+  for (int i = 0; i < 4; i++) {
+    if (i >= taps) break;
+    ivec2 o = ivec2(i & 1, i >> 1);
+    float w = mix(1.0 - f.x, f.x, float(o.x)) * mix(1.0 - f.y, f.y, float(o.y));
+    ivec2 p = wrapped(base + o);
+    vec4 corner = vec4(equal(ivec4(i), ivec4(0, 1, 2, 3)));
+    float c = floor(texelFetch(uIds, p, 0).r * 255.0 + 0.5);
+    if (uSelected > 0.5 && c == uSelected) sel += corner;
+    if (uHover > 0.5 && c == uHover) hov += corner;
 
-    float customers = d0.x;
-    float loyal = d0.y;
-    float switched = d1.w;
-    if (customers > 0.0005) {
-      float aspect = uMapSize.x / uMapSize.y;
-      vec2 scaled = uv * vec2(aspect, 1.0);
-      float dist = length((uv - d1.xy) * vec2(aspect, 1.0));
-      float reach = clamp(dist / max(d1.z, 0.0005), 0.0, 1.0);
-      float people = lines.b;
-
-      // Who catches it first: close to the source, where people live, plus some luck.
-      float base = reach * 0.42 + (1.0 - people) * 0.3 + noise(scaled * 42.0) * 0.28;
-
-      vec2 grid = uMapSize / DOT;
-      vec2 g = uv * grid;
-      vec2 corner = floor(g - 0.5);
-      float aa = clamp(uPixel / DOT, 0.03, 0.8);
-      float redCover = 0.0;
-      float loyalCover = 0.0;
-      float rivalCover = 0.0;
-      float fresh = 0.0;
-      float grain = 0.0;
-
-      // Scattered round dots rather than a grid: each pixel checks the four nearest cells.
-      for (int yi = 0; yi < 2; yi++) {
-        for (int xi = 0; xi < 2; xi++) {
-          vec2 cell = corner + vec2(float(xi), float(yi));
-          float h = hash(cell);
-          vec2 jitter = hash2(cell) - 0.5;
-          vec2 center = cell + 0.5 + jitter * 0.55;
-          float d = length(g - center);
-          float order = clamp(base * 0.6 + h * 0.4, 0.0, 0.999);
-          float depth = clamp((customers - order) / 0.26, 0.0, 1.0);
-          if (customers > order) {
-            float radius = mix(0.36, 1.25, depth) * (0.82 + 0.36 * fract(h * 13.7));
-            float cover = 1.0 - smoothstep(radius - aa, radius + aa, d);
-            if (cover > redCover) {
-              redCover = cover;
-              fresh = 1.0 - depth;
-              grain = h;
-            }
-          }
-          float order2 = clamp(base * 0.5 + fract(h * 5.77) * 0.5, 0.0, 0.999);
-          if (loyal > order2) {
-            float depth2 = clamp((loyal - order2) / 0.24, 0.0, 1.0);
-            float radius = mix(0.4, 1.3, depth2);
-            loyalCover = max(loyalCover, 1.0 - smoothstep(radius - aa, radius + aa, d));
-          }
-          float order3 = clamp(base * 0.5 + fract(h * 9.13) * 0.5, 0.0, 0.999);
-          if (switched > order3) {
-            float depth3 = clamp((switched - order3) / 0.24, 0.0, 1.0);
-            float radius = mix(0.4, 1.2, depth3);
-            rivalCover = max(rivalCover, 1.0 - smoothstep(radius - aa, radius + aa, d));
-          }
-        }
-      }
-
-      // Vivid red that keeps a little of the terrain under it.
-      // Cells differ in shade, so a fully red country still looks like it is made of people.
-      vec3 red = mix(vec3(0.96, 0.1, 0.12), vec3(0.68, 0.01, 0.04), smoothstep(0.1, 0.9, grain));
-      red *= 0.76 + lum * 0.56;
-      red = mix(red, vec3(1.0, 0.42, 0.38), fresh * 0.55);
-      color = mix(color, red, redCover * 0.97);
-
-      // A new market glows where it began.
-      float blobSize = 0.011 + 0.03 * sqrt(customers);
-      float blob = exp(-pow(dist / blobSize, 2.0)) * (1.0 - smoothstep(0.35, 0.8, customers));
-      float beat = 0.9 + 0.1 * sin(uTime * 2.4);
-      color = mix(color, vec3(1.0, 0.05, 0.06), blob * 0.92 * beat);
-
-      // Regulars turn the land the colour of deep gochujang.
-      // Mottled, with the ground still showing through in places.
-      float mottle = noise(scaled * 150.0) * 0.6 + noise(scaled * 420.0) * 0.4;
-      vec3 deep = mix(vec3(0.15, 0.012, 0.02), vec3(0.36, 0.04, 0.045), mottle);
-      deep *= 0.6 + lum * 1.0;
-      color = mix(color, deep, loyalCover * mix(0.8, 0.97, mottle));
-
-      color = mix(color, vec3(0.2, 0.82, 0.86), rivalCover * (1.0 - loyalCover) * 0.95);
-    }
+    vec2 t = texelFetch(uRegions, p, 0).rg;
+    int rid = int(t.r * 255.0 + 0.5) + int(t.g * 255.0 + 0.5) * 256;
+    country += corner * c;
+    region += corner * float(rid);
+    if (rid <= 0) continue;
+    if (float(rid) == uHoverRegion) hovered += w;
+    vec4 rd = texelFetch(uRegionData, ivec2(rid % REGION_ROW, rid / REGION_ROW), 0);
+    float total = rd.r + rd.b;
+    if (total <= 0.003) continue;
+    // Our red, deepening toward gochujang where regulars are many, and the competition's teal, mixed
+    // in proportion to who sells more here; solid where most people buy kimchi, a wash where few do.
+    // An even split is purple, as on an election map: red and teal mixed straight would be mud.
+    vec3 ourColor = mix(vec3(0.93, 0.15, 0.16), vec3(0.47, 0.03, 0.07), clamp(rd.g / max(rd.r, 0.0001), 0.0, 1.0) * 0.9);
+    float lead = rd.r / total;
+    vec3 even = vec3(0.56, 0.3, 0.74);
+    vec3 tone = lead < 0.5 ? mix(vec3(0.12, 0.68, 0.76), even, lead * 2.0) : mix(even, ourColor, lead * 2.0 - 1.0);
+    float strength = 0.24 + 0.6 * smoothstep(0.0, 0.5, total);
+    paint += w * vec4(tone * strength, strength);
+    coloured += w;
+    fresh += w * rd.a;
   }
+
+  color = mix(color, vec3(1.0), 0.07 * blend4(hov, f) + 0.13 * blend4(sel, f));
+  // Under a fill the ground keeps its light and shade but loses most of its colour, so green forest
+  // does not drown the competition's teal; and it always shows a little through the fill.
+  color = mix(color, vec3(lum * 1.05), 0.7 * coloured);
+  color = color * (1.0 - paint.a) + paint.rgb * (0.8 + lum * 0.45);
+  // A region the kimchi has just reached flashes once.
+  color = mix(color, vec3(1.0, 0.92, 0.86), fresh * 0.5 * (0.75 + 0.25 * sin(uTime * 9.0)));
+  // State lines stand out where the map is coloured; elsewhere they are faint, and fade out when the
+  // whole world is in view. Far out they come from the baked line map. Up close, where one map pixel
+  // spans several screen pixels and that line would be a blurred band, the line is drawn crisp along
+  // the edge of this point's own region, against neighbouring regions of the same country only (coasts
+  // and country borders have lines of their own).
+  float edge = 1.0 - lineTex.a;
+  if (near) {
+    vec4 nearest = vec4(equal(ivec4((f.x < 0.5 ? 0 : 1) + (f.y < 0.5 ? 0 : 2)), ivec4(0, 1, 2, 3)));
+    float own = dot(region, nearest);
+    vec4 same = max(vec4(equal(region, vec4(own))), vec4(notEqual(country, vec4(dot(country, nearest)))));
+    edge = own > 0.5 && min(min(same.x, same.y), min(same.z, same.w)) < 0.5 ? contourLine(same, f) : 0.0;
+  }
+  float faint = 0.16 * uRegionLines * (1.0 - smoothstep(1.2, 3.2, uPixel));
+  color = mix(color, mix(vec3(0.97, 0.93, 0.82), vec3(0.99, 0.96, 0.9), coloured), edge * mix(faint, 0.45, coloured));
+  color = mix(color, vec3(1.0), 0.1 * hovered);
 
   // Dark coast, pale borders.
   color = mix(color, vec3(0.03, 0.09, 0.13), lines.r * 0.34);
   if (id > 0.5) color = mix(color, vec3(0.97, 0.93, 0.82), lines.g * 0.26);
 
-  // Outline for the selected country, found by looking at neighbouring ids.
+  // Outline for the selected country and the one under the pointer.
   if (uSelected > 0.5 || uHover > 0.5) {
-    vec2 px = vec2(1.4 * max(uPixel, 0.7)) / uMapSize;
-    float a = idAt(uv + vec2(px.x, 0.0));
-    float b = idAt(uv - vec2(px.x, 0.0));
-    float c = idAt(uv + vec2(0.0, px.y));
-    float e = idAt(uv - vec2(0.0, px.y));
-    if (a != id || b != id || c != id || e != id) {
-      if (uSelected > 0.5 && (id == uSelected || a == uSelected || b == uSelected || c == uSelected || e == uSelected)) color = vec3(1.0);
-      else if (uHover > 0.5 && (id == uHover || a == uHover || b == uHover || c == uHover || e == uHover)) color = mix(color, vec3(1.0), 0.75);
+    float selLine = 0.0;
+    float hovLine = 0.0;
+    if (near) {
+      selLine = contourLine(sel, f);
+      hovLine = contourLine(hov, f);
+    } else {
+      // Further out, a ring found by comparing the ids about a screen pixel away.
+      vec2 px = vec2(1.4 * max(uPixel, 0.7)) / uMapSize;
+      float a = idAt(uv + vec2(px.x, 0.0));
+      float b = idAt(uv - vec2(px.x, 0.0));
+      float c = idAt(uv + vec2(0.0, px.y));
+      float e = idAt(uv - vec2(0.0, px.y));
+      if (a != id || b != id || c != id || e != id) {
+        if (uSelected > 0.5 && (id == uSelected || a == uSelected || b == uSelected || c == uSelected || e == uSelected)) selLine = 1.0;
+        else if (uHover > 0.5 && (id == uHover || a == uHover || b == uHover || c == uHover || e == uHover)) hovLine = 1.0;
+      }
     }
+    color = mix(color, vec3(1.0), max(selLine, hovLine * 0.75));
   }
 
   finalColor = vec4(color, 1.0);

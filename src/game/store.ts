@@ -48,6 +48,8 @@ export interface Toast {
   id: number;
   text: string;
   tone: 'good' | 'bad' | 'info';
+  /** Sliding out: set a moment before the toast is removed, so it can animate away. */
+  leaving?: boolean;
 }
 
 /** Something that stops the clock until the chief executive has read it. */
@@ -109,6 +111,9 @@ class GameStore {
   skillFocus: string | null = null;
   /** Departments that opened and have not been looked at yet. */
   fresh: FeatureId[] = [];
+  /** Where the panel now open was opened from, in window pixels: it grows out of this point and shrinks back into it. */
+  launch = { x: 0, y: 0 };
+  private lastPress = { x: 0, y: 0, at: -1e9 };
   settings: Settings = readJson(SETTINGS_KEY, { sfx: 0.8, music: 0.55, tips: true });
   profile: Profile = readJson(PROFILE_KEY, { best: null, tipsSeen: [] });
 
@@ -143,6 +148,9 @@ class GameStore {
   start() {
     engine.getGame = () => this.game;
     engine.getDayFloat = this.dayFloat;
+    engine.getVersion = this.getVersion;
+    // Head office and the skill tree are opaque and fill the window: no point drawing the map under them.
+    engine.isCovered = () => this.screen === 'play' && (this.panel === 'office' || this.panel === 'skills');
     engine.events.onHoverCountry = (k) => {
       this.hover = k;
     };
@@ -159,6 +167,28 @@ class GameStore {
     requestAnimationFrame(loop);
     window.addEventListener('keydown', (e) => this.onKey(e));
     window.addEventListener('pagehide', () => this.save());
+    // The last press on the screen, so a panel it opens can grow out of that spot.
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        this.lastPress = { x: e.clientX, y: e.clientY, at: performance.now() };
+      },
+      { capture: true },
+    );
+  }
+
+  /**
+   * Remembers where something is being opened from: the spot just pressed, or for a keyboard
+   * shortcut the matching button on the dock (or the given element), else the bottom of the window.
+   */
+  markLaunch(fallback?: string) {
+    if (performance.now() - this.lastPress.at < 800) {
+      this.launch = { x: this.lastPress.x, y: this.lastPress.y };
+      return;
+    }
+    const el = fallback ? document.querySelector(fallback) : null;
+    const r = el?.getBoundingClientRect();
+    this.launch = r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: window.innerWidth / 2, y: window.innerHeight };
   }
 
   private frame(dt: number) {
@@ -221,8 +251,10 @@ class GameStore {
         this.toast(ev.text, ev.tone);
         break;
       case 'entered': {
+        // The ring goes up over the region the market fills in from (a big city near the way in).
         const c = this.game!.countries[ev.country];
-        engine.ring(c.seedU, c.seedV, 0xff3b30, 70, 1.4);
+        const [u, v] = engine.entryPoint(ev.country, c.seedU, c.seedV);
+        engine.ring(u, v, 0xff3b30, 70, 1.4);
         audio.sfx('enter');
         break;
       }
@@ -273,6 +305,12 @@ class GameStore {
     const id = this.toastId++;
     this.toasts.push({ id, text, tone });
     if (this.toasts.length > 4) this.toasts.shift();
+    window.setTimeout(() => {
+      const t = this.toasts.find((x) => x.id === id);
+      if (!t) return;
+      t.leaving = true;
+      this.notify();
+    }, 4880);
     window.setTimeout(() => {
       this.toasts = this.toasts.filter((t) => t.id !== id);
       this.notify();
@@ -423,7 +461,8 @@ class GameStore {
     this.cards = this.setup.tutorial ? [{ type: 'brief' }, { type: 'unlock', feature: 'skills' }] : [{ type: 'brief' }];
     this.fresh = ['skills'];
     const c = game.countries[game.startCountry];
-    engine.ring(c.seedU, c.seedV, 0xff3b30, 120, 1.8);
+    const [u, v] = engine.entryPoint(game.startCountry, c.seedU, c.seedV);
+    engine.ring(u, v, 0xff3b30, 120, 1.8);
     // The map opens on the peninsula, once it is on screen and has found its size.
     window.setTimeout(() => engine.focusCountry(game.startCountry, 2.4), 450);
     audio.sfx('enter');
@@ -567,6 +606,7 @@ class GameStore {
   // Controls
   // -------------------------------------------------------------------------------------------
   setPanel(panel: Panel) {
+    if (panel && panel !== this.panel) this.markLaunch(panel === 'skills' ? '.hq-dock [data-tab="rnd"]' : panel === 'office' ? `.hq-dock [data-tab="${this.officeTab}"]` : '.menu-x');
     this.panel = panel;
     audio.sfx(panel ? 'open' : 'close2');
     this.notify();

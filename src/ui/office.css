@@ -62,12 +62,16 @@
 .wr-nums .neg b { color: #ff8d80; }
 .wr-bar { display: flex; height: 7px; margin: 6px 0 5px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; }
 .wr-bar i { display: block; height: 100%; min-width: 0; }
-.wr-loyal, .wr-legend .k-loyal { background: #7c0a18; box-shadow: none; }
-.wr-cust, .wr-legend .k-cust { background: #f0202f; }
-.wr-rival, .wr-legend .k-rival { background: #35cfd8; height: 0.75em !important; }
+/* The same colours the map fills its states and provinces with (mapShader.ts). */
+.wr-loyal, .wr-legend .k-loyal { background: #780812; box-shadow: none; }
+.wr-cust, .wr-legend .k-cust { background: #ed2629; }
+.wr-rival, .wr-legend .k-rival { background: #1fadc2; height: 0.75em !important; }
 .wr-legend { font-size: calc(var(--u) * 0.74); color: rgba(244, 240, 232, 0.7); }
-.wr-legend i { display: inline-block; width: 0.75em; height: 0.75em; margin: 0 0.35em 0 0.9em; border-radius: 50%; }
+.wr-legend i { display: inline-block; width: 0.75em; height: 0.75em; margin: 0 0.35em 0 0.9em; border-radius: 2px; vertical-align: -0.05em; }
 .wr-legend i:first-child { margin-left: 0; }
+/* A region with both is filled with the two mixed in proportion. */
+.wr-legend .k-mix { width: 2.2em; margin-right: 0.15em; background: linear-gradient(90deg, #ed2629, #8f4cbd, #1fadc2); }
+.wr-legend .k-mix + .k-rival { margin-left: 0; }
 
 /* ------- the country sheet ------- */
 .market-sheet {
@@ -152,6 +156,18 @@
 .ms-kilo .total { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(255, 255, 255, 0.28); }
 .ms-kilo .total b { color: #8fe3a4; }
 .ms-kilo .total.neg b { color: #ff8d80; }
+.ms-regions { list-style: none; margin: 0 -4px; padding: 0; }
+.ms-reg { display: grid; grid-template-columns: 7.6em 1fr 2.8em; gap: 6px; align-items: center; width: 100%; padding: 3px 4px; color: var(--bone); background: none; border: 0; border-radius: 3px; cursor: pointer; font: inherit; text-align: left; }
+.ms-reg:hover, .ms-reg:focus-visible { background: rgba(132, 205, 232, 0.14); }
+.ms-reg-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.ms-reg-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-reg-name small { color: rgba(244, 240, 232, 0.6); font-size: 0.84em; font-variant-numeric: tabular-nums; }
+.ms-reg-bar { display: flex; height: 7px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; }
+.ms-reg-bar i { display: block; height: 100%; }
+.ms-reg-bar .loyal { background: #a3101a; }
+.ms-reg-bar .ours { background: #ed2629; }
+.ms-reg-bar .rival { background: #1fadc2; }
+.ms-reg b { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* ------- the informant's report ------- */
 .moment.report-sheet { flex-direction: column; width: min(94vw, calc(var(--u) * 64)); max-height: 94vh; overflow-y: auto; clip-path: none; }
@@ -274,3 +290,6 @@
 .price-chart { display: block; width: 100%; height: calc(var(--u) * 5.6); }
 .price-area { fill: rgba(217, 20, 43, 0.2); }
 .price-line { fill: none; stroke: #f0303c; stroke-width: 2; }
+/* A long table further down a page (the overseas list has a row for every country) is laid out and
+   painted only once it is scrolled near, so opening the page does not wait for all of it. */
+.box.lazy { content-visibility: auto; contain-intrinsic-size: auto 70vh; }

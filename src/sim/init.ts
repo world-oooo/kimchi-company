@@ -93,6 +93,7 @@ export function newGame(o: NewGameOptions): GameState {
     ops: { target: STORE.targets[1], contract: 0, contractPrice: contractPriceFor(), contractNext: -1, rawHome: seasonal(RAW.homeMonths, 0), rawWorld: 1, shock: 0, wobble: 0, incidents: 0, lastIncident: -999, madeMonth: 0, wasteMonth: 0, wasteLast: 0 },
     earnings: { quarters: [], plans: [], credibility: EARNINGS.credibilityStart, cons: null },
     rivals: [],
+    race: { rank: 0, firsts: 0, losses: 0, since: -1, first: -1, push: 1, phase: (((o.seed | 0) * 0.6180339887) % 1) * 2 * Math.PI, bias: 0 },
     freightIndex: 1,
     fx: Object.fromEntries(Object.keys(REGION_NAMES).map((r) => [r, 1])),
     experience: {},

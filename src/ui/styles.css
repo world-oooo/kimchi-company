@@ -2370,8 +2370,18 @@ figcaption i:first-child {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* A machine that draws without a graphics card, or one that cannot keep the map smooth even at its
+   smallest (see engine.ts), gets every endless decoration played once and then left still: each
+   running animation would make it recompose the whole window on the CPU every frame. */
+.lite *,
+.lite *::before,
+.lite *::after {
+  animation-iteration-count: 1 !important;
 }
 
 .keys {
@@ -3182,4 +3192,55 @@ button.report-product:hover:not(:disabled) {
 }
 .rating-chip.r4 {
   background: #0d9e8c;
+}
+
+/* The note by the pointer over the map: which state or province it is, and who buys kimchi there. */
+.map-tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: calc(var(--u) * 0.35) calc(var(--u) * 0.65);
+  font-size: calc(var(--u) * 0.78);
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--bone);
+  background: rgba(6, 18, 28, 0.9);
+  border: 1px solid var(--hud-line);
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.map-tip.on {
+  opacity: 1;
+}
+.map-tip b {
+  font-size: 1.08em;
+}
+.map-tip small {
+  margin-left: 0.5em;
+  color: var(--bone-3);
+}
+.map-tip span {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  font-variant-numeric: tabular-nums;
+  color: var(--bone-2);
+}
+.map-tip i {
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 2px;
+}
+.map-tip .tip-ours {
+  background: #ed2629;
+}
+.map-tip .tip-rival {
+  margin-left: 0.6em;
+  background: #1fadc2;
 }

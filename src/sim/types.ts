@@ -579,6 +579,24 @@ export interface EarningsState {
 // ---------------------------------------------------------------------------------------------
 export type RivalStyle = 'incumbent' | 'global' | 'value';
 
+/** Our place on the kimchi sales board, as last announced, and how often first place changed hands. */
+export interface RaceState {
+  /** 1 is first. Moves only when a gap passes RACE.margin, so a near tie is not news every month. */
+  rank: number;
+  /** Times we took first place, and times a rival took it back. */
+  firsts: number;
+  losses: number;
+  /** Day first place last changed hands, and the day we first took it; -1 before it happened. */
+  since: number;
+  first: number;
+  /** How hard the rivals push this month (RACE): above 1 while we lead by more than they put up with. */
+  push: number;
+  /** Where in the swing of the rivals' offensives this game began, radians. */
+  phase: number;
+  /** What a lasting gap adds to the push, as a log: it builds month by month and fades when the gap closes. */
+  bias: number;
+}
+
 export interface Rival {
   id: number;
   name: string;
@@ -667,6 +685,8 @@ export interface GameState {
   ops: OpsState;
   earnings: EarningsState;
   rivals: Rival[];
+  /** Where we stand among the kimchi makers by sales. Missing in games saved before the race existed. */
+  race?: RaceState;
 
   /** Cost of a reefer container, 1 is normal. */
   freightIndex: number;

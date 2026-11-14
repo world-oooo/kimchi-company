@@ -7,7 +7,7 @@ import { canBuild, canExpand, expandCost, expandStep, siteCost } from '../../sim
 import type { GameState, Site } from '../../sim/types';
 import { Icon } from '../Icon';
 import { eok, percent } from '../util';
-import { HeadOf, Meter } from './parts';
+import { HeadOf, Kpi, Meter } from './parts';
 
 const PLANS: { v: 'auto' | number; label: string }[] = [
   { v: 'auto', label: '자동' },
@@ -99,31 +99,11 @@ export function Ops({ game }: { game: GameState }) {
     <>
       <HeadOf role="ops" game={game} />
       <div className="kpis">
-        <div className="kpi">
-          <span>생산 능력</span>
-          <b>하루 {cap}t</b>
-          <small>오늘 {made.toFixed(1)}t 생산</small>
-        </div>
-        <div className={`kpi ${flow > cap * 0.95 ? 'bad' : ''}`}>
-          <span>주문량</span>
-          <b>하루 {flow.toFixed(1)}t</b>
-          <small>가동률 {percent(cap > 0 ? flow / cap : 0)}</small>
-        </div>
-        <div className="kpi">
-          <span>냉장 창고 재고</span>
-          <b>{Math.round(stock)}t</b>
-          <small>{flow > 0 ? `${(stock / flow).toFixed(1)}일치` : ''} · 보관 {storeLife(game)}일</small>
-        </div>
-        <div className={`kpi ${o.wasteLast > 0.05 ? 'bad' : ''}`}>
-          <span>지난달 폐기율</span>
-          <b>{percent(o.wasteLast, 1)}</b>
-          <small>시어서 버린 김치</small>
-        </div>
-        <div className={`kpi ${game.people.strikeUntil > game.day ? 'bad' : ''}`}>
-          <span>식품 사고</span>
-          <b>{o.incidents}건</b>
-          <small>{game.done.haccp ? 'HACCP 강화 완료' : '스킬 트리에서 HACCP 강화 가능'}</small>
-        </div>
+        <Kpi icon="factorygear" label="생산 능력" value={`하루 ${cap}t`} note={`오늘 ${made.toFixed(1)}t 생산`} />
+        <Kpi icon="cart" label="주문량" value={`하루 ${flow.toFixed(1)}t`} bad={flow > cap * 0.95} note={`가동률 ${percent(cap > 0 ? flow / cap : 0)}`} />
+        <Kpi icon="coldstore" label="냉장 창고 재고" value={`${Math.round(stock)}t`} note={`${flow > 0 ? `${(stock / flow).toFixed(1)}일치 · ` : ''}보관 ${storeLife(game)}일`} />
+        <Kpi icon="recall" label="지난달 폐기율" value={percent(o.wasteLast, 1)} bad={o.wasteLast > 0.05} note="시어서 버린 김치" />
+        <Kpi icon="warn" label="식품 사고" value={`${o.incidents}건`} bad={game.people.strikeUntil > game.day} note={game.done.haccp ? 'HACCP 강화 완료' : '스킬 트리에서 HACCP 강화 가능'} />
       </div>
       <section className="box full">
         <h3>공장 {factories.length}곳</h3>

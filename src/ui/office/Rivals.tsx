@@ -13,6 +13,7 @@ import type { GameState, Rival } from '../../sim/types';
 import { Icon } from '../Icon';
 import { eok, people, percent, won } from '../util';
 import { Meter } from './parts';
+import { RaceBoard } from './RaceBoard';
 
 const STYLE = { incumbent: '국내 1위', global: '글로벌 식품 그룹', value: '저가 수입 김치' };
 
@@ -155,6 +156,7 @@ export function Rivals({ game }: { game: GameState }) {
   const armed = has(game, 'spy');
   return (
     <>
+      <RaceBoard game={game} />
       <section className="box full">
         <h3>
           세계 김치 시장 점유율 <em className="h-note">우리 {percent(all > 0 ? ours / all : 0, 1)} · 시가총액 {eok(marketCap(game))}</em>

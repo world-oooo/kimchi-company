@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { KIMCHI, KIMCHIS } from '../data/kimchis';
 import { tariffOf } from '../data/markets';
 import { COUNTRIES } from '../data/world';
@@ -13,6 +13,7 @@ import { FEATURE, isOpen } from '../sim/unlock';
 import type { EntryMode, GameState, ResearchLevel, Tier } from '../sim/types';
 import { Icon } from './Icon';
 import { asset, eok, people, percent } from './util';
+import { grouped } from '../data/korean';
 
 const MODES: { mode: EntryMode; icon: string; note: string }[] = [
   { mode: 'importer', icon: 'handshake', note: `수입상이 팔아요. 매장 ${Math.round(ENTRY.coverage.importer * 100)}%만 닿고 마진 ${Math.round(PRICE.importerMargin * 100)}%를 떼요. 조사 없이도 돼요.` },
@@ -21,13 +22,13 @@ const MODES: { mode: EntryMode; icon: string; note: string }[] = [
   { mode: 'branch', icon: 'corp', note: '직접 팔아요. 매장, 가격, 광고를 정하고 공장도 지어요. 고정비가 나가요.' },
 ];
 
-export function Stars({ value }: { value: number }) {
+export const Stars = memo(function Stars({ value }: { value: number }) {
   return (
     <span className="taste-bar">
       <i style={{ width: `${Math.round(value * 100)}%` }} className={value >= 0.6 ? 'hi' : value < 0.3 ? 'lo' : ''} />
     </span>
   );
-}
+});
 
 function Intel({ k, game }: { k: number; game: GameState }) {
   const s = useStore();
@@ -208,7 +209,7 @@ function Kilo({ k, game }: { k: number; game: GameState }) {
   const row = (label: string, v: number, cls = '') => (
     <li className={cls}>
       <span>{label}</span>
-      <b>{Math.round(v).toLocaleString('ko-KR')}원</b>
+      <b>{grouped(Math.round(v))}원</b>
     </li>
   );
   if (c.mode === 'license') {
@@ -241,6 +242,46 @@ function Kilo({ k, game }: { k: number; game: GameState }) {
       <p className="ms-note">
         공장 인건비, 본사 비용은 빼기 전이에요.{branchMonthly(game, k) > 0 ? ` 법인 운영비 월 ${eok(branchMonthly(game, k))}, 현지 직원 ${salesStaff(game, k)}명 급여 월 ${eok(salesPay(game, k) / 12)} 별도.` : ''}
       </p>
+    </section>
+  );
+}
+
+/**
+ * Where in the country the kimchi sells: its most-reached states and provinces, each with its people
+ * and the share of them buying ours (regulars darker) and the competition's, as the map colours them.
+ */
+function Regions({ k, game }: { k: number; game: GameState }) {
+  const c = game.countries[k];
+  if (c.i + c.d <= 0) return null;
+  const all = engine.regionsOf(k);
+  // A country that is one region on the map: the numbers above already say it all.
+  if (all.length < 2) return null;
+  const reached = all.filter((r) => r.ours >= 0.01).length;
+  const pop = COUNTRIES[k].pop;
+  return (
+    <section className="ms-sec">
+      <h4>
+        지역별 김치 <em>{all.length}곳 중 {reached}곳</em>
+      </h4>
+      <ul className="ms-regions">
+        {all.slice(0, 6).map((r) => (
+          <li key={r.index}>
+            <button className="ms-reg" title={`${r.name}: 우리 ${percent(r.ours)} · 경쟁사 ${percent(r.rival)}. 누르면 지도에서 보여요`} onMouseEnter={() => engine.highlightRegion(r.index)} onMouseLeave={() => engine.highlightRegion(-1)} onClick={() => engine.focusRegion(r.index)}>
+              <span className="ms-reg-name">
+                <span>{r.name}</span>
+                <small>{people(r.share * pop)}명</small>
+              </span>
+              <span className="ms-reg-bar" aria-hidden="true">
+                <i className="loyal" style={{ width: `${r.loyal * 100}%` }} />
+                <i className="ours" style={{ width: `${Math.max(0, r.ours - r.loyal) * 100}%` }} />
+                <i className="rival" style={{ width: `${r.rival * 100}%` }} />
+              </span>
+              <b>{percent(r.ours)}</b>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="ms-note">막대는 그 지역 사람 가운데 우리 김치(빨강, 진할수록 단골)와 경쟁사 김치(청록)를 사는 비율이에요.</p>
     </section>
   );
 }
@@ -297,7 +338,7 @@ function Assets({ k, game }: { k: number; game: GameState }) {
 }
 
 /** Everything about one country, beside the map. */
-export function MarketSheet({ k, game }: { k: number; game: GameState }) {
+export function MarketSheet({ k, game, leaving }: { k: number; game: GameState; leaving?: boolean }) {
   const s = useStore();
   const c = game.countries[k];
   const def = COUNTRIES[k];
@@ -309,8 +350,9 @@ export function MarketSheet({ k, game }: { k: number; game: GameState }) {
   };
   const best = c.lineup.length ? c.lineup.reduce((a, b) => (tasteScore(game, k, b) > tasteScore(game, k, a) ? b : a)) : null;
   return (
-    <aside className="market-sheet" aria-label={`${def.name} 시장`}>
-      <header style={{ backgroundImage: `linear-gradient(rgba(6,24,38,.25), rgba(6,24,38,.95)), url(${asset(`images/regions/${MARKETS[k].region}.webp`)})` }}>
+    <aside className={`market-sheet ${leaving ? 'leaving' : ''}`} aria-label={`${def.name} 시장`}>
+      {/* Keyed by country: picking another country swaps the contents with a short slide. */}
+      <header key={`head-${k}`} style={{ backgroundImage: `linear-gradient(rgba(6,24,38,.25), rgba(6,24,38,.95)), url(${asset(`images/regions/${MARKETS[k].region}.webp`)})` }}>
         <button className="ms-close" onClick={close} aria-label="닫기">
           ×
         </button>
@@ -320,7 +362,7 @@ export function MarketSheet({ k, game }: { k: number; game: GameState }) {
           {k === game.startCountry && ' · 본사'}
         </p>
       </header>
-      <div className="ms-body">
+      <div className="ms-body" key={`body-${k}`}>
         <div className="ms-stats">
           <div>
             <span>고객</span>
@@ -348,6 +390,7 @@ export function MarketSheet({ k, game }: { k: number; game: GameState }) {
             {c.fill < 0.98 && <p className="ms-warn">공장이 모자라 주문의 {percent(c.fill)}만 채우고 있어요</p>}
           </div>
         )}
+        <Regions k={k} game={game} />
         {isOpen(game, 'global') ? (
           <>
             <Intel k={k} game={game} />
@@ -379,7 +422,7 @@ function Locked({ text }: { text: string }) {
   );
 }
 
-function Gauge({ label, v, hint }: { label: string; v: number; hint?: string }) {
+const Gauge = memo(function Gauge({ label, v, hint }: { label: string; v: number; hint?: string }) {
   return (
     <div className="ms-gauge" title={hint}>
       <span>{label}</span>
@@ -387,4 +430,4 @@ function Gauge({ label, v, hint }: { label: string; v: number; hint?: string }) 
       <b>{percent(v)}</b>
     </div>
   );
-}
+});

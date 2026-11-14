@@ -13,6 +13,7 @@ import {
   UniformGroup,
 } from 'pixi.js';
 import { COUNTRIES, COUNTRY_COUNT, MAP_ASPECT, WORLD } from '../data/world';
+import { decodeRegionIds, entryRegion, parseRegions, shareOut, type RegionShares, type RegionTable } from '../data/regions';
 import { Graphics } from 'pixi.js';
 import { rivalBase } from '../sim/spy';
 import type { Coin, GameState, Transit } from '../sim/types';
@@ -21,6 +22,10 @@ import { buildSeaGrid, routeLengths, seaRoute } from './sea';
 import { siteBadgeTexture, airportBadge, pinTexture, pixelTexture, planeTexture, portBadge, ringTexture, shipTexture } from './sprites';
 
 const CAPTION_LIFE = 2.6;
+/** Regions per row of the region data texture (the shader's REGION_ROW). */
+const REGION_ROW = 128;
+/** A region counts as reached once this share of its people buy from us: it flashes then. */
+const REACHED = 0.01;
 const W = WORLD.width;
 const H = WORLD.height;
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
@@ -112,6 +117,31 @@ const PIN = { height: 160, ball: 92, radius: 53 };
 
 type SiteMark = 'hq' | 'lab' | 'factory' | 'corp';
 
+/**
+ * Map resolution steps, as a share of the screen's own. When frames come too slowly (an old laptop,
+ * a school PC, WebGL without a graphics driver) the map is drawn a step smaller and stretched; a
+ * satellite picture hides the softness well, and the HTML around it stays sharp.
+ */
+const QUALITY = [1, 0.8, 0.66, 0.5];
+/** Drawn frames between two looks at the frame rate. */
+const WATCH_FRAMES = 45;
+/** Slower than this many milliseconds a frame on average means the map should be drawn smaller. */
+const SLOW_MS = 1000 / 37;
+
+/** True when WebGL would run on the CPU because the graphics driver is missing or blocked. */
+function softwareGl(): boolean {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+    if (!gl) return true;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|basic render|llvmpipe|software/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
 /** Pixi lives outside React and survives remounts: one canvas, one WebGL context for the whole session. */
 export class MapEngine {
   app = new Application();
@@ -124,8 +154,17 @@ export class MapEngine {
   private fx = new Container();
 
   private ids!: Uint8Array;
-  private dataBuf = new Float32Array((COUNTRY_COUNT + 1) * 2 * 4);
-  private dataSource!: BufferImageSource;
+  /** States and provinces: the table, the id under each pixel (two bytes, low first), and per region
+   *  what the map shows now (texel = region id: ours, regulars, rivals, flash) and where it is heading. */
+  private regionTable: RegionTable | null = null;
+  private regionIds: Uint8Array | null = null;
+  private regionBuf = new Float32Array(4);
+  private regionSource!: BufferImageSource;
+  private regionTarget: RegionShares = { ours: new Float32Array(0), loyal: new Float32Array(0), rival: new Float32Array(0) };
+  private regionDay = -1;
+  private regionVersion = -1;
+  private hoverRegion = -1;
+  private tip: HTMLDivElement | null = null;
   private uniforms!: UniformGroup;
 
   private planeTex!: Texture;
@@ -172,9 +211,34 @@ export class MapEngine {
   private hover = -1;
   private lastLabelZoom = -1;
 
+  /** Milliseconds between two refreshes of the display, measured as the game runs. */
+  private refreshMs = 1000 / 60;
+  private pendingMs = 0;
+  private skipped = 0;
+  /** What the slow-changing sprites (sites, ports) were last laid out for. */
+  private laidVersion = -1;
+  private laidZoom = -1;
+  private laidWidth = -1;
+  private seenIds = new Set<number>();
+
+  /** The screen's own pixel ratio (at most 2), and which QUALITY step the map is drawn at. */
+  private baseResolution = 1;
+  private quality = 0;
+  private lastDraw = 0;
+  private watchFrames = 0;
+  private watchMs = 0;
+  /** Windows in a row with frames to spare, and whether a step up has already been tried. */
+  private fastWindows = 0;
+  private triedUp = false;
+  private settled = false;
+
   events: EngineEvents = {};
   getGame: () => GameState | null = () => null;
   getDayFloat: () => number = () => 0;
+  /** Bumped by the store whenever the game or the screen changes. */
+  getVersion: () => number = () => 0;
+  /** True while something opaque (head office, the skill tree) covers the whole map. */
+  isCovered: () => boolean = () => false;
 
   init(): Promise<void> {
     this.ready ??= this.setup();
@@ -182,10 +246,15 @@ export class MapEngine {
   }
 
   private async setup() {
+    // Without a graphics driver every pixel is computed on the CPU: start smaller, and skip multisampling.
+    const software = softwareGl();
+    this.baseResolution = Math.min(window.devicePixelRatio || 1, 2);
+    this.quality = software ? 2 : 0;
+    if (software) document.documentElement.classList.add('lite');
     await this.app.init({
       background: 0x04070d,
-      antialias: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      antialias: !software,
+      resolution: this.baseResolution * QUALITY[this.quality],
       autoDensity: true,
       preference: 'webgl',
       powerPreference: 'high-performance',
@@ -194,9 +263,40 @@ export class MapEngine {
       height: window.innerHeight,
     });
 
-    const [earth, lines, ids] = await Promise.all([loadImage('map/earth.webp', true), loadImage('map/lines.png', true), loadIds()]);
+    const [earth, lines, ids, regionBin, regionJson] = await Promise.all([
+      loadImage('map/earth.webp', true),
+      loadImage('map/lines.png', true),
+      loadIds(),
+      fetch(asset('map/regions.bin')).then((r) => r.arrayBuffer()),
+      fetch(asset('map/regions.json')).then((r) => r.json()),
+    ]);
     this.ids = ids;
     buildSeaGrid(ids, W, H);
+    const regionMap = decodeRegionIds(new Uint8Array(regionBin));
+    this.regionIds = regionMap.ids;
+    this.regionTable = parseRegions(regionJson, COUNTRY_COUNT);
+    const regionCount = this.regionTable.regions.length;
+    const regionRows = Math.ceil((regionCount + 1) / REGION_ROW);
+    this.regionBuf = new Float32Array(REGION_ROW * regionRows * 4);
+    this.regionTarget = { ours: new Float32Array(regionCount), loyal: new Float32Array(regionCount), rival: new Float32Array(regionCount) };
+    const regionIdSource = new BufferImageSource({
+      resource: regionMap.ids,
+      width: W,
+      height: H,
+      format: 'rg8unorm',
+      alphaMode: 'no-premultiply-alpha',
+      scaleMode: 'nearest',
+      addressModeU: 'repeat',
+      addressModeV: 'clamp-to-edge',
+    });
+    this.regionSource = new BufferImageSource({
+      resource: this.regionBuf,
+      width: REGION_ROW,
+      height: regionRows,
+      format: 'rgba32float',
+      alphaMode: 'no-premultiply-alpha',
+      scaleMode: 'nearest',
+    });
 
     const idSource = new BufferImageSource({
       resource: ids,
@@ -208,20 +308,16 @@ export class MapEngine {
       addressModeU: 'repeat',
       addressModeV: 'clamp-to-edge',
     });
-    this.dataSource = new BufferImageSource({
-      resource: this.dataBuf,
-      width: COUNTRY_COUNT + 1,
-      height: 2,
-      format: 'rgba32float',
-      alphaMode: 'no-premultiply-alpha',
-      scaleMode: 'nearest',
-    });
-
     this.uniforms = new UniformGroup({
       uTime: { value: 0, type: 'f32' },
       uPixel: { value: 1, type: 'f32' },
       uHover: { value: 0, type: 'f32' },
       uSelected: { value: 0, type: 'f32' },
+      uHoverRegion: { value: 0, type: 'f32' },
+      // Faint state lines everywhere; on a machine drawing without a graphics card, fainter still, and
+      // the map pixels are not blended up close (four times the lookups per screen pixel).
+      uRegionLines: { value: software ? 0.5 : 1, type: 'f32' },
+      uSmooth: { value: software ? 0 : 1, type: 'f32' },
       uMapSize: { value: new Float32Array([W, H]), type: 'vec2<f32>' },
     });
 
@@ -238,7 +334,8 @@ export class MapEngine {
         uEarth: earth,
         uLines: lines,
         uIds: idSource,
-        uData: this.dataSource,
+        uRegions: regionIdSource,
+        uRegionData: this.regionSource,
         mapUniforms: this.uniforms,
       },
     });
@@ -260,7 +357,9 @@ export class MapEngine {
     this.buildMarkers();
 
     this.bindInput();
-    this.app.ticker.add((ticker) => this.frame(ticker.deltaMS / 1000));
+    // Pixi draws on every display refresh by default; tick() decides when a frame is worth drawing.
+    this.app.ticker.remove(this.app.render, this.app);
+    this.app.ticker.add((ticker) => this.tick(ticker.deltaMS));
     window.addEventListener('resize', () => this.resize());
   }
 
@@ -277,6 +376,7 @@ export class MapEngine {
   detach(host: HTMLElement) {
     if (this.host !== host) return;
     this.host = null;
+    this.hideTip();
     this.app.stop();
     this.app.canvas.remove();
   }
@@ -401,6 +501,7 @@ export class MapEngine {
     el.style.touchAction = 'none';
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
+      this.hideTip();
       const [sx, sy] = this.local(e);
       const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0016));
       this.zoomAt(sx, sy, factor);
@@ -438,6 +539,7 @@ export class MapEngine {
         this.moved += Math.hypot(dx, dy);
         if (this.moved > 5) this.dragging = true;
         if (this.dragging) {
+          this.hideTip();
           this.targetX += dx;
           this.targetY += dy;
           this.velX = dx;
@@ -455,6 +557,10 @@ export class MapEngine {
           this.hover = k;
           this.events.onHoverCountry?.(k);
         }
+        // The state or province under the pointer, and a note saying which it is and who buys there.
+        const region = k >= 0 ? this.regionAt(mx, my) : -1;
+        this.hoverRegion = region >= 0 && this.regionTable?.regions[region].country === k ? region : -1;
+        this.showTip(e.clientX, e.clientY, this.hoverRegion, k);
         el.style.cursor = k >= 0 || this.hoverCoin >= 0 ? 'pointer' : 'grab';
       }
     });
@@ -484,6 +590,8 @@ export class MapEngine {
     });
     el.addEventListener('pointerleave', () => {
       this.hoverCoin = -1;
+      this.hoverRegion = -1;
+      this.hideTip();
       if (this.hover !== -1) {
         this.hover = -1;
         this.events.onHoverCountry?.(-1);
@@ -510,6 +618,89 @@ export class MapEngine {
   // -------------------------------------------------------------------------------------------
   // Frame
   // -------------------------------------------------------------------------------------------
+  /**
+   * One refresh of the display. While the map moves under the player's hand it is drawn at the
+   * display's own rate; the rest of the time about 60 frames a second is plenty for bobbing coins
+   * and crawling ships (a 165 Hz screen would otherwise redraw the whole Earth 165 times a
+   * second). Nothing is drawn while head office or the skill tree covers the map.
+   */
+  private tick(ms: number) {
+    this.refreshMs += (Math.min(ms, 50) - this.refreshMs) * 0.05;
+    if (this.isCovered()) {
+      this.pendingMs = 0;
+      this.lastDraw = 0;
+      return;
+    }
+    this.pendingMs += ms;
+    // Every 2nd or 3rd refresh on a fast screen, so frames stay evenly spaced.
+    const every = this.isMoving() ? 1 : Math.max(1, Math.round(1000 / 60 / this.refreshMs));
+    if (++this.skipped < every) return;
+    this.skipped = 0;
+    const dt = Math.min(0.1, this.pendingMs / 1000);
+    this.pendingMs = 0;
+    this.frame(dt);
+    this.app.render();
+    this.watchSpeed();
+  }
+
+  /**
+   * Every few dozen frames: if they came slower than about 37 a second, draw the map a step smaller.
+   * After a long run of easy frames it tries one step back up, and stays put for good if that step
+   * turns out too much again.
+   */
+  private watchSpeed() {
+    const now = performance.now();
+    const gap = this.lastDraw ? now - this.lastDraw : 0;
+    this.lastDraw = now;
+    // A pause (another tab, a covered map) says nothing about drawing speed.
+    if (gap <= 0 || gap > 250) return;
+    this.watchMs += gap;
+    if (++this.watchFrames < WATCH_FRAMES) return;
+    const mean = this.watchMs / this.watchFrames;
+    this.watchFrames = 0;
+    this.watchMs = 0;
+    // What an idle frame should take on this screen: 16.7 ms at 60 Hz, 18.2 ms at 165 Hz (every third refresh).
+    const expected = Math.max(1, Math.round(1000 / 60 / this.refreshMs)) * this.refreshMs;
+    if (mean > Math.max(SLOW_MS, expected * 1.5)) {
+      this.fastWindows = 0;
+      if (this.quality < QUALITY.length - 1) {
+        if (this.triedUp) this.settled = true;
+        this.setQuality(this.quality + 1);
+      }
+    } else if (mean < Math.max(1000 / 55, expected * 1.1) && this.quality > 0 && !this.settled) {
+      if (++this.fastWindows >= 8) {
+        this.fastWindows = 0;
+        this.triedUp = true;
+        this.setQuality(this.quality - 1);
+      }
+    } else this.fastWindows = 0;
+  }
+
+  private setQuality(step: number) {
+    this.quality = step;
+    const { w, h } = this.viewport();
+    this.app.renderer.resize(w, h, this.baseResolution * QUALITY[step]);
+    // Still slow at the smallest map: the endless decorations on every screen stop too (styles.css).
+    if (step === QUALITY.length - 1) document.documentElement.classList.add('lite');
+  }
+
+  /** The share of the screen's resolution the map is drawn at, for the development overlay. */
+  get mapScale() {
+    return QUALITY[this.quality];
+  }
+
+  private isMoving() {
+    return (
+      this.pointerDown ||
+      this.pinch.size > 0 ||
+      Math.abs(this.velX) > 0.1 ||
+      Math.abs(this.velY) > 0.1 ||
+      Math.abs(this.targetZoom - this.zoom) > this.zoom * 1e-4 ||
+      Math.abs(this.targetX - this.x) > 0.25 ||
+      Math.abs(this.targetY - this.y) > 0.25
+    );
+  }
+
   private frame(dt: number) {
     this.elapsed += dt;
     const ease = 1 - Math.pow(0.0008, dt);
@@ -532,46 +723,153 @@ export class MapEngine {
     u.uPixel = 1 / (this.zoom * res);
     u.uHover = this.hover + 1;
     u.uSelected = this.selected + 1;
+    u.uHoverRegion = this.hoverRegion + 1;
 
     const game = this.getGame();
-    this.updateCountryData(game);
+    this.updateRegionData(game, dt);
     this.updateTransits(game);
     this.updateTraces(game);
     this.updateInformants(game);
     this.updateSpies(game);
     this.updateCoins(game);
-    this.updateSites(game);
-    this.updateMarkers(game);
+    // Head office, factories and ports only move when the game changes or the zoom does.
+    const version = this.getVersion();
+    const width = this.app.screen.width;
+    if (version !== this.laidVersion || this.zoom !== this.laidZoom || width !== this.laidWidth) {
+      this.laidVersion = version;
+      this.laidZoom = this.zoom;
+      this.laidWidth = width;
+      this.updateSites(game);
+      this.updateMarkers(game);
+    }
     this.updateLabels();
     this.updateEffects(dt);
   }
 
-  private updateCountryData(game: GameState | null) {
-    const buf = this.dataBuf;
-    const step = 0.12;
-    const row = COUNTRY_COUNT + 1;
-    for (let k = 0; k < COUNTRY_COUNT; k++) {
-      const id = k + 1;
-      const c = game?.countries[k];
-      const pop = COUNTRIES[k].pop;
-      let buzz = 0;
-      let loyal = 0;
-      let switched = 0;
-      if (c) {
-        const touched = c.i + c.d;
-        // Our own reach only. A tenth of a country buying already reads as a real presence on the map.
-        buzz = touched > 0 ? Math.max(0.02, Math.pow(touched / pop, 0.42)) : 0;
-        loyal = c.d > 0 ? Math.pow(c.d / pop, 0.6) : 0;
-        switched = c.c > 0 ? Math.pow(c.c / pop, 0.6) : 0;
-        buf[(row + id) * 4] = c.seedU;
-        buf[(row + id) * 4 + 1] = c.seedV;
-        buf[(row + id) * 4 + 2] = c.seedR;
+  /**
+   * Shares every market's buyers out among its states and provinces (src/data/regions.ts) when the
+   * game moves on a day, then eases what the map shows toward that, so regions fill in smoothly. Only
+   * markets we sell in are coloured; the competition shows in them alongside us.
+   */
+  private updateRegionData(game: GameState | null, dt: number) {
+    const t = this.regionTable;
+    if (!t) return;
+    const target = this.regionTarget;
+    const n = t.regions.length;
+    const buf = this.regionBuf;
+    const day = game?.day ?? -1;
+    const version = this.getVersion();
+    if (day !== this.regionDay || version !== this.regionVersion) {
+      // A jump (a loaded game, a new one) fills in quietly; day by day, a newly reached region flashes.
+      const quiet = this.regionDay < 0 || day < this.regionDay || day - this.regionDay > 30;
+      const before = quiet ? null : Float32Array.from(target.ours);
+      this.regionDay = day;
+      this.regionVersion = version;
+      for (let k = 0; k < COUNTRY_COUNT; k++) {
+        const c = game?.countries[k];
+        if (c && c.i + c.d > 0) shareOut(t, k, c, COUNTRIES[k].pop, MAP_ASPECT, target);
+        else
+          for (const r of t.byCountry[k]) {
+            target.ours[r] = 0;
+            target.loyal[r] = 0;
+            target.rival[r] = 0;
+          }
       }
-      buf[id * 4] += (buzz - buf[id * 4]) * (buzz < buf[id * 4] ? 1 : step);
-      buf[id * 4 + 1] += (loyal - buf[id * 4 + 1]) * step;
-      buf[(row + id) * 4 + 3] += (switched - buf[(row + id) * 4 + 3]) * step;
+      if (before) for (let r = 0; r < n; r++) if (before[r] < REACHED && target.ours[r] >= REACHED) buf[(r + 1) * 4 + 3] = 1;
     }
-    this.dataSource.update();
+    // The same easing at any frame rate: 12% of the way per sixtieth of a second.
+    const step = 1 - Math.pow(0.88, dt * 60);
+    let changed = false;
+    const ease = (i: number, to: number) => {
+      const from = buf[i];
+      const next = Math.abs(to - from) < 1e-5 ? to : from + (to - from) * step;
+      if (next !== from) {
+        buf[i] = next;
+        changed = true;
+      }
+    };
+    for (let r = 0; r < n; r++) {
+      const o = (r + 1) * 4;
+      ease(o, target.ours[r]);
+      ease(o + 1, target.loyal[r]);
+      ease(o + 2, target.rival[r]);
+      if (buf[o + 3] > 0) {
+        buf[o + 3] = Math.max(0, buf[o + 3] - dt / 1.4);
+        changed = true;
+      }
+    }
+    // Once the map has caught up with the game there is nothing new to send to the GPU.
+    if (changed) this.regionSource.update();
+  }
+
+  /** The state or province under a map position (an index into the region table), or -1. */
+  regionAt(mx: number, my: number): number {
+    const ids = this.regionIds;
+    if (!ids || my < 0 || my >= H) return -1;
+    const p = Math.floor(my) * W + ((Math.floor(mx) % W) + W) % W;
+    return (ids[p * 2] | (ids[p * 2 + 1] << 8)) - 1;
+  }
+
+  /** Where on the map a market begins filling in: the centre of the region it comes in through. */
+  entryPoint(k: number, seedU: number, seedV: number): [number, number] {
+    const t = this.regionTable;
+    const r = t ? entryRegion(t, k, seedU, seedV, MAP_ASPECT) : -1;
+    return t && r >= 0 ? [t.regions[r].u, t.regions[r].v] : [seedU, seedV];
+  }
+
+  /** A country's states and provinces as the map shows them now, the most people buying from us first. */
+  regionsOf(k: number): { index: number; name: string; share: number; ours: number; loyal: number; rival: number }[] {
+    const t = this.regionTable;
+    if (!t) return [];
+    return t.byCountry[k]
+      .map((r) => ({ index: r, name: t.regions[r].name, share: t.regions[r].share, ours: this.regionTarget.ours[r] ?? 0, loyal: this.regionTarget.loyal[r] ?? 0, rival: this.regionTarget.rival[r] ?? 0 }))
+      .sort((a, b) => b.share * b.ours - a.share * a.ours || b.share - a.share);
+  }
+
+  /** Lights a state or province up on the map, as the pointer does (-1: none); for lists beside the map. */
+  highlightRegion(r: number) {
+    this.hoverRegion = r;
+  }
+
+  /** Glides the camera to a state or province. */
+  focusRegion(r: number, zoomFactor = 4.5) {
+    const def = this.regionTable?.regions[r];
+    if (!def) return;
+    const { w, h } = this.viewport();
+    this.targetZoom = this.minZoom() * zoomFactor;
+    this.targetX = w / 2 - def.u * W * this.targetZoom;
+    this.targetY = h / 2 - def.v * H * this.targetZoom;
+    this.clampTarget();
+  }
+
+  /** The little note by the pointer: which state or province it is over, and who buys kimchi there. */
+  private showTip(clientX: number, clientY: number, region: number, country: number) {
+    if (region < 0 || country < 0 || !this.regionTable) {
+      this.hideTip();
+      return;
+    }
+    if (!this.tip) {
+      this.tip = document.createElement('div');
+      this.tip.className = 'map-tip';
+      this.tip.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(this.tip);
+    }
+    const def = this.regionTable.regions[region];
+    const o = (region + 1) * 4;
+    const ours = this.regionBuf[o];
+    const rival = this.regionBuf[o + 2];
+    const pct = (v: number) => (v >= 0.995 ? '100%' : v >= 0.01 ? `${Math.round(v * 100)}%` : v > 0 ? '1% 미만' : '0%');
+    const text = (s: string) => s.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+    const head = `<div><b>${text(def.name)}</b><small>${text(COUNTRIES[country].name)}</small></div>`;
+    const mix = ours > 0.0005 || rival > 0.0005 ? `<span><i class="tip-ours"></i>우리 ${pct(ours)}<i class="tip-rival"></i>경쟁사 ${pct(rival)}</span>` : '';
+    const html = head + mix;
+    if (this.tip.innerHTML !== html) this.tip.innerHTML = html;
+    this.tip.style.transform = `translate(${Math.round(clientX + 14)}px, ${Math.round(clientY + 16)}px)`;
+    this.tip.classList.add('on');
+  }
+
+  private hideTip() {
+    this.tip?.classList.remove('on');
   }
 
   // -------------------------------------------------------------------------------------------
@@ -706,7 +1004,8 @@ export class MapEngine {
 
   /** Informants fly from head office and then stay put at the middle of the country. */
   private updateInformants(game: GameState | null) {
-    const seen = new Set<number>();
+    const seen = this.seenIds;
+    seen.clear();
     if (game) {
       const now = this.getDayFloat();
       const scale = (0.42 * this.uiScale() * Math.pow(this.zoom / this.minZoom(), 0.25)) / this.zoom;
@@ -736,7 +1035,8 @@ export class MapEngine {
 
   /** Spies travel from head office to where the rival keeps its secrets, and wait there. */
   private updateSpies(game: GameState | null) {
-    const seen = new Set<number>();
+    const seen = this.seenIds;
+    seen.clear();
     if (game) {
       const now = this.getDayFloat();
       const scale = (0.42 * this.uiScale() * Math.pow(this.zoom / this.minZoom(), 0.25)) / this.zoom;
@@ -771,7 +1071,8 @@ export class MapEngine {
 
   /** Research points waiting on the map. A new coin pops in; all of them bob so they catch the eye. */
   private updateCoins(game: GameState | null) {
-    const seen = new Set<number>();
+    const seen = this.seenIds;
+    seen.clear();
     if (game) {
       const scale = this.pinScale();
       for (const coin of game.coins) {
@@ -834,7 +1135,8 @@ export class MapEngine {
   }
 
   private updateTransits(game: GameState | null) {
-    const seen = new Set<number>();
+    const seen = this.seenIds;
+    seen.clear();
     if (game) {
       const now = this.getDayFloat();
       const scale = (this.uiScale() * Math.pow(this.zoom / this.minZoom(), 0.25)) / this.zoom;
@@ -1002,7 +1304,15 @@ export class MapEngine {
     this.traces.length = 0;
     for (const e of this.effects) e.sprite.destroy();
     this.effects.length = 0;
-    this.dataBuf.fill(0);
+    this.regionBuf.fill(0);
+    this.regionTarget.ours.fill(0);
+    this.regionTarget.loyal.fill(0);
+    this.regionTarget.rival.fill(0);
+    this.regionSource?.update();
+    this.regionDay = -1;
+    this.hoverRegion = -1;
+    this.hideTip();
+    this.laidVersion = -1;
     this.selected = -1;
     this.hover = -1;
     this.frameWorld();

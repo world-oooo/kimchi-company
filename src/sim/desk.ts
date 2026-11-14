@@ -1,7 +1,7 @@
+import { grouped, josa, ro } from '../data/korean';
 // Papers only the chief executive can decide. Every paper's last option costs nothing and is always
 // open, so a company with an empty till can still answer. Each one comes from something real food
 // companies have run into (docs/조사.md). News that needs no decision lives in events.ts.
-import { josa, ro } from '../data/korean';
 import { ROLES } from '../data/people';
 import { COUNTRIES, countryIndex } from '../data/world';
 import { EARNINGS, EQUITY, PACE, RIVAL } from './constants';
@@ -38,7 +38,7 @@ export interface DocDef {
 }
 
 const num = (doc: Doc, key: string) => Number(doc.data[key] ?? 0);
-const eok = (v: number) => (Math.abs(v) >= 10000 ? `${(v / 10000).toFixed(1)}조` : `${Math.abs(v) >= 100 ? Math.round(v).toLocaleString('ko-KR') : v.toFixed(1).replace(/\.0$/, '')}억`);
+const eok = (v: number) => (Math.abs(v) >= 10000 ? `${(v / 10000).toFixed(1)}조` : `${Math.abs(v) >= 100 ? grouped(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '')}억`);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const mood = (s: GameState, by: number) => {
   s.equity.sentiment += by;
@@ -253,8 +253,8 @@ export const DOCS: Record<string, DocDef> = {
   ipo: {
     from: 'finance',
     image: 'ipo',
-    title: (_s, d) => `수요예측 결과: 경쟁률 ${num(d, 'demand').toLocaleString('ko-KR')} 대 1`,
-    body: (s, d) => `기관투자자들이 써낸 값으로 공모가가 ${num(d, 'price').toLocaleString('ko-KR')}원으로 정해졌어요. 새 주식을 얼마나 팔지 정하세요. 많이 팔수록 돈이 많이 들어오지만 창업자 의결권이 줄어요. 지금 ${pct(founderShare(s))}.`,
+    title: (_s, d) => `수요예측 결과: 경쟁률 ${grouped(num(d, 'demand'))} 대 1`,
+    body: (s, d) => `기관투자자들이 써낸 값으로 공모가가 ${grouped(num(d, 'price'))}원으로 정해졌어요. 새 주식을 얼마나 팔지 정하세요. 많이 팔수록 돈이 많이 들어오지만 창업자 의결권이 줄어요. 지금 ${pct(founderShare(s))}.`,
     options: (s, d) => [
       ...EQUITY.ipo.sizes.map((size) =>
         keep(`신주 ${pct(size)} 공모`, `약 ${eok((((s.equity.shares * size) / (1 - size)) * num(d, 'price')) / 10000)} 조달, 창업자 의결권 ${pct(founderShare(s) * (1 - size))}`, (st) => listShares(st, d, size)),

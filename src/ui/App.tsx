@@ -43,7 +43,9 @@ export function App() {
       {s.screen === 'title' && <TitleScreen />}
       {s.screen === 'name' && <NameScreen />}
       {s.screen === 'setup' && <SetupScreen />}
-      {s.screen === 'play' && s.game && <PlayScreen key={s.game.name + s.game.rng} />}
+      {/* Keyed by the load, not by anything in the game: game.rng is the random generator's state and
+          changes on most days, which remounted the whole map screen and restarted its entrance. */}
+      {s.screen === 'play' && s.game && <PlayScreen key={s.gameKey} />}
       {s.screen === 'end' && store.game && <EndScreen />}
       <Tooltip />
     </>

@@ -96,6 +96,8 @@ class GameStore {
   /** A report opened again from the market card. New reports come from the game's own queue. */
   reading: number | null = null;
   game: GameState | null = null;
+  /** Counts the games loaded in this tab, so the map screen starts afresh for each and only then. */
+  gameKey = 0;
   speed: Speed = 1;
   paused = false;
   selected = -1;
@@ -472,6 +474,7 @@ class GameStore {
   private loadGame(game: GameState) {
     engine.resetForNewGame();
     this.game = game;
+    this.gameKey++;
     this.accumulator = 0;
     this.lastSaveDay = game.day;
     this.speed = 1;

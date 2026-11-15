@@ -1,0 +1,346 @@
+/* =================================================================================================
+   Art pass 2 (2026-11-15): real materials over the lacquer-and-brass skin. The pieces were generated
+   with Higgsfield (GPT Image 2) and cut by tools/ui-assets.ts into public/images/ui/: red, navy and
+   wine lacquer button plates in a brass rim (drawn as nine-slice border images, the top and bottom halves
+   stretched so the light runs top to bottom at any height), a brass medallion bezel for skill nodes,
+   dock and counters, a flaming gold frame for capstones, a Joseon star chart behind the skill tree, a
+   news plaque with its ribbon, lacquer grain over the panels and hanji for papers. Loaded last; the
+   map itself is left alone. Computer screens only (wider than 700px, phone.ts's PHONE_QUERY): the user
+   works on computers for now ("모바일은 아직 건드리지마"), so phones keep the look they had.
+   ================================================================================================= */
+
+@media (min-width: 701px) {
+  /* ------------------------------------------------------------------ buttons: lacquer plates */
+  .btn.primary,
+  .moment-ok,
+  .tip-ok,
+  .menu-item.strong,
+  .crawl b {
+    border: 0 solid transparent;
+    border-image: url('/images/ui/btn-red.webp') 50% 64 fill / 50% 0.42em stretch;
+    background: none;
+    box-shadow: 0 calc(var(--u) * 0.14) calc(var(--u) * 0.4) rgba(70, 0, 12, 0.45);
+    text-shadow: 0 1px 0 rgba(60, 0, 8, 0.55);
+  }
+  .btn.ghost {
+    border: 0 solid transparent;
+    border-image: url('/images/ui/btn-navy.webp') 50% 64 fill / 50% 0.42em stretch;
+    background: none;
+    box-shadow: 0 calc(var(--u) * 0.12) calc(var(--u) * 0.35) rgba(0, 6, 14, 0.45);
+  }
+  .btn.primary:hover:not(:disabled),
+  .moment-ok:hover,
+  .moment-ok:focus-visible,
+  .tip-ok:hover,
+  .menu-item.strong:hover,
+  .btn.ghost:hover:not(:disabled) {
+    background: none;
+    filter: brightness(1.1);
+    box-shadow: 0 calc(var(--u) * 0.18) calc(var(--u) * 0.5) rgba(70, 0, 12, 0.5);
+  }
+  .btn.ghost:hover:not(:disabled) {
+    box-shadow: 0 calc(var(--u) * 0.16) calc(var(--u) * 0.45) rgba(0, 6, 14, 0.5);
+  }
+  .btn.primary:active:not(:disabled),
+  .moment-ok:active,
+  .menu-item.strong:active {
+    box-shadow: 0 calc(var(--u) * 0.05) calc(var(--u) * 0.15) rgba(70, 0, 12, 0.45);
+  }
+  .btn.primary:disabled,
+  .btn.ghost:disabled {
+    background: none;
+    box-shadow: none;
+    filter: grayscale(0.85) brightness(0.62);
+  }
+  .tip-ok:disabled {
+    filter: grayscale(0.7) brightness(0.8);
+  }
+  .menu-item.strong {
+    border-radius: 0;
+  }
+  .crawl b {
+    border-image-width: 50% 0.3em;
+    border-radius: 0;
+    padding: 0 calc(var(--u) * 0.55);
+  }
+
+  /* ------------------------------------------------------------------ the news plaque */
+  /* The plaque runs the whole bar with a rivet at each end; the 뉴스 tab is a red lacquer plate with a
+     folded ribbon tail hanging off its left, and the magnifier stands on its own just right of the bar. */
+  .news-bar {
+    border: 0 solid transparent;
+    border-image: url('/images/ui/ticker-plaque.webp') 50% 54 fill / 50% calc(var(--u) * 0.8) stretch;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .news-track,
+  .news-more {
+    background: transparent;
+    box-shadow: none;
+  }
+  .news-more {
+    margin-right: calc(var(--u) * 0.45);
+  }
+  .news-tab {
+    position: relative;
+    margin-left: calc(var(--u) * 0.75);
+    border: 0 solid transparent;
+    border-image: url('/images/ui/btn-red.webp') 50% 64 fill / 50% calc(var(--u) * 0.32) stretch;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .news-tab::after {
+    content: '';
+    position: absolute;
+    top: 6%;
+    bottom: 6%;
+    right: calc(100% - 2px);
+    width: calc(var(--u) * 0.95);
+    background: url('/images/ui/ticker-ribbon.webp') right center / auto 100% no-repeat;
+    pointer-events: none;
+  }
+  .news-find {
+    position: absolute;
+    left: calc(100% + var(--u) * 0.35);
+    top: 0;
+    bottom: 0;
+    width: calc(var(--u) * 2.4);
+    margin: 0;
+    border: 0 solid transparent;
+    border-image: url('/images/ui/btn-navy.webp') 50% 64 fill / 50% calc(var(--u) * 0.3) stretch;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* ------------------------------------------------------------------ brass bezels on the medallions */
+  .dock-ico,
+  .tk-medal {
+    position: relative;
+  }
+  .tk-medal {
+    position: absolute;
+  }
+  .dock-ico::after,
+  .tk-medal::after {
+    content: '';
+    position: absolute;
+    inset: -18.5%;
+    background: url('/images/ui/node-ring.webp') center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+  .dock-ico {
+    box-shadow:
+      inset 0 calc(var(--u) * 0.12) calc(var(--u) * 0.1) rgba(255, 255, 255, 0.42),
+      inset 0 calc(var(--u) * -0.15) calc(var(--u) * 0.22) rgba(0, 0, 0, 0.35),
+      0 calc(var(--u) * 0.25) calc(var(--u) * 0.45) rgba(0, 0, 0, 0.55);
+  }
+  .hq-dock button.locked .dock-ico::after {
+    background-image: url('/images/ui/node-ring-dim.webp');
+  }
+  /* Head office: the department medals down the side and the big one in the banner. */
+  .nav-ico,
+  .head-ico {
+    position: relative;
+  }
+  .nav-ico::after,
+  .head-ico::after {
+    content: '';
+    position: absolute;
+    inset: -18.5%;
+    background: url('/images/ui/node-ring.webp') center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+  .office-nav > button.locked .nav-ico::after {
+    background-image: url('/images/ui/node-ring-dim.webp');
+  }
+  .nav-ico,
+  .office-nav > button.on .nav-ico {
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4), 0 2px 5px rgba(0, 0, 0, 0.5);
+  }
+  /* The plate under the chosen department is the red lacquer plate. */
+  .nav-glide {
+    border: 0 solid transparent;
+    border-image: url('/images/ui/btn-red.webp') 50% 64 fill / 50% calc(var(--u) * 0.42) stretch;
+    border-radius: 0;
+    background: none;
+  }
+
+  /* ------------------------------------------------------------------ lacquer grain on the panels */
+  /* Only the smaller panels over the map: on head office's big boxes the repeat showed as blotches. */
+  .news-drop,
+  .time-top,
+  .ticker,
+  .ticker.rp,
+  .hq-dock,
+  .world-read,
+  .harvest,
+  .toast,
+  .notes-head,
+  .notes-more,
+  .note,
+  .goals-head,
+  .goal,
+  .find,
+  .lens-buttons,
+  .lens-legend {
+    background: url('/images/ui/grain.webp') 0 0 / 180px repeat, var(--lq-glass);
+  }
+  .ticker:hover,
+  .ticker.rp:hover,
+  .goal.go:hover,
+  .lens-buttons button.on {
+    background: url('/images/ui/grain.webp') 0 0 / 180px repeat, var(--lq-raised);
+  }
+
+  /* ------------------------------------------------------------------ hanji for papers and memos */
+  .paper {
+    background: url('/images/ui/hanji.webp') 0 0 / 380px repeat, #f6efe0;
+  }
+  /* The answers on a paper are boxes printed on the same paper, not white cards. */
+  .paper-option {
+    background: rgba(255, 252, 244, 0.55);
+    border-color: rgba(120, 96, 60, 0.45);
+  }
+  .paper-option:hover:not(:disabled),
+  .paper-option:focus-visible {
+    background: rgba(255, 252, 244, 0.85);
+  }
+  .paper-option.chosen {
+    background: rgba(255, 236, 232, 0.8);
+  }
+  .tip {
+    background:
+      linear-gradient(90deg, #c8102e 0, #c8102e calc(var(--u) * 0.22), transparent calc(var(--u) * 0.22)),
+      url('/images/ui/hanji.webp') 0 0 / 320px repeat,
+      var(--hanji);
+  }
+
+  /* ------------------------------------------------------------------ brass corners on cards and sheets */
+  /* Drawn as the box's own border image (nothing moves, and it stays put while a sheet scrolls). */
+  .moment,
+  .sheet {
+    border-style: solid;
+    border-width: 0;
+    border-color: transparent;
+    border-image: url('/images/ui/frame.webp') 104 / calc(var(--u) * 2.1) / calc(var(--u) * 0.42) stretch;
+  }
+  .sheet {
+    border-image-width: 40px;
+    border-image-outset: 6px;
+  }
+
+  /* ------------------------------------------------------------------ the skill tree */
+  /* A Joseon star chart behind the dial, darkened toward the middle so the medallions read. */
+  .skilltree {
+    background:
+      radial-gradient(ellipse 52% 62% at 39% 54%, rgba(3, 8, 14, 0.55), rgba(3, 8, 14, 0.15) 70%, rgba(3, 8, 14, 0.35) 100%),
+      url('/images/ui/tree-sky.webp') 39% 54% / cover no-repeat,
+      #050c14;
+  }
+  .st-face {
+    fill: rgba(8, 18, 29, 0.42);
+  }
+  /* Each medallion sits in a brass bezel with four jade studs; nodes not yet open get a dulled one,
+     capstones a flaming gold frame. The bezel's hole is 73% of its width, so it is 1.37 times the disc. */
+  .st-disc {
+    border-width: 0;
+  }
+  .st-node.cap .st-disc {
+    border-width: 0;
+  }
+  .st-bezel {
+    position: absolute;
+    inset: -18.5%;
+    background: url('/images/ui/node-ring-dim.webp') center / 100% 100% no-repeat;
+    pointer-events: none;
+    transition: scale 0.16s var(--ease-out);
+  }
+  .st-node.ready .st-bezel,
+  .st-node.done .st-bezel {
+    background-image: url('/images/ui/node-ring.webp');
+  }
+  .st-node.locked .st-bezel {
+    opacity: 0.75;
+  }
+  .st-node:hover .st-bezel,
+  .st-node:focus-visible .st-bezel {
+    scale: 1.08;
+  }
+  /* The capstone frame's hole is 56% of its width and sits a little below its middle. */
+  .st-node.cap .st-bezel {
+    inset: auto;
+    left: 50%;
+    top: 50%;
+    width: 179%;
+    height: 192%;
+    translate: -50% -52.3%;
+    background-image: url('/images/ui/cap-ring-dim.webp');
+  }
+  .st-node.cap.ready .st-bezel,
+  .st-node.cap.done .st-bezel {
+    background-image: url('/images/ui/cap-ring.webp');
+  }
+  .st-node.cap .st-frame {
+    display: none;
+  }
+  .st-node.sel .st-disc {
+    outline: none;
+  }
+  .st-node.sel .st-bezel {
+    filter: drop-shadow(0 0 calc(var(--r) * 0.25) rgba(255, 255, 255, 0.85));
+  }
+  .st-check,
+  .st-lock,
+  .st-cost {
+    z-index: 2;
+  }
+  /* The big medal on the skill card in its bezel too. */
+  .st-medal {
+    position: relative;
+  }
+  .st-medal::after {
+    content: '';
+    position: absolute;
+    inset: -18.5%;
+    background: url('/images/ui/node-ring.webp') center / 100% 100% no-repeat;
+    pointer-events: none;
+  }
+
+  /* ------------------------------------------------------------------ the news list opens over the memo */
+  .news-bar {
+    z-index: 5;
+  }
+
+  /* ------------------------------------------------------------------ the quieter plates */
+  /* The title's other menu items and the pause sign: deep wine lacquer in the same brass rim, so they
+     sit with the red 이어하기 above them. The menu button on the calendar is a navy plate. */
+  .menu-item:not(.strong),
+  .pause-pill {
+    border: 0 solid transparent;
+    border-image: url('/images/ui/btn-wine.webp') 50% 64 fill / 50% 0.6em stretch;
+    border-radius: 0;
+    background: none;
+    box-shadow: 0 4px 12px rgba(30, 0, 4, 0.4);
+  }
+  .menu-item:not(.strong):hover {
+    background: none;
+    filter: brightness(1.18);
+    box-shadow: 0 6px 16px rgba(30, 0, 4, 0.45);
+  }
+  .pause-pill {
+    border-image-width: 50% calc(var(--u) * 0.5);
+  }
+  .menu-x {
+    border: 0 solid transparent;
+    border-image: url('/images/ui/btn-navy.webp') 50% 64 fill / 50% calc(var(--u) * 0.32) stretch;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .menu-x:hover {
+    background: none;
+    filter: brightness(1.15);
+  }
+}

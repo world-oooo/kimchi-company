@@ -12,6 +12,7 @@ import './ui/growth.css';
 import './ui/motion.css';
 import './ui/skin.css';
 import './ui/extras.css';
+import './ui/art.css';
 import { App } from './ui/App';
 import { audio, AUDIO_ENABLED } from './audio/audio';
 import { store } from './game/store';

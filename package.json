@@ -16,7 +16,8 @@
     "people": "tsx tools/bake-people.ts",
     "regions": "tsx tools/bake-regions.ts",
     "unify": "tsx tools/unify-korea.ts",
-    "heat": "tsx tools/heat.ts"
+    "heat": "tsx tools/heat.ts",
+    "ui-assets": "tsx tools/ui-assets.ts"
   },
   "dependencies": {
     "@fontsource/black-han-sans": "^5.3.0",

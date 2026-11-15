@@ -12,6 +12,7 @@ import type { GameState, RpSource } from '../sim/types';
 import { Cutout, Icon } from './Icon';
 import { eok } from './util';
 import { useDialogFocus } from './focus';
+import { PHONE_QUERY, useMedia } from '../game/phone';
 
 // The stage is drawn big and roomy, like a star chart. A camera fits it to the window and lets the
 // player zoom in with the wheel and look around by dragging.
@@ -515,10 +516,12 @@ interface NodeProps {
   onPick: (id: string) => void;
   onLearn: (id: string) => void;
   onHover: (id: string | null) => void;
+  /** The brass bezel of art.css, on computer screens only (phones keep their look). */
+  bezel: boolean;
 }
 
 /** One medallion. Plain props only, so hovering one skill does not redraw the other 47. */
-const Node = memo(function Node({ x, state, cost, selected, fresh, onPick, onLearn, onHover }: NodeProps) {
+const Node = memo(function Node({ x, state, cost, selected, fresh, onPick, onLearn, onHover, bezel }: NodeProps) {
   const [px, py] = spot(x);
   const side = sideOf(x);
   const r = radiusOf(x);
@@ -540,6 +543,8 @@ const Node = memo(function Node({ x, state, cost, selected, fresh, onPick, onLea
       <span className="st-disc">
         <Icon name={x.icon} size="56%" />
       </span>
+      {/* The brass bezel (a flaming gold frame for a capstone), drawn over the disc's edge: see art.css. */}
+      {bezel && <i className="st-bezel" aria-hidden />}
       {state === 'done' && <i className="st-check">✓</i>}
       {state === 'locked' && (
         <i className="st-lock">
@@ -758,6 +763,7 @@ export function SkillTree({ game, leaving, inert }: { game: GameState; leaving?:
   const [just, setJust] = useState<string | null>(null);
   const { wrap, stage, zoomIn, zoomOut, fit, focus } = useCamera();
   const box = useDialogFocus<HTMLDivElement>();
+  const phone = useMedia(PHONE_QUERY);
   const shown = hover ?? picked;
   const skill = shown ? SKILL[shown] : null;
   const states = SKILLS.map((x) => stateOf(game, x));
@@ -832,7 +838,7 @@ export function SkillTree({ game, leaving, inert }: { game: GameState; leaving?:
               <b>배추김치</b>
             </button>
             {SKILLS.map((x, i) => (
-              <Node key={x.id} x={x} state={states[i]} cost={skillCost(game, x.id)} selected={picked === x.id} fresh={just === x.id} onPick={setPicked} onLearn={learn} onHover={setHover} />
+              <Node key={x.id} x={x} state={states[i]} cost={skillCost(game, x.id)} selected={picked === x.id} fresh={just === x.id} onPick={setPicked} onLearn={learn} onHover={setHover} bezel={!phone} />
             ))}
           </div>
           <div className="st-zoom" role="group" aria-label="보기">

@@ -5,3 +5,6 @@ tools/.cache/
 .playwright-mcp/
 reference/
 .vercel
+# Higgsfield alternates (89 MB) and the cutter's steps: the picks in assets-src/ui/ are enough to rebuild.
+assets-src/ui/raw/
+assets-src/ui/cut/

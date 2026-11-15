@@ -50,6 +50,7 @@ npm run regions  # npm run unify 뒤에: 주·도 경계와 인구 비율을 지
   - **그 밖에**: 도크·숫자판·본사 부서 메달에 놋쇠 테, 카드와 시트 네 모서리에 놋쇠 장식, 지도 위 작은 판에 옻칠 결, 결재 서류와 팁에 한지 결.
   - **성능**: 스킬 트리를 처음 열 때(CPU 4배 느리게) 가장 긴 프레임이 379~388ms(art.css 없이 388~392ms), 3배속 지도는 222fps(없이 221fps). 실행 중 필터는 쓰지 않아요(흐린 테는 미리 구운 그림).
   - 컴퓨터 화면(폭 701px 이상)에만 입혀요. 휴대폰은 전과 똑같아요: 화면 11개에서 art.css를 껐다 켜도 바뀌는 요소가 0개이고, 그림도 받지 않아요(`tools/kimchi-shot/art-phone-off.mjs`).
+- 위의 덜 멈추게, 도크, 휴대폰과 태블릿 화면, 점검 PC 수정([7598a06](https://github.com/world-oooo/kimchi-company/commit/7598a06))과 UI 아트 패스 2([3d539f5](https://github.com/world-oooo/kimchi-company/commit/3d539f5))를 배포했어요. 배포 전 버전과 화면 38곳을 나란히 찍은 사진은 `tools/kimchi-shot/compare-all.mjs`로 다시 만들 수 있어요.
 
 ### 2026-11-14
 

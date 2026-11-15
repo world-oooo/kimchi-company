@@ -1,0 +1,36 @@
+// The country search: F, type, arrows, Enter.  node find-look.mjs
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+const here = dirname(fileURLToPath(import.meta.url));
+const out = join(here, '..', '..', '..', 'shots', 'kimchi', 'ui');
+const save = readFileSync(join(here, '..', '..', 'node_modules', '.perf', 'mid.json'), 'utf8');
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--ignore-gpu-blocklist', '--enable-webgl', '--use-angle=d3d11', '--mute-audio'] });
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+await page.goto('http://localhost:5660/', { waitUntil: 'networkidle' });
+await page.evaluate((raw) => { localStorage.clear(); localStorage.setItem('kimchi-company/save/v5', raw); }, save);
+await page.reload({ waitUntil: 'networkidle' });
+await page.getByRole('button', { name: /이어하기/ }).click();
+await page.waitForFunction(() => window.store.screen === 'play');
+await page.waitForTimeout(1000);
+await page.evaluate(() => { const s = window.store; s.cards.length = 0; s.game.desk.length = 0; s.paused = true; s.notify(); });
+await page.waitForTimeout(400);
+await page.keyboard.press('f');
+await page.waitForTimeout(300);
+await page.keyboard.type('ㅁ');
+await page.waitForTimeout(300);
+await page.screenshot({ path: join(out, 'find-1366.png') });
+const list = await page.evaluate(() => [...document.querySelectorAll('.find li')].map((li) => li.innerText.replace(/\s+/g, ' ')));
+await page.keyboard.press('ArrowDown');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(1200);
+const after = await page.evaluate(() => ({ selected: window.store.selected, finding: window.store.finding, sheet: !!document.querySelector('.market-sheet, .sheet-card, .msheet') }));
+await page.screenshot({ path: join(out, 'find-1366-b.png') });
+// Typing digits in the box must not change the speed.
+await page.keyboard.press('Escape');
+await page.keyboard.press('f');
+await page.keyboard.type('3');
+const speed = await page.evaluate(() => window.store.speed);
+console.log(JSON.stringify({ list, after, speedAfterTyping3: speed }));
+await browser.close();

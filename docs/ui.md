@@ -106,7 +106,7 @@ Game UI Database(gameuidatabase.com, 게임 화면 7만여 장을 모은 UI 디�
 
 ## 확인하는 법
 
-개발 서버(`npm run dev`, 5660)를 켜고 `blender용/tools/kimchi-shot`에서:
+개발 서버(`npm run dev`, 5660)를 켜고 `tools/kimchi-shot`에서(처음 한 번 `npm install`):
 
 - `node ui-look.mjs <이름>`: 새 회사의 설정 화면부터 늦은 세이브의 지도, 국가 카드, 본사 10개 부서, 결재 서류, 보고서, 카드, 설정, 엔딩까지 34장. `shots/kimchi/ui/<이름>-NN-*.png`. 세 번째 인자로 찍을 장면 이름만 고를 수 있다(예: `office-home,sheet`).
 - `node ui-interact.mjs <이름>`: 마우스를 올려야 보이는 것들. 게임 툴팁, 현금 팝업, 일시정지 알약, 국가 카드를 열 때 비켜나는 칩.
@@ -184,7 +184,7 @@ Game UI Database(gameuidatabase.com, 게임 화면 7만여 장을 모은 UI 디�
 
 ### 성능
 
-같은 늦은 세이브로 `art.css`만 뺀 빌드와 비교했어요(`tools/kimchi-perf/art-on`, `art-off`).
+같은 늦은 세이브로 `art.css`만 뺀 빌드와 비교했어요(저장소 밖 `blender용/tools/kimchi-perf/art-on`, `art-off`).
 
 | 조건 | art.css 없음 | 있음 |
 |---|---|---|
@@ -195,7 +195,7 @@ Game UI Database(gameuidatabase.com, 게임 화면 7만여 장을 모은 UI 디�
 
 ### 확인하는 법
 
-개발 서버를 켜고 `blender용/tools/kimchi-shot`에서:
+개발 서버를 켜고 `tools/kimchi-shot`에서:
 
 - `node design-look.mjs <이름> [WxH]`: 제목, 지도, 뉴스 목록, 스킬 트리(전체, 고른 스킬), 본사(대표, 해외), 카드, 결재 서류, 설정 10장.
 - `node design-more.mjs <이름>`: 저장 보관함, 사업 기록, 본사 부서 6개, 결재함, 나라 카드, 창업 화면.

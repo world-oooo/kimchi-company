@@ -18,6 +18,16 @@ npm run people -- <GHS-POP tif>  # 한 번: EU JRC 인구 격자를 지도 픽�
 npm run regions  # npm run unify 뒤에: 주·도 경계와 인구 비율을 지도에 굽기
 ```
 
+화면 촬영과 검사 도구는 `tools/kimchi-shot`에 있어요. 처음 한 번 그 폴더에서 `npm install`(playwright-core)을 하고, 컴퓨터의 Edge로 돌려요. 사진은 저장소 밖 `../shots/kimchi`에 저장돼요.
+
+```bash
+node tools/kimchi-shot/smoke.mjs                 # npm run build 뒤에: 빌드한 게임을 브라우저로 눌러 보는 스모크 테스트
+node tools/kimchi-shot/design-look.mjs <이름>    # 개발 서버를 켜고: 제목, 지도, 뉴스, 스킬 트리, 본사, 카드, 서류, 설정 10장
+node tools/kimchi-shot/compare-all.mjs <url> <이름>  # 두 버전을 같은 순서로 찍어 전후 비교 (PC 29곳, 휴대폰 9곳)
+npx tsx tools/kimchi-sweep/sweep.ts starts 4 > tools/kimchi-sweep/starts.jsonl  # 출발 81가지를 봇으로 4판씩 (약 5분)
+node tools/kimchi-sweep/aggregate.mjs            # 위 결과를 표로
+```
+
 - [수정 기록](#수정-기록): 날짜별로 바뀐 것
 - [게임 플레이 방식](#게임-플레이-방식): 한 판의 흐름, 첫날의 회사, 시간, 하는 일, 본사, 돈, 경쟁사, 끝나는 법, 조작
 - [모든 경우의 수](#모든-경우의-수): 고를 수 있는 것과 일어날 수 있는 일 전부, 출발 81가지를 봇으로 돌린 결과
@@ -32,7 +42,7 @@ npm run regions  # npm run unify 뒤에: 주·도 경계와 인구 비율을 지
 - 11-14에 만든 것을 모두 배포했어요 ([a70d519](https://github.com/world-oooo/kimchi-company/commit/a70d519)).
 - 지도 화면이 거의 매일 처음부터 다시 만들어지던 버그를 고쳤어요 ([bc2e88b](https://github.com/world-oooo/kimchi-company/commit/bc2e88b)). 화면을 구분하는 key가 난수를 뽑을 때마다 바뀌는 값(`game.rng`)이라, 배포본에서 뉴스·달력·도크가 투명한 채로 남았어요. 이제 게임을 불러올 때만 새로 만들어요. CPU를 4배 느리게 한 3배속 지도에서 185fps가 225fps로, 가장 느린 5% 프레임이 20.7ms에서 4.3ms로 줄었어요.
 - README에 이 수정 기록을 붙였어요.
-- **덜 멈추게**: 정보원 보고서, 호재와 악재, 실적 발표와 주주총회, 산업 스파이 성과는 이제 시간을 멈추지 않고 지도 오른쪽 **알림**에 한 줄씩 쌓여요. 같은 종류는 묶어요("정보원 보고서 3건", "기밀 입수 2건 · 연구 포인트 +11"). 누르면 그 카드나 보고서가 열리고, ×로 지워요. 시간을 멈추는 건 결재 서류와 회사의 큰 일(세계 1위, 현금 바닥, 첫 수출·첫 해외 법인·해외 공장·첫 신제품, 상장, 관리종목, 경영권 위협)뿐이에요. 봇 기준 한 판에 멈추는 횟수가 168번에서 32번(결재 서류 27, 큰 일 5.5)으로 줄어서, 2배속이면 1.8초가 아니라 10.8초에 한 번꼴이에요(`npx tsx ../tools/kimchi-sweep/interrupts.ts`).
+- **덜 멈추게**: 정보원 보고서, 호재와 악재, 실적 발표와 주주총회, 산업 스파이 성과는 이제 시간을 멈추지 않고 지도 오른쪽 **알림**에 한 줄씩 쌓여요. 같은 종류는 묶어요("정보원 보고서 3건", "기밀 입수 2건 · 연구 포인트 +11"). 누르면 그 카드나 보고서가 열리고, ×로 지워요. 시간을 멈추는 건 결재 서류와 회사의 큰 일(세계 1위, 현금 바닥, 첫 수출·첫 해외 법인·해외 공장·첫 신제품, 상장, 관리종목, 경영권 위협)뿐이에요. 봇 기준 한 판에 멈추는 횟수가 168번에서 32번(결재 서류 27, 큰 일 5.5)으로 줄어서, 2배속이면 1.8초가 아니라 10.8초에 한 번꼴이에요(`npx tsx tools/kimchi-sweep/interrupts.ts`).
 - **도크 뒤로 비치던 지도 이름**: 옻칠 판 색이 97%만 불투명해서 흰 나라 이름(에티오피아, 소말리아)이 3% 비쳤어요. 판 색을 완전히 불투명하게 바꿨어요. 두 이름을 도크 바로 밑에 놓고 찍어 보니 예전 색에서는 도크 안 픽셀 14,566개가 밑의 지도를 따라 바뀌었고, 지금은 0개예요(`tools/kimchi-shot/dock-verify.mjs`).
 - **점검 보고서의 PC 항목을 고쳤어요** ([docs/review-2026-11-15.md](docs/review-2026-11-15.md), 색약과 휴대폰은 빼고). 화면 모양과 프로젝트 전체 구조는 그대로 두고 덧붙였어요. 이번에 새로 보이는 것(아래 처음 몇 분, PC 조작과 정보, 다시 하고 싶게의 화면과 동작)은 모두 컴퓨터 화면에서만 나와요. 휴대폰 폭(700px 이하)은 화면과 동작이 이번 작업 전과 같고, 버그 수정과 게임 규칙(해금 시점, 투자 조건서 간격)만 함께 바뀌어요.
   - **버그 5개**: 지도 자료가 오기 전에 "이어하기"를 누르면 저장이 지워지던 것(이제 "지구를 불러오고 있어요"를 보여 주며 기다리고, 어떤 오류에도 저장을 지우지 않아요). 화면이 모르는 카드나 서류 하나에 시간이 영영 멈추던 것(넘기고 알려 줘요, 화면 단위 오류 경계). 저장이 있는데 새 회사를 세우면 말없이 덮어쓰던 것(확인 창, 이어하던 회사는 보관). 카드·서류·본사가 열려 있어도 Tab이 뒤의 버튼으로 빠지던 것(뒤 화면은 `inert`, 창이 열리면 초점이 창으로, 닫히면 원래 자리로). 메모가 바뀌는 순간 "알겠어요"가 다음 메모를 읽지도 않고 지우던 것(0.9초 동안 버튼이 쉬어요).
@@ -51,6 +61,7 @@ npm run regions  # npm run unify 뒤에: 주·도 경계와 인구 비율을 지
   - **성능**: 스킬 트리를 처음 열 때(CPU 4배 느리게) 가장 긴 프레임이 379~388ms(art.css 없이 388~392ms), 3배속 지도는 222fps(없이 221fps). 실행 중 필터는 쓰지 않아요(흐린 테는 미리 구운 그림).
   - 컴퓨터 화면(폭 701px 이상)에만 입혀요. 휴대폰은 전과 똑같아요: 화면 11개에서 art.css를 껐다 켜도 바뀌는 요소가 0개이고, 그림도 받지 않아요(`tools/kimchi-shot/art-phone-off.mjs`).
 - 위의 덜 멈추게, 도크, 휴대폰과 태블릿 화면, 점검 PC 수정([7598a06](https://github.com/world-oooo/kimchi-company/commit/7598a06))과 UI 아트 패스 2([3d539f5](https://github.com/world-oooo/kimchi-company/commit/3d539f5))를 배포했어요. 배포 전 버전과 화면 38곳을 나란히 찍은 사진은 `tools/kimchi-shot/compare-all.mjs`로 다시 만들 수 있어요.
+- 화면 촬영·검사 도구(`tools/kimchi-shot`, 71개)와 봇 측정 도구와 그 결과(`tools/kimchi-sweep`)를 저장소에 넣었어요. 전에는 저장소 밖 폴더에만 있었어요.
 
 ### 2026-11-14
 
@@ -320,7 +331,7 @@ npm run regions  # npm run unify 뒤에: 주·도 경계와 인구 비율을 지
 
 ### 출발 81가지를 봇으로 돌린 결과
 
-`tools/bot.ts`의 "보고서를 읽고 운영하는" 봇으로 게임 내용이 달라지는 출발 81가지를 4판씩, 모두 324판 돌렸어요(한 판에 12년까지, 시드 고정). 봇은 동전을 줍고, 보고서를 보고 진출하고, 본부장을 뽑고, 쓸 만한 기안만 승인하고, 경영권을 지켜요. 사람이 하면 결과가 달라질 수 있어요.
+`tools/bot.ts`의 "보고서를 읽고 운영하는" 봇으로 게임 내용이 달라지는 출발 81가지를 4판씩, 모두 324판 돌렸어요(한 판에 12년까지, 시드 고정). 봇은 동전을 줍고, 보고서를 보고 진출하고, 본부장을 뽑고, 쓸 만한 기안만 승인하고, 경영권을 지켜요. 사람이 하면 결과가 달라질 수 있어요. 판마다의 원래 기록은 `tools/kimchi-sweep/starts.jsonl`(출발별)과 `styles.jsonl`(봇 방식별)에 있고, `node tools/kimchi-sweep/aggregate.mjs`가 아래 표를 만들어요.
 
 - **324판 모두 달성, 323판이 별 셋**(불맛 한 판이 4.1년이 걸려 별 둘). 걸린 시간은 2.9~4.1년, 평균 3.4년이에요.
 - 결과를 가장 크게 가르는 건 난이도예요. 창업 답에 따른 평균 차이는 0.1년 안쪽이에요.
@@ -759,6 +770,8 @@ npm run regions  # npm run unify 뒤에: 주·도 경계와 인구 비율을 지
 - `src/game`: `store.ts` 화면 상태와 시간, `notify.ts` 시간을 멈추는 큰 순간과 알림으로 가는 것의 구분, `phone.ts` 휴대폰 폭(700px)과 알림을 접는 화면의 기준, `saves.ts` 저장 보관함과 예전 저장 채우기, `achievements.ts` 업적, `daily.ts` 오늘의 도전
 - `src/data/glossary.ts`: 용어 사전 38개
 - `tools/bot.ts`, `tools/balance.ts`, `tools/race.ts`, `tools/heat.ts`, `tools/heat-kinds.ts`: 밸런스 측정용 봇, 경쟁 순위, 난이도와 출발 조건 비교 / `tools/unify-korea.ts`: 통일 한국 지도 병합 / `tools/bake-people.ts`, `tools/bake-regions.ts`: 인구 격자와 주·도 지도 굽기
+- `tools/kimchi-shot`: 실제 브라우저(Edge, playwright-core)로 게임을 열어 찍고 재는 도구 71개. 화면 사진(`ui-look`, `design-look`, `compare-all`), 휴대폰과 PC 비교(`phone-same`, `art-phone-off`), 버그 재현(`verify-bugs`, `continue-race`), 성능(`perf3x`, `tree-cold`, `trace-all`), 스모크 테스트(`smoke`). 늦은 세이브는 `node_modules/.perf/`에서 읽어요(`npx tsx tools/kimchi-sweep/late-save.ts 1100 node_modules/.perf/late.json`).
+- `tools/kimchi-sweep`: 봇으로 출발 81가지와 봇 방식을 돌리는 측정(`sweep.ts`), 그 결과(`starts.jsonl`, `styles.jsonl`)와 표(`aggregate.mjs`), 멈춤 횟수(`interrupts.ts`), 시뮬레이션 속도(`bench-sim.ts`)
 - `docs/design.md` 설계, `docs/ui.md` 화면 모양의 참고 자료와 규칙, `docs/조사.md` 자료와 게임 규칙의 연결, 출처, 추정치 표시
 
 ## 자료 출처

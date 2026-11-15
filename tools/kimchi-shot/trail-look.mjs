@@ -1,0 +1,33 @@
+// An informant on its long way to Brazil, with the faint line behind it.  node trail-look.mjs
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+const here = dirname(fileURLToPath(import.meta.url));
+const out = join(here, '..', '..', '..', 'shots', 'kimchi', 'ui');
+const save = readFileSync(join(here, '..', '..', 'node_modules', '.perf', 'mid.json'), 'utf8');
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--ignore-gpu-blocklist', '--enable-webgl', '--use-angle=d3d11', '--mute-audio'] });
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+await page.goto('http://localhost:5660/', { waitUntil: 'networkidle' });
+await page.evaluate((raw) => { localStorage.clear(); localStorage.setItem('kimchi-company/save/v5', raw); }, save);
+await page.reload({ waitUntil: 'networkidle' });
+await page.evaluate(() => window.store.continueGame());
+await page.waitForFunction(() => window.store.screen === 'play');
+await page.waitForTimeout(1200);
+const r = await page.evaluate(async () => {
+  const { countryIndex } = await import('/src/data/world.ts');
+  const s = window.store;
+  s.cards.length = 0; s.game.desk.length = 0;
+  s.profile.tipsSeen = ['coins','skill','map','hire','tray','notes','capacity','lab','spy','plan','vc','ipo','listed'];
+  s.game.cash += 500; s.game.finance.capital += 500;
+  const k = countryIndex.get('ARG');
+  s.game.countries[k].intel = null;
+  const ok = s.dispatch({ type: 'informant', country: k, level: 3 });
+  s.setSpeed(1);
+  const a = s.game.informants.find((x) => x.country === k);
+  return { ok, depart: a?.depart, arrive: a?.arrive, day: s.game.day };
+});
+await page.waitForTimeout(900);
+await page.screenshot({ path: join(out, 'trail.png'), clip: { x: 300, y: 150, width: 900, height: 450 } });
+console.log(JSON.stringify(r));
+await browser.close();

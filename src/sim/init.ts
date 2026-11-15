@@ -12,8 +12,9 @@ import { contractPriceFor, makeCost, seasonal } from './production';
 import { newRivals } from './rivals';
 import { pick, random } from './rng';
 import { addCoin } from './skills';
+import { applyScenario, SCENARIO } from './scenarios';
 import { openEverything } from './unlock';
-import type { Difficulty, GameState, KimchiId, Origin } from './types';
+import type { Difficulty, GameState, KimchiId, Origin, ScenarioId } from './types';
 
 export interface NewGameOptions {
   name: string;
@@ -27,11 +28,16 @@ export interface NewGameOptions {
   origin?: Origin;
   /** Open head office one department at a time. Off, everything is open from the first day. */
   tutorial?: boolean;
+  /** Starting conditions (scenarios.ts); plain when left out. */
+  scenario?: ScenarioId;
+  /** Today's challenge: its date. */
+  daily?: string;
 }
 
 export function newGame(o: NewGameOptions): GameState {
   const difficulty = o.difficulty ?? 1;
-  const capital = FOUNDING.cash + DIFFICULTY[difficulty].cash;
+  const scenario = o.scenario && SCENARIO[o.scenario] ? o.scenario : 'classic';
+  const capital = FOUNDING.cash + DIFFICULTY[difficulty].cash + SCENARIO[scenario].cash;
   const s: GameState = {
     version: 5,
     rng: o.seed | 0,
@@ -45,6 +51,9 @@ export function newGame(o: NewGameOptions): GameState {
     origin: o.origin ? { ...o.origin } : null,
     tutorial: !!o.tutorial,
     unlocked: { skills: 0 },
+    goals: [],
+    scenario,
+    ...(o.daily ? { daily: o.daily } : {}),
     rp: RESEARCH.start,
     rpFrac: 0,
     rpEarned: RESEARCH.start,
@@ -198,6 +207,7 @@ export function newGame(o: NewGameOptions): GameState {
   s.totals.i = home.i;
   s.totals.d = home.d;
   s.totals.h = COUNTRIES.reduce((sum, c) => sum + c.pop, 0) - home.i - home.d;
+  applyScenario(s);
   if (!s.tutorial) openEverything(s);
   return s;
 }

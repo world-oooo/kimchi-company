@@ -3,12 +3,21 @@ import { useStore } from '../../game/store';
 import { EVENTS } from '../../sim/events';
 import type { GameState } from '../../sim/types';
 import { dateOf } from '../util';
+import { Trends } from './Trends';
+import { PHONE_QUERY, useMedia } from '../../game/phone';
 
 export function News({ game }: { game: GameState }) {
   const s = useStore();
+  const phone = useMedia(PHONE_QUERY);
   const cards = [...game.events].reverse();
   return (
     <div className="office-cols">
+      {!phone && (
+        <section className="box trends-box">
+          <h3>추세</h3>
+          <Trends game={game} />
+        </section>
+      )}
       <section className="box">
         <h3>
           호재와 악재 <em className="h-note">{cards.length}건</em>

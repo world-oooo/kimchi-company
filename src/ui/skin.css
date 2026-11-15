@@ -16,8 +16,9 @@
   --lq-1: #0a1924;
   --lq-2: #112637;
   --lq-3: #1a3a52;
-  --lq-glass: linear-gradient(180deg, rgba(21, 45, 64, 0.97), rgba(8, 20, 31, 0.97));
-  --lq-raised: linear-gradient(180deg, rgba(32, 64, 90, 0.98), rgba(13, 30, 45, 0.98));
+  /* Fully opaque: the map's white country names showed through at 97% (seen on the dock over Africa). */
+  --lq-glass: linear-gradient(180deg, rgb(21, 45, 64), rgb(8, 20, 31));
+  --lq-raised: linear-gradient(180deg, rgb(32, 64, 90), rgb(13, 30, 45));
   --brass: #dcb76c;
   --brass-hi: #f8e6b4;
   --brass-lo: #8a6a33;
@@ -444,7 +445,7 @@
 }
 .ticker.race.first {
   border: 0;
-  background: linear-gradient(180deg, rgba(86, 60, 12, 0.97), rgba(36, 24, 6, 0.97));
+  background: linear-gradient(180deg, rgb(86, 60, 12), rgb(36, 24, 6));
   box-shadow:
     0 0 0 1px var(--lq-0),
     inset 0 0 0 1px rgba(255, 214, 130, 0.5),
@@ -678,7 +679,7 @@
   box-shadow: var(--frame), var(--panel-shadow);
 }
 .harvest.on {
-  background: linear-gradient(90deg, rgba(96, 62, 10, 0.97), rgba(14, 30, 44, 0.97) 74%);
+  background: linear-gradient(90deg, rgb(96, 62, 10), rgb(14, 30, 44) 74%);
   box-shadow:
     0 0 0 1px var(--lq-0),
     inset 0 0 0 1px rgba(255, 214, 130, 0.62),
@@ -2035,8 +2036,9 @@
 }
 .cash-pop {
   position: absolute;
-  right: calc(var(--u) * 0.9);
-  top: calc(var(--u) * -0.2);
+  right: calc(100% + var(--u) * 0.5);
+  top: calc(var(--u) * 0.3);
+  white-space: nowrap;
   font-style: normal;
   font-weight: 700;
   font-size: calc(var(--u) * 0.86);
@@ -2085,7 +2087,7 @@
   font-size: calc(var(--u) * 0.86);
   font-weight: 700;
   color: #ffd9d4;
-  background: linear-gradient(180deg, rgba(92, 12, 22, 0.95), rgba(46, 6, 12, 0.95));
+  background: linear-gradient(180deg, rgb(92, 12, 22), rgb(46, 6, 12));
   box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px rgba(255, 140, 130, 0.55), var(--panel-shadow);
   animation: pop-in 0.35s var(--ease-spring) backwards;
 }
@@ -2228,4 +2230,764 @@
 }
 .moment .event-photo::after {
   border-right: 0;
+}
+
+/* ------------------------------------------------------------------ notes beside the map */
+/* Under the counters: what happened while the clock kept running. They take the counters' width
+   (inline-size containment keeps a long line from widening the column) and step aside with them. */
+.notes {
+  contain: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.3);
+  margin-top: calc(var(--u) * 0.25);
+  pointer-events: auto;
+  transition: opacity 0.2s;
+}
+.hud.sheet-open .time-box .notes {
+  opacity: 0;
+  pointer-events: none;
+}
+.notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(var(--u) * 1.5);
+  padding: 0 calc(var(--u) * 0.3) 0 calc(var(--u) * 0.6);
+  border-radius: 999px;
+  font-size: calc(var(--u) * 0.7);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--brass-hi);
+  background: var(--lq-glass);
+  box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px var(--brass-faint);
+}
+.notes-head b {
+  display: inline-block;
+  min-width: 1.6em;
+  margin-left: 0.3em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  text-align: center;
+  letter-spacing: 0;
+  color: #fff;
+  text-shadow: none;
+  background: linear-gradient(180deg, #ff4b57, #c3112a);
+}
+.notes-head button,
+.notes-more {
+  padding: 0 calc(var(--u) * 0.45);
+  border-radius: 999px;
+  font-size: calc(var(--u) * 0.68);
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--bone-2);
+}
+.notes-more {
+  height: calc(var(--u) * 1.4);
+  background: var(--lq-glass);
+  box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px var(--brass-faint);
+}
+.notes-head button:hover,
+.notes-more:hover {
+  color: #fff;
+}
+.notes ul {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.3);
+}
+.note {
+  --tone: var(--brass);
+  --t-hi: #b2e4ff;
+  --t: #2f80d2;
+  --t-lo: #113870;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-radius: 10px;
+  background: var(--lq-glass);
+  box-shadow:
+    0 0 0 1px var(--lq-0),
+    inset 3px 0 0 var(--tone),
+    inset 0 0 0 1px var(--brass-faint),
+    0 calc(var(--u) * 0.2) calc(var(--u) * 0.6) rgba(0, 8, 16, 0.45);
+  animation: note-in 0.45s var(--ease-spring) backwards;
+}
+.note.good {
+  --tone: #46d39a;
+  --t-hi: #bff2cf;
+  --t: #2f9a5d;
+  --t-lo: #0e4227;
+}
+.note.bad {
+  --tone: #ff6b6b;
+  --t-hi: #ffb0a6;
+  --t: #d4213a;
+  --t-lo: #650915;
+}
+@keyframes note-in {
+  from {
+    opacity: 0;
+    translate: calc(var(--u) * 1.5) 0;
+  }
+}
+.note-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.5);
+  padding: calc(var(--u) * 0.38) calc(var(--u) * 0.2) calc(var(--u) * 0.38) calc(var(--u) * 0.55);
+  border-radius: 10px 0 0 10px;
+  text-align: left;
+}
+.note-open:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.note-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 1.85);
+  height: calc(var(--u) * 1.85);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 28%, var(--t-hi), var(--t) 58%, var(--t-lo));
+  box-shadow: 0 0 0 1.5px #07121a, 0 0 0 2.5px rgba(224, 189, 116, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+}
+.note-ico .icon {
+  width: calc(var(--u) * 1);
+  height: calc(var(--u) * 1);
+  background: #fff;
+}
+.note-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.note-text b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(var(--u) * 0.8);
+  color: #fff;
+}
+.note-text small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: calc(var(--u) * 0.68);
+  color: var(--bone-3);
+}
+.note-x {
+  flex: none;
+  width: calc(var(--u) * 1.7);
+  border-radius: 0 10px 10px 0;
+  font-size: calc(var(--u) * 1);
+  line-height: 1;
+  color: var(--bone-3);
+}
+.note-x:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+.notes-more {
+  align-self: flex-end;
+  padding: 0 calc(var(--u) * 0.35);
+}
+
+/* ------------------------------------------------------------------ the bottom of the map screen */
+/* The pause pill, the news of the day, the secretary's memo, the coin button and the dock share one
+   box. On a wide screen the box draws nothing and each piece lies where its own rule above puts it;
+   on a phone (below) it stacks them up from the bottom edge. */
+.hud-foot {
+  display: contents;
+}
+/* Head office's short department names, for the phone's strip of medallions. */
+.nav-short {
+  display: none;
+}
+/* The way back's words sit in a span (a phone hides them); keep them centred like before. */
+.office-nav > button.office-back > span {
+  flex: none;
+}
+/* Folded notes (game/phone.ts FOLD_QUERY: phones and short screens): one line with the count and the
+   newest note's title, pressed to drop the list. */
+.notes.foldable .notes-head {
+  height: auto;
+  padding: 0 calc(var(--u) * 0.3) 0 0;
+}
+.notes-head .notes-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.55);
+  height: calc(var(--u) * 2.2);
+  padding: 0 calc(var(--u) * 0.6) 0 calc(var(--u) * 0.7);
+  font-size: calc(var(--u) * 0.8);
+  letter-spacing: 0.04em;
+  color: var(--brass-hi);
+  text-align: left;
+}
+.notes-count {
+  flex: none;
+}
+.notes-latest {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #fff;
+  animation: note-in 0.45s var(--ease-spring) backwards;
+}
+.notes-caret {
+  flex: none;
+  margin-left: auto;
+  width: calc(var(--u) * 0.5);
+  height: calc(var(--u) * 0.5);
+  border-right: 2px solid var(--brass);
+  border-bottom: 2px solid var(--brass);
+  rotate: 45deg;
+  translate: 0 -25%;
+}
+.notes:not(.folded) .notes-caret {
+  rotate: 225deg;
+  translate: 0 25%;
+}
+@keyframes sheet-up {
+  from {
+    opacity: 0.2;
+    translate: 0 100%;
+  }
+}
+@keyframes sheet-down {
+  to {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
+/* =================================================================================================
+   Phones (game/phone.ts uses the same width). The map screen was laid out for about 100 units across
+   and a phone held upright has 30. At the top: the news across, the calendar and speed under it, the
+   counters two by two and the notes folded into one line. At the bottom: the dock across the width,
+   the world at a glance above it, the coin button and the pause pill above that, then the memo and
+   the news of the day. Cards become one column that scrolls; the country card rises from the bottom.
+   ================================================================================================= */
+@media (max-width: 700px) {
+  /* --------------------------------------------------------------- top: news, calendar, counters */
+  .news-bar {
+    left: calc(var(--u) * 0.6);
+    right: calc(var(--u) * 0.6);
+    top: calc(env(safe-area-inset-top) + var(--u) * 0.6);
+    width: auto;
+    height: calc(var(--u) * 2.2);
+  }
+  .crawl {
+    margin-top: calc(var(--u) * -0.71);
+    font-size: calc(var(--u) * 1.05);
+  }
+  .time-box {
+    left: calc(var(--u) * 0.6);
+    right: calc(var(--u) * 0.6);
+    top: calc(env(safe-area-inset-top) + var(--u) * 3.25);
+    /* The left column holds the share price and its change, the longest counter; cash and the
+       sales rank on the right are short. */
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: calc(var(--u) * 0.45) calc(var(--u) * 0.5);
+  }
+  .time-top,
+  .notes {
+    grid-column: 1 / -1;
+  }
+  .time-top {
+    margin-bottom: 0;
+    padding: calc(var(--u) * 0.32) calc(var(--u) * 0.38);
+  }
+  /* The year on the left and the speed buttons on the right, big enough for a thumb. */
+  .time-mid {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--u) * 0.4);
+  }
+  .speed button {
+    height: calc(var(--u) * 2.3);
+    min-width: calc(var(--u) * 2.75);
+  }
+  .menu-x {
+    width: calc(var(--u) * 2.9);
+  }
+  /* Each counter leaves room on its left for the medallion that breaks its edge. */
+  .ticker {
+    min-width: 0;
+    height: calc(var(--u) * 2.2);
+    margin-left: calc(var(--u) * 0.4);
+    padding: 0 calc(var(--u) * 0.7) 0 calc(var(--u) * 2.55);
+  }
+  /* The medallions say which counter is which; the words would not fit beside the numbers. */
+  .tk-label {
+    display: none;
+  }
+  .ticker b {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+  /* "Something can be learnt" is the gold badge on the dock's skill button too. */
+  .ticker.rp em {
+    display: none;
+  }
+  /* Inside the cash counter, at its empty right end: the counter to its left is research points. */
+  .cash-pop {
+    right: calc(var(--u) * 0.8);
+    top: calc(var(--u) * 0.45);
+  }
+  /* The country card rises from the bottom, so the counters stay where they are. */
+  .hud.sheet-open .time-box .ticker.stock,
+  .hud.sheet-open .time-box .ticker.race {
+    opacity: 1;
+    translate: none;
+    pointer-events: auto;
+  }
+  /* The notes, folded into one line (below) until pressed; the list drops over the map. */
+  .notes {
+    margin-top: 0;
+  }
+  .notes-head button:not(.notes-toggle),
+  .notes-more {
+    height: calc(var(--u) * 2);
+    font-size: calc(var(--u) * 0.8);
+  }
+  .note-open {
+    padding: calc(var(--u) * 0.45) calc(var(--u) * 0.2) calc(var(--u) * 0.45) calc(var(--u) * 0.6);
+  }
+  .note-text b {
+    font-size: calc(var(--u) * 0.95);
+  }
+  .note-text small {
+    font-size: calc(var(--u) * 0.8);
+  }
+  .note-x {
+    width: calc(var(--u) * 2.6);
+    font-size: calc(var(--u) * 1.3);
+  }
+
+  /* --------------------------------------------------------------- bottom: stacked up from the edge */
+  .hud-foot {
+    position: absolute;
+    left: calc(var(--u) * 0.6);
+    right: calc(var(--u) * 0.6);
+    bottom: calc(env(safe-area-inset-bottom) + var(--u) * 0.6);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'toasts toasts'
+      'tip tip'
+      'pause harvest'
+      'strip strip';
+    align-items: end;
+  }
+  /* In the stack, not where the wide screen puts them (relative, so their own badges stay on them). */
+  .hud-foot > *,
+  .hud-foot > .harvest.aside {
+    position: relative;
+    inset: auto;
+  }
+  .hud-foot > .toasts {
+    grid-area: toasts;
+    justify-self: end;
+    width: auto;
+    max-width: 100%;
+    margin-bottom: calc(var(--u) * 0.5);
+  }
+  .hud-foot > .toasts:empty {
+    margin: 0;
+  }
+  /* Only the newest two: more would hide the map. */
+  .toast:nth-last-child(n + 3) {
+    display: none;
+  }
+  .hud-foot > .tip {
+    grid-area: tip;
+    width: auto;
+    margin-bottom: calc(var(--u) * 0.5);
+  }
+  .hud-foot > .pause-pill {
+    grid-area: pause;
+    justify-self: start;
+    align-self: center;
+    translate: none;
+    margin-bottom: calc(var(--u) * 0.5);
+  }
+  .pause-pill kbd {
+    display: none;
+  }
+  .hud-foot > .harvest {
+    grid-area: harvest;
+    height: calc(var(--u) * 3.2);
+    gap: calc(var(--u) * 0.5);
+    margin-bottom: calc(var(--u) * 0.5);
+    padding: 0 calc(var(--u) * 1) 0 calc(var(--u) * 0.35);
+  }
+  .harvest-coin {
+    width: calc(var(--u) * 2.5);
+    height: calc(var(--u) * 2.5);
+  }
+  .harvest-text b {
+    font-size: calc(var(--u) * 1.05);
+  }
+  .harvest-count {
+    left: calc(var(--u) * 2);
+  }
+  .hud-foot > .world-strip {
+    grid-area: strip;
+    flex-direction: column-reverse;
+    max-width: none;
+    gap: calc(var(--u) * 0.45);
+  }
+  .hq-dock {
+    padding: calc(var(--u) * 0.3) calc(var(--u) * 0.2) calc(var(--u) * 0.24);
+  }
+  .hq-dock button,
+  .hq-dock > button:first-child,
+  .hq-dock > button:last-child {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: calc(var(--u) * 0.28) 0 calc(var(--u) * 0.2);
+  }
+  .hq-dock .dock-badge {
+    right: calc(var(--u) * 0.1);
+  }
+  .world-read {
+    min-width: 0;
+    padding: calc(var(--u) * 0.45) calc(var(--u) * 0.75) calc(var(--u) * 0.4);
+  }
+  .wr-nums {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    font-size: calc(var(--u) * 0.66);
+  }
+  .wr-nums span {
+    padding: 0 calc(var(--u) * 0.45);
+  }
+  .wr-nums b {
+    font-size: calc(var(--u) * 0.95);
+  }
+  .wr-bar {
+    margin: calc(var(--u) * 0.35) 0 calc(var(--u) * 0.3);
+  }
+  .wr-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: calc(var(--u) * 0.3);
+    font-size: calc(var(--u) * 0.7);
+  }
+  .wr-next {
+    margin-left: auto;
+  }
+
+  /* --------------------------------------------------------------- the country card: a bottom sheet */
+  .market-sheet {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    height: 56%;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 16px 16px 0 0;
+    animation-name: sheet-up;
+  }
+  .market-sheet.leaving {
+    animation-name: sheet-down;
+  }
+
+  /* --------------------------------------------------------------- cards: one column that scrolls */
+  .moment-back {
+    padding: calc(env(safe-area-inset-top) + var(--u) * 0.6) calc(var(--u) * 0.6) calc(env(safe-area-inset-bottom) + var(--u) * 0.6);
+  }
+  .moment,
+  .brief-card,
+  .moment.report-sheet,
+  .moment.docsheet {
+    width: 100%;
+    min-height: 0;
+    max-height: calc(100vh - var(--u) * 1.2 - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - var(--u) * 1.2 - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .moment {
+    flex-direction: column;
+    padding: var(--mat) var(--mat) 0;
+  }
+  .moment > img,
+  .moment .event-photo,
+  .moment.brief-card > img {
+    flex: none;
+    width: 100%;
+    height: calc(var(--u) * 11);
+  }
+  .moment .event-photo img {
+    min-height: 0;
+  }
+  .moment .event-photo::after {
+    box-shadow: inset 0 calc(var(--u) * -2.2) calc(var(--u) * 2) calc(var(--u) * -1.2) rgba(8, 20, 31, 0.95);
+  }
+  .moment-text {
+    flex: none;
+  }
+  .brief-card .moment-text {
+    padding: calc(var(--u) * 1) calc(var(--u) * 1.1);
+  }
+  .brief-card h2 {
+    font-size: calc(var(--u) * 1.8);
+  }
+  .moment.docsheet {
+    display: flex;
+    flex-direction: column;
+  }
+  .moment.docsheet > img {
+    height: calc(var(--u) * 6);
+  }
+  .paper.big {
+    flex: none;
+    max-height: none;
+    overflow: visible;
+    margin: calc(var(--u) * 0.6) 0;
+  }
+
+  /* --------------------------------------------------------------- head office */
+  /* The directory board becomes a strip of medallions across the top that scrolls sideways, the
+     way back to the map pinned at its left; the page takes the rest of the screen. */
+  .office {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .office-nav {
+    flex-direction: row;
+    align-items: stretch;
+    gap: calc(var(--u) * 0.1);
+    padding: calc(env(safe-area-inset-top) + var(--u) * 0.35) calc(var(--u) * 0.35) calc(var(--u) * 0.35);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    box-shadow: inset 0 -1px 0 var(--brass-faint), 0 1px 0 var(--lq-0), 0 6px 18px rgba(0, 0, 0, 0.35);
+  }
+  .office-brand,
+  .nav-glide,
+  .office-nav > button > span:not(.nav-ico) {
+    display: none;
+  }
+  .nav-short {
+    display: block;
+  }
+  .office-nav > button {
+    flex: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(var(--u) * 0.22);
+    min-width: calc(var(--u) * 3.2);
+    padding: calc(var(--u) * 0.3) calc(var(--u) * 0.1) calc(var(--u) * 0.22);
+    font-size: calc(var(--u) * 0.72);
+  }
+  .office-nav > button.on {
+    background: linear-gradient(180deg, #e4293f 0%, #b8122a 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 214, 140, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+  .nav-ico {
+    width: calc(var(--u) * 2.1);
+    height: calc(var(--u) * 2.1);
+  }
+  .nav-badge {
+    left: auto;
+    right: calc(var(--u) * 0.2);
+  }
+  .nav-new {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 0;
+    font-size: calc(var(--u) * 0.55);
+  }
+  .office-nav > .office-back {
+    order: -1;
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    margin: 0 calc(var(--u) * 0.2) 0 0;
+    padding: calc(var(--u) * 0.3) calc(var(--u) * 0.45) calc(var(--u) * 0.22);
+    gap: calc(var(--u) * 0.22);
+    background: linear-gradient(rgba(224, 189, 116, 0.14), rgba(224, 189, 116, 0.14)), #0b1b28;
+  }
+  .office-nav > .office-back .icon {
+    width: calc(var(--u) * 1.5);
+    height: calc(var(--u) * 1.5);
+  }
+  .office-main {
+    height: auto;
+  }
+  .office-head {
+    min-height: 0;
+    gap: calc(var(--u) * 0.7);
+    padding: calc(var(--u) * 0.7) calc(var(--u) * 0.9);
+  }
+  .head-ico {
+    width: calc(var(--u) * 2.6);
+    height: calc(var(--u) * 2.6);
+  }
+  .head-ico .icon {
+    width: calc(var(--u) * 1.4);
+    height: calc(var(--u) * 1.4);
+  }
+  .office-head h2 {
+    font-size: calc(var(--u) * 1.6);
+  }
+  .office-head p {
+    gap: calc(var(--u) * 0.3);
+    margin-top: calc(var(--u) * 0.3);
+  }
+  .head-chip {
+    padding: calc(var(--u) * 0.14) calc(var(--u) * 0.5);
+    font-size: calc(var(--u) * 0.7);
+  }
+  .office-body {
+    padding: calc(var(--u) * 0.8) calc(var(--u) * 0.7) calc(env(safe-area-inset-bottom) + var(--u) * 2);
+  }
+  .office-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kpis,
+  .stars-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .share-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* --------------------------------------------------------------- the skill tree: the card below */
+  .st-body {
+    flex-direction: column;
+  }
+  .st-side {
+    width: auto;
+    height: 44%;
+    border-left: 0;
+    border-top: 1px solid rgba(232, 207, 152, 0.24);
+    box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.35);
+  }
+  .st-top {
+    gap: calc(var(--u) * 0.6);
+    height: auto;
+    min-height: calc(var(--u) * 3.6);
+    padding: env(safe-area-inset-top) calc(var(--u) * 0.6) 0 calc(var(--u) * 0.9);
+  }
+  .st-title p,
+  .st-hint,
+  .st-wallet span {
+    display: none;
+  }
+  .st-title h2 {
+    font-size: calc(var(--u) * 1.45);
+    letter-spacing: 0.06em;
+  }
+  .st-wallet {
+    gap: calc(var(--u) * 0.4);
+    height: calc(var(--u) * 2.6);
+    padding: 0 calc(var(--u) * 0.9) 0 calc(var(--u) * 0.8);
+  }
+
+  /* --------------------------------------------------------------- the end: the photo above the words */
+  .end {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 22vh minmax(0, 1fr);
+  }
+  .end-sheet {
+    padding: calc(var(--u) * 1.4) calc(var(--u) * 1.2) calc(env(safe-area-inset-bottom) + var(--u) * 1.4);
+  }
+  .end-numbers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .end-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  /* --------------------------------------------------------------- the founder's questions */
+  .setup-screen .back {
+    top: calc(env(safe-area-inset-top) + var(--u) * 0.7);
+    left: calc(var(--u) * 0.9);
+  }
+  .su-dots {
+    margin-top: calc(env(safe-area-inset-top) + var(--u) * 3.2);
+    gap: calc(var(--u) * 0.25);
+  }
+  .su-dots li + li::before {
+    width: calc(var(--u) * 0.9);
+    margin-right: calc(var(--u) * 0.25);
+  }
+  .su-dots button {
+    gap: calc(var(--u) * 0.25);
+    font-size: calc(var(--u) * 0.75);
+  }
+  .su-dots i {
+    width: calc(var(--u) * 1.5);
+    height: calc(var(--u) * 1.5);
+  }
+  /* The blurred photo is scaled past the screen's edges; clipped (not just hidden) so pressing a card
+     low on the screen cannot scroll the whole screen up under the back link. */
+  .setup-screen {
+    overflow: clip;
+  }
+  /* A step taller than the phone scrolls, and is centred only while it fits (auto margins give way
+     where centring would push its top out of reach under the step dots). */
+  .su-body {
+    min-height: 0;
+    overflow-y: auto;
+    justify-content: flex-start;
+    gap: calc(var(--u) * 1.1);
+    padding-top: calc(var(--u) * 1);
+  }
+  .su-body > :first-child {
+    margin-top: auto;
+  }
+  .su-body > :last-child {
+    margin-bottom: auto;
+  }
+}
+
+/* =================================================================================================
+   Between a phone and a laptop (tablets, small windows): the wide layout, but the world at a glance
+   goes on top of the dock so the bottom right stays free for the coin button, and the pause pill
+   drops under the news so it no longer covers it.
+   ================================================================================================= */
+@media (min-width: 701px) and (max-width: 1180px) {
+  .world-strip {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  /* With a country's card open the coin button steps left, over the dock: lift it above the strip. */
+  .harvest.aside {
+    bottom: calc(var(--u) * 12.2);
+  }
+  .pause-pill {
+    top: calc(var(--u) * 3.7);
+  }
+}
+
+/* A short screen (a phone turned sideways): only the newest two pieces of news of the day. */
+@media (max-height: 560px) {
+  .toast:nth-last-child(n + 3) {
+    display: none;
+  }
 }

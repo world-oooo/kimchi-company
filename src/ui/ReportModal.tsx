@@ -12,6 +12,7 @@ import { Cutout } from './Icon';
 import { Stars } from './MarketSheet';
 import { asset, eok, people } from './util';
 import { grouped } from '../data/korean';
+import { useDialogFocus } from './focus';
 
 function Distance({ label, v }: { label: string; v: number }) {
   return (
@@ -25,6 +26,7 @@ function Distance({ label, v }: { label: string; v: number }) {
 /** The informant's report: which kimchi this country likes, and what doing business there would take. */
 export function ReportModal({ k, game }: { k: number; game: GameState }) {
   const s = useStore();
+  const box = useDialogFocus<HTMLDivElement>();
   const def = COUNTRIES[k];
   const m = MARKETS[k];
   const c = game.countries[k];
@@ -42,7 +44,7 @@ export function ReportModal({ k, game }: { k: number; game: GameState }) {
     s.notify();
   };
   return (
-    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="report-title">
+    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="report-title" ref={box} tabIndex={-1}>
       <div className="moment report-sheet">
         <img src={asset('images/moments/dept_intel.webp')} alt="" />
         <div className="moment-text">

@@ -371,7 +371,8 @@ export const EQUITY = {
   redeemPremium: 1.2,
   extendShare: 0.1,
   haggle: 1.2,
-  declineWait: 60,
+  /** Days without an offer after one is turned down (or walks away over the price): about a year, not every other month. */
+  declineWait: 360,
   ipo: {
     months: 6,
     profit: 20,
@@ -460,9 +461,9 @@ export const RIVAL = {
  */
 export const RACE = {
   /** The line the rivals hold through the middle of the game, our sales over the best rival's, by
-   *  difficulty (mild, normal, hot), and how much further ahead the late game lets us get. */
-  even: [1.06, 1, 0.94] as readonly number[],
-  lateLead: [0.22, 0.2, 0.12] as readonly number[],
+   *  difficulty (mild, normal, hot, very hot), and how much further ahead the late game lets us get. */
+  even: [1.06, 1, 0.94, 0.8] as readonly number[],
+  lateLead: [0.22, 0.2, 0.12, 0.02] as readonly number[],
   /** Goal progress (the mean of the three goals) where the late game begins, and where its lead is whole. */
   lateFrom: 0.45,
   lateTo: 0.95,
@@ -598,6 +599,20 @@ export const DIFFICULTY = [
     spy: -0.08,
     notes: ['시작 자본금 -30억', '연구 포인트 -20%', '경쟁사 성장 35% 빠름', '악재가 더 자주 와요'],
   },
+  {
+    name: '아주 매운맛',
+    tag: '아주 어려움',
+    icon: 'chilis',
+    line: '불맛을 이긴 분만 드세요.',
+    flavor: ['경쟁사는 사무실에서 자요', '은행은 비 오는 날 우산을 걷어 가요', '배추밭엔 해마다 병이 돌아요'],
+    cash: -60,
+    rp: 0.6,
+    rival: 2.1,
+    bad: 0.8,
+    rate: 0.025,
+    spy: -0.15,
+    notes: ['4년 반 안에 세계 1위가 못 되면 해임', '시작 자본금 -60억', '연구 포인트 -40%', '경쟁사가 훨씬 빠르고 악재가 잦아요'],
+  },
 ] as const;
 
 /** Good and bad news from outside: days between cards, and the first one. */
@@ -610,6 +625,8 @@ export const GOAL = {
   customers: 200000000,
   starThree: 360 * 4,
   starTwo: 360 * 6,
+  /** On 아주 매운맛 the board gives the chief executive this long to get there. */
+  veryHotDays: 360 * 4.5,
 } as const;
 
 /** What analysts say, worst first. */

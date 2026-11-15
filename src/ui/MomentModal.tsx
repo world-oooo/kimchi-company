@@ -8,6 +8,8 @@ import { roundName } from '../sim/equity';
 import { creditLine } from '../sim/finance';
 import type { GameState, MomentId } from '../sim/types';
 import { asset, eok, percent, won } from './util';
+import { useDialogFocus } from './focus';
+import { Terms } from './Terms';
 
 const IMAGE: Record<MomentId, string> = {
   first_export: 'first_export',
@@ -96,6 +98,48 @@ const COPY: Record<MomentId, (g: GameState, m: Moment, country: string) => { tit
   }),
 };
 
+export interface NoteLine {
+  title: string;
+  sub: string;
+  tone: 'good' | 'bad' | 'info';
+  icon: string;
+}
+
+const NOTE_TONE: Partial<Record<MomentId, 'good' | 'bad'>> = { invested: 'good', kospi: 'good', egm_won: 'good', rival_bought: 'good', spy_ok: 'good', union: 'bad', strike: 'bad', spy_caught: 'bad' };
+const NOTE_ICON: Partial<Record<MomentId, string>> = { invested: 'invest', kospi: 'bell', earnings: 'earnings', agm: 'ballot', union: 'fist', strike: 'fist', egm_won: 'king', rival_bought: 'merger', spy_ok: 'magnify', spy_caught: 'warn' };
+
+/** A moment in one line, for the notes beside the map: what happened and the gist, without the card. */
+export function momentLine(game: GameState, moment: Moment): NoteLine {
+  const country = moment.country !== undefined ? COUNTRIES[moment.country].name : '';
+  const copy = COPY[moment.id](game, moment, country);
+  const line: NoteLine = { title: copy.title, sub: copy.body.split(/(?<=[.!?])\s/)[0] ?? '', tone: NOTE_TONE[moment.id] ?? 'info', icon: NOTE_ICON[moment.id] ?? 'bell' };
+  if (moment.id === 'earnings') {
+    const q = game.earnings.quarters.find((x) => x.n === num(moment, 'n'));
+    if (q) {
+      line.title = `${Math.floor((q.day - 1) / 360) + 2027}년 ${(q.n % 4) + 1}분기 실적 발표`;
+      line.sub = `${q.reaction > 0.06 ? '어닝 서프라이즈' : q.reaction < -0.06 ? '어닝 쇼크' : '예상 수준'} · 주가 ${q.reaction >= 0 ? '▲' : '▼'} ${Math.abs(q.reaction * 100).toFixed(1)}%`;
+      line.tone = q.reaction > 0.06 ? 'good' : q.reaction < -0.06 ? 'bad' : 'info';
+    }
+  } else if (moment.id === 'agm' && game.equity.lastAgm) {
+    const a = game.equity.lastAgm;
+    line.title = `${a.year + 2027}년 정기 주주총회`;
+    line.sub = `안건 ${a.items.length}건 중 ${a.items.filter((it) => it.passed).length}건 가결`;
+  }
+  return line;
+}
+
+/** Spy results gathered into one note: how many came back, how many were caught, what they brought. */
+export function spyLine(game: GameState, moments: Moment[]): NoteLine {
+  if (moments.length === 1) return momentLine(game, moments[0]);
+  const ok = moments.filter((m) => m.id === 'spy_ok');
+  const caught = moments.length - ok.length;
+  const points = ok.reduce((a, m) => a + num(m, 'points'), 0);
+  const rivals = [...new Set(moments.map((m) => game.rivals[num(m, 'rival')]?.name).filter(Boolean))].join(' · ');
+  return caught
+    ? { title: `산업 스파이 ${moments.length}건 · 발각 ${caught}건`, sub: `연구 포인트 +${points} · ${rivals}`, tone: 'bad', icon: 'warn' }
+    : { title: `기밀 입수 ${ok.length}건 · 연구 포인트 +${points}`, sub: rivals, tone: 'good', icon: 'magnify' };
+}
+
 function Earnings({ game, n }: { game: GameState; n: number }) {
   const q = game.earnings.quarters.find((x) => x.n === n);
   if (!q) return null;
@@ -162,6 +206,7 @@ function Agm({ game }: { game: GameState }) {
 export function MomentModal({ moment, game }: { moment: Moment; game: GameState }) {
   const s = useStore();
   const button = useRef<HTMLButtonElement>(null);
+  const box = useDialogFocus<HTMLDivElement>();
   useEffect(() => {
     button.current?.focus();
   }, [moment]);
@@ -170,12 +215,16 @@ export function MomentModal({ moment, game }: { moment: Moment; game: GameState 
   const q = moment.id === 'earnings' ? game.earnings.quarters.find((x) => x.n === num(moment, 'n')) : undefined;
   const heading = q ? `${Math.floor((q.day - 1) / 360) + 2027}년 ${(q.n % 4) + 1}분기 실적 발표` : moment.id === 'agm' && game.equity.lastAgm ? `${game.equity.lastAgm.year + 2027}년 정기 주주총회` : title;
   return (
-    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="moment-title">
+    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="moment-title" ref={box} tabIndex={-1}>
       <div className="moment">
         <img src={asset(`images/moments/${IMAGE[moment.id]}.webp`)} alt="" />
         <div className="moment-text">
           <h2 id="moment-title">{heading}</h2>
-          {body && <p>{body}</p>}
+          {body && (
+            <p>
+              <Terms text={body} />
+            </p>
+          )}
           {moment.id === 'earnings' && <Earnings game={game} n={num(moment, 'n')} />}
           {moment.id === 'agm' && <Agm game={game} />}
           <button ref={button} className="moment-ok" onClick={() => s.dismissCard()}>

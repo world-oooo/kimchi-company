@@ -1,0 +1,828 @@
+/* Pieces added after the art pass (2026-11-15 review): the save shelf, notices, and the smaller helpers
+   that came with them. They borrow the tokens and frames of skin.css so they sit in with the rest. */
+
+/* ------------------------------------------------------------------ title notice */
+.title-notice {
+  margin: 14px 0 0;
+  max-width: 34em;
+  padding: 9px 13px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #ffe2c6;
+  background: linear-gradient(180deg, rgba(64, 10, 16, 0.86), rgba(36, 5, 9, 0.86));
+  box-shadow: inset 0 0 0 1px rgba(255, 150, 120, 0.45);
+}
+.su-actions .title-notice {
+  margin: 10px auto 0;
+  text-align: center;
+}
+.menu-item[aria-busy='true'] {
+  cursor: progress;
+}
+.menu-item:disabled {
+  opacity: 0.85;
+}
+
+/* ------------------------------------------------------------------ the save shelf and the new-company check */
+.sheet.shelf {
+  width: min(620px, 92vw);
+}
+.sheet .dim {
+  color: var(--bone-3);
+  font-size: 14px;
+  margin: 0;
+}
+.shelf-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shelf-list li {
+  display: grid;
+  grid-template-columns: 6.5em 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.shelf-kind {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brass);
+  letter-spacing: 0.02em;
+}
+.shelf-list li.broken .shelf-kind {
+  color: #ff9d8f;
+}
+.shelf-name {
+  display: flex;
+  flex-direction: column;
+  font-weight: 700;
+  min-width: 0;
+}
+.shelf-name small {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--bone-3);
+}
+.shelf-list .btn {
+  padding: 6px 14px;
+  font-size: 14px;
+}
+.sheet.confirm {
+  width: min(520px, 92vw);
+}
+.sheet.confirm p {
+  margin: 0;
+  line-height: 1.6;
+}
+.confirm-warn {
+  color: #ffb3a6;
+  font-size: 14px;
+}
+
+/* ------------------------------------------------------------------ when the screen fails to draw */
+.crash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 30%, #2a0509, #0a0103);
+}
+.crash .sheet h2 {
+  font-size: 24px;
+}
+
+/* ------------------------------------------------------------------ dialogs take the focus themselves */
+[role='dialog'][tabindex='-1']:focus,
+[role='alertdialog'][tabindex='-1']:focus {
+  outline: none;
+}
+/* a memo's button waits a moment after the memo changes */
+.tip-ok:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ this quarter's goals (tutorial) */
+/* Under the counters, above the notes: the same glass as the notes, with a box to tick and the points it pays. */
+.goals {
+  contain: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.3);
+  margin-top: calc(var(--u) * 0.25);
+  pointer-events: auto;
+  transition: opacity 0.2s;
+}
+.hud.sheet-open .time-box .goals {
+  opacity: 0;
+  pointer-events: none;
+}
+.goals-head {
+  display: flex;
+  align-items: center;
+  height: calc(var(--u) * 1.5);
+  padding: 0 calc(var(--u) * 0.6);
+  border-radius: 999px;
+  font-size: calc(var(--u) * 0.7);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--brass-hi);
+  background: var(--lq-glass);
+  box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px var(--brass-faint);
+}
+.goals ul {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.3);
+}
+.goal {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: calc(var(--u) * 0.45);
+  padding: calc(var(--u) * 0.42) calc(var(--u) * 0.55);
+  border-radius: 10px;
+  text-align: left;
+  background: var(--lq-glass);
+  box-shadow:
+    0 0 0 1px var(--lq-0),
+    inset 3px 0 0 var(--brass),
+    inset 0 0 0 1px var(--brass-faint),
+    0 calc(var(--u) * 0.2) calc(var(--u) * 0.6) rgba(0, 8, 16, 0.45);
+  animation: note-in 0.45s var(--ease-spring) backwards;
+  cursor: default;
+}
+.goal.go {
+  cursor: pointer;
+}
+.goal.go:hover {
+  background: var(--lq-raised);
+}
+.goal-box {
+  width: calc(var(--u) * 0.85);
+  height: calc(var(--u) * 0.85);
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--brass-line);
+}
+.goal-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(var(--u) * 0.78);
+  font-weight: 700;
+  color: #fff;
+}
+.goal-count {
+  font-size: calc(var(--u) * 0.68);
+  font-variant-numeric: tabular-nums;
+  color: var(--bone-3);
+}
+.goal-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.2);
+  font-size: calc(var(--u) * 0.7);
+  font-weight: 700;
+  color: var(--brass-hi);
+}
+.goal-reward .rp-gem {
+  width: calc(var(--u) * 0.7);
+  height: calc(var(--u) * 0.7);
+}
+
+/* ------------------------------------------------------------------ settings: a row of choices */
+.choice {
+  display: grid;
+  grid-template-columns: minmax(8em, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+.choice-label {
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+}
+.choice-label small {
+  color: var(--bone-3);
+  font-size: 12.5px;
+}
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.seg button {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--bone-2);
+  white-space: nowrap;
+}
+.seg button:hover {
+  color: #fff;
+}
+.seg button.on {
+  color: #fff;
+  background: linear-gradient(180deg, #e3354a, #a30f22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 0 1px #5e0612;
+}
+.notify-set {
+  margin: 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--brass-faint);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.notify-set legend {
+  float: left;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+  font-weight: 700;
+  color: var(--brass-hi);
+}
+.notify-set legend small {
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--bone-3);
+}
+
+/* ------------------------------------------------------------------ the screen size setting (computers) */
+@media (min-width: 701px) {
+  :root {
+    --u: calc(max(13px, min(1vw, 1.778vh)) * var(--ui-scale, 1));
+  }
+}
+
+/* ------------------------------------------------------------------ finding a country by name */
+.news-find {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--u) * 2.3);
+  margin-left: calc(var(--u) * 0.3);
+  border-radius: 9px;
+  color: var(--brass);
+  background: var(--lq-glass);
+  box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px var(--brass-faint), var(--panel-shadow);
+}
+.news-find:hover {
+  color: #fff;
+}
+.find {
+  position: absolute;
+  z-index: 6;
+  top: calc(var(--u) * 3.6);
+  left: calc(var(--u) * 0.9);
+  width: min(calc(var(--u) * 24), 92vw);
+  pointer-events: auto;
+  border-radius: 10px;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+  animation: note-in 0.3s var(--ease-spring) backwards;
+}
+.find input {
+  width: 100%;
+  height: calc(var(--u) * 2.4);
+  padding: 0 calc(var(--u) * 0.8);
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-size: calc(var(--u) * 0.9);
+  color: #fff;
+  background: rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 0 0 1px var(--brass-line);
+  outline: none;
+}
+.find input:focus {
+  box-shadow: inset 0 0 0 2px var(--brass);
+}
+.find ul {
+  list-style: none;
+  margin: 0;
+  padding: calc(var(--u) * 0.3);
+  display: flex;
+  flex-direction: column;
+}
+.find li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: calc(var(--u) * 0.6);
+  padding: calc(var(--u) * 0.35) calc(var(--u) * 0.55);
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: calc(var(--u) * 0.85);
+}
+.find li.on {
+  background: var(--lq-raised);
+  box-shadow: inset 3px 0 0 var(--chili);
+}
+.find li small {
+  font-size: calc(var(--u) * 0.68);
+  color: var(--brass);
+}
+.find li.none {
+  cursor: default;
+  color: var(--bone-3);
+}
+
+/* ------------------------------------------------------------------ map lenses, at the left edge */
+.lens-bar {
+  position: absolute;
+  left: calc(var(--u) * 0.9);
+  top: 50%;
+  translate: 0 -50%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.5);
+  pointer-events: none;
+}
+.lens-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.25);
+  padding: calc(var(--u) * 0.3);
+  border-radius: 12px;
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+  pointer-events: auto;
+}
+.lens-buttons button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 0.1);
+  width: calc(var(--u) * 3.1);
+  padding: calc(var(--u) * 0.32) 0 calc(var(--u) * 0.22);
+  border-radius: 8px;
+  font-size: calc(var(--u) * 0.66);
+  font-weight: 700;
+  color: var(--bone-2);
+}
+.lens-buttons button .icon {
+  width: calc(var(--u) * 1.5);
+  height: calc(var(--u) * 1.5);
+  background: currentColor;
+}
+.lens-buttons button:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+.lens-buttons button.on {
+  color: #fff;
+  background: var(--lq-raised);
+  box-shadow: inset 3px 0 0 var(--chili), inset 0 0 0 1px var(--brass-faint);
+}
+.lens-legend {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.25);
+  width: calc(var(--u) * 10.5);
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 0.6);
+  border-radius: 10px;
+  font-size: calc(var(--u) * 0.66);
+  background: var(--lq-glass);
+  box-shadow: var(--frame), var(--panel-shadow);
+  pointer-events: auto;
+  animation: note-in 0.3s var(--ease-spring) backwards;
+}
+.lens-legend b {
+  font-size: calc(var(--u) * 0.75);
+  color: var(--brass-hi);
+}
+.lens-ramp {
+  display: block;
+  height: calc(var(--u) * 0.55);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.lens-legend > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--bone-2);
+}
+.lens-legend .lens-grey {
+  justify-content: flex-start;
+  align-items: center;
+  color: var(--bone-3);
+}
+.lens-grey i {
+  width: calc(var(--u) * 0.7);
+  height: calc(var(--u) * 0.7);
+  border-radius: 3px;
+  background: #6a7176;
+}
+
+/* ------------------------------------------------------------------ trends (head office, 회사 소식) */
+.trends-box {
+  grid-column: 1 / -1;
+}
+.trends {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.trend-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.trend-chart {
+  position: relative;
+  margin: 0;
+  padding-left: 4.6em;
+}
+.trend-chart svg {
+  display: block;
+  width: 100%;
+  height: 200px;
+  cursor: crosshair;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.trend-scale {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 200px;
+  width: 4.3em;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  font-size: 0.78em;
+  color: var(--bone-3);
+}
+.trend-line {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+.trend-line.ours {
+  stroke: #f0303c;
+}
+.trend-line.rival {
+  stroke: #35c8e0;
+}
+.trend-line.gold {
+  stroke: var(--brass);
+}
+.trend-year {
+  stroke: rgba(224, 189, 116, 0.18);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.trend-at {
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.trend-chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 6px;
+  font-size: 0.86em;
+  color: var(--bone-2);
+}
+.trend-chart figcaption b {
+  color: #fff;
+}
+.trend-chart figcaption em {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--bone-3);
+}
+.trend-key {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.25em;
+  margin-right: 0.4em;
+  vertical-align: middle;
+  border-radius: 2px;
+}
+.trend-key.ours {
+  background: #f0303c;
+}
+.trend-key.rival {
+  background: #35c8e0;
+}
+.trend-key.gold {
+  background: var(--brass);
+}
+.wr-nums[role='button'] {
+  cursor: pointer;
+}
+.wr-nums[role='button']:hover b {
+  text-decoration: underline;
+  text-decoration-color: var(--brass-line);
+  text-underline-offset: 3px;
+}
+
+/* ------------------------------------------------------------------ business words and the glossary */
+.term {
+  text-decoration: underline dotted;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+.glossary {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.glossary > div {
+  padding: 8px 10px;
+  border-radius: 8px;
+  transition: background 0.4s;
+}
+.glossary > div.flash {
+  animation: term-flash 1.4s ease;
+}
+@keyframes term-flash {
+  0%,
+  40% {
+    background: rgba(224, 189, 116, 0.22);
+  }
+}
+.glossary dt {
+  font-weight: 700;
+  color: var(--brass-hi);
+}
+.glossary dt small {
+  font-weight: 400;
+  color: var(--bone-3);
+}
+.glossary dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--bone-2);
+}
+.term-link {
+  padding: 0;
+  font: inherit;
+  color: #fff;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.term-link:hover {
+  color: var(--brass-hi);
+}
+
+/* ------------------------------------------------------------------ numbers and odds on paper options */
+.paper-option .num-chip {
+  font-weight: 700;
+  color: var(--ink);
+}
+.paper-option .num-chip.up {
+  color: #1d7a45;
+}
+.paper-option .num-chip.down {
+  color: #b3172b;
+}
+.paper-option .odds {
+  display: inline-block;
+  margin-left: 0.5em;
+  padding: 0 0.5em;
+  border-radius: 999px;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.92em;
+  white-space: nowrap;
+  vertical-align: 0.05em;
+}
+.paper-option .odds.bad {
+  color: #fff;
+  background: #b3172b;
+}
+.paper-option .odds.good {
+  color: #fff;
+  background: #1d7a45;
+}
+
+/* ------------------------------------------------------------------ setup: 아주 매운맛 and the starting conditions */
+.su-extra {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.9);
+  width: 100%;
+  margin-top: calc(var(--u) * 0.8);
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 1);
+  border-radius: 14px;
+  text-align: left;
+  color: var(--bone);
+  background: rgba(20, 2, 5, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(243, 201, 139, 0.3);
+}
+.su-extra:not(:disabled):hover,
+.su-extra.chosen {
+  box-shadow: inset 0 0 0 2px rgba(255, 200, 140, 0.85), 0 0 22px rgba(255, 90, 31, 0.25);
+}
+.su-extra:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.su-extra > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+.su-extra b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: calc(var(--u) * 1.25);
+}
+.su-extra b small {
+  margin-left: 0.4em;
+  font-family: var(--sans);
+  font-size: 0.55em;
+  opacity: 0.75;
+}
+.su-extra em {
+  font-style: normal;
+  font-size: calc(var(--u) * 0.8);
+  opacity: 0.8;
+}
+.heat-3 .su-medal,
+.su-medal.heat-3 {
+  background: radial-gradient(circle at 34% 28%, #ffe3a8, #ff2e1f 42%, #3d0000 100%);
+  box-shadow: 0 0 calc(var(--u) * 1.6) rgba(255, 50, 30, 0.8);
+}
+.su-scenarios .su-seg {
+  flex-wrap: wrap;
+  margin: 4px 0 2px;
+}
+.su-seg button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ the end: why it was lost, and the picture */
+.end-why {
+  width: 100%;
+  max-width: 46em;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+.end-why h2 {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 24px;
+}
+.end-why h3 {
+  margin: 12px 0 4px;
+  font-size: 15px;
+  color: #ffd27a;
+}
+.end-why ul {
+  margin: 0;
+  padding-left: 1.1em;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.why-facts {
+  color: var(--bone-2);
+}
+.end-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.end-share small {
+  color: var(--bone-2);
+}
+
+/* ------------------------------------------------------------------ records: past games and achievements */
+.records .past h3 {
+  margin: 4px 0 8px;
+  font-size: 16px;
+  color: var(--brass-hi);
+}
+.records .past h3 em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--bone-3);
+}
+.records .past table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.records .past th,
+.records .past td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.records .past th {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--bone-3);
+}
+.records .past tr.won td:nth-child(2) {
+  color: #f6c14a;
+}
+.records .past tr.lost td:nth-child(2) {
+  color: #ff9d8f;
+}
+.badges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+.badges li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--bone-3);
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.badges li.on {
+  color: #fff;
+  background: rgba(224, 189, 116, 0.1);
+  box-shadow: inset 0 0 0 1px var(--brass-line);
+}
+.badge-ico {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+}
+.badges li.on .badge-ico {
+  background: radial-gradient(circle at 36% 28%, #fff4c6, #e7a92c 58%, #7a4c06);
+}
+.badge-ico .icon {
+  width: 22px;
+  height: 22px;
+  background: currentColor;
+}
+.badges li.on .badge-ico .icon {
+  background: #fff;
+}
+
+/* the very hot deadline on the briefing */
+.brief-warn {
+  color: #ffb3a6;
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ title: records and settings share a row */
+/* Only on computer screens (TitleScreen leaves the row out on a phone), so the menu fits 768 pixels of height. */
+.menu-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+/* the save shelf, a quiet link under the menu (it is seldom needed) */
+.menu-link {
+  align-self: flex-start;
+  padding: 2px 4px;
+  font-size: 14px;
+  color: #ffc7c0;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 199, 192, 0.45);
+  text-underline-offset: 4px;
+}
+.menu-link:hover {
+  color: #fff;
+}

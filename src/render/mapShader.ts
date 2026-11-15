@@ -29,6 +29,7 @@ uniform sampler2D uLines;      // r coast, g country borders, b where people liv
 uniform sampler2D uIds;        // country id per pixel
 uniform sampler2D uRegions;    // region id per pixel, low byte in r and high byte in g
 uniform sampler2D uRegionData; // per region: our share, regulars' share, the rivals' share, a flash when first reached
+uniform sampler2D uLensData;   // per country (by id): the lens value 0..1 in r, 1 in g where it is known
 
 uniform float uTime;
 uniform float uPixel;     // map pixels per screen pixel
@@ -38,6 +39,10 @@ uniform float uHoverRegion;
 uniform float uRegionLines;
 uniform float uSmooth;    // 1 to blend neighbouring map pixels up close; 0 on a machine without a graphics card
 uniform vec2 uMapSize;
+uniform float uLens;      // 1 while a lens colours the countries in place of the customers
+uniform vec3 uLensLow;
+uniform vec3 uLensMid;
+uniform vec3 uLensHigh;
 
 const int REGION_ROW = 128;
 
@@ -103,6 +108,22 @@ void main() {
     int rid = int(t.r * 255.0 + 0.5) + int(t.g * 255.0 + 0.5) * 256;
     country += corner * c;
     region += corner * float(rid);
+    // A lens: each country filled from one number, low to high along three colours; grey where the
+    // number is not known (no report yet, not a market of ours).
+    if (uLens > 0.5) {
+      if (c < 0.5) continue;
+      vec4 ld = texelFetch(uLensData, ivec2(int(c), 0), 0);
+      if (ld.g > 0.5) {
+        float lv = clamp(ld.r, 0.0, 1.0);
+        vec3 lensTone = lv < 0.5 ? mix(uLensLow, uLensMid, lv * 2.0) : mix(uLensMid, uLensHigh, lv * 2.0 - 1.0);
+        paint += w * vec4(lensTone * 0.8, 0.8);
+        coloured += w;
+      } else {
+        paint += w * vec4(vec3(0.5, 0.53, 0.56) * 0.3, 0.3);
+        coloured += w * 0.6;
+      }
+      continue;
+    }
     if (rid <= 0) continue;
     if (float(rid) == uHoverRegion) hovered += w;
     vec4 rd = texelFetch(uRegionData, ivec2(rid % REGION_ROW, rid / REGION_ROW), 0);

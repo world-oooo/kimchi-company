@@ -19,6 +19,7 @@ import { Rivals } from './Rivals';
 import { Rnd } from './Rnd';
 import { Sales } from './Sales';
 import { Stock } from './Stock';
+import { useDialogFocus } from '../focus';
 
 export const OFFICE_TABS: { id: OfficeTab; label: string; short: string; icon: string; image: string; role?: ExecRole; roles?: ExecRole[] }[] = [
   { id: 'home', label: '대표이사실', short: '대표', icon: 'seal', image: 'ceo_office' },
@@ -47,8 +48,9 @@ function NavFace({ game, tab }: { game: GameState; tab: (typeof OFFICE_TABS)[num
   );
 }
 
-export function Office({ game, tab, leaving }: { game: GameState; tab: OfficeTab; leaving?: boolean }) {
+export function Office({ game, tab, leaving, inert }: { game: GameState; tab: OfficeTab; leaving?: boolean; inert?: boolean }) {
   const s = useStore();
+  const box = useDialogFocus<HTMLDivElement>();
   const def = OFFICE_TABS.find((x) => x.id === tab) ?? OFFICE_TABS[0];
   const inbox = game.inbox.length;
   // The company's seal: up to four letters of its name, read top to bottom from the right like a dojang.
@@ -61,7 +63,7 @@ export function Office({ game, tab, leaving }: { game: GameState; tab: OfficeTab
     if (on) setGlide({ y: on.offsetTop, h: on.offsetHeight });
   }, [tab]);
   return (
-    <div className={`office launch ${leaving ? 'leaving' : ''}`} data-tab={tab} style={launchVars()} role="dialog" aria-modal="true" aria-label="본사">
+    <div className={`office launch ${leaving ? 'leaving' : ''}`} data-tab={tab} style={launchVars()} role="dialog" aria-modal="true" aria-label="본사" inert={inert} ref={box} tabIndex={-1}>
       <aside className="office-nav" ref={nav}>
         {glide && <i className="nav-glide" style={{ transform: `translateY(${glide.y}px)`, height: glide.h }} aria-hidden />}
         <div className="office-brand">
@@ -85,6 +87,8 @@ export function Office({ game, tab, leaving }: { game: GameState; tab: OfficeTab
                 <Icon name={open ? x.icon : 'lock'} />
               </span>
               <span>{x.label}</span>
+              {/* A phone shows the departments as a strip of medallions with their short names. */}
+              <small className="nav-short">{x.short}</small>
               {x.id === 'home' && inbox > 0 && <i className="nav-badge">{inbox}</i>}
               {open && feature && s.fresh.includes(feature) && <i className="nav-new">NEW</i>}
               {open && <NavFace game={game} tab={x} />}
@@ -92,7 +96,8 @@ export function Office({ game, tab, leaving }: { game: GameState; tab: OfficeTab
           );
         })}
         <button className="office-back" onClick={() => s.setPanel(null)}>
-          <Icon name="globe" /> 지도로 돌아가기
+          <Icon name="globe" /> <span>지도로 돌아가기</span>
+          <small className="nav-short">지도</small>
         </button>
       </aside>
       <main className="office-main">

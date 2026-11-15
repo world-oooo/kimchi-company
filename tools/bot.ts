@@ -21,7 +21,7 @@ import { readyFactories, utilization } from '../src/sim/production';
 import { canLearn, skillOpen } from '../src/sim/skills';
 import { canSpy, spyTerms } from '../src/sim/spy';
 import { applyAction, keepGoing, stepDay } from '../src/sim/step';
-import type { ChannelId, Difficulty, Doc, GameState, KimchiId, Origin } from '../src/sim/types';
+import type { ChannelId, Difficulty, Doc, GameState, KimchiId, Origin, ScenarioId } from '../src/sim/types';
 
 export interface BotOptions {
   seed: number;
@@ -32,6 +32,7 @@ export interface BotOptions {
   trusting?: boolean;
   difficulty?: Difficulty;
   origin?: Origin;
+  scenario?: ScenarioId;
 }
 
 /** What a sensible chief executive learns, most useful first. A skill waits its turn until what it needs is learnt. */
@@ -338,7 +339,7 @@ export interface BotResult {
 const emptyStats = (): BotStats => ({ maxDesk: 0, rounds: 0, listedDay: -1, agms: 0, earnings: 0, raids: 0, strikes: 0, incidents: 0, approved: 0, rejected: 0, hires: 0, skills: 0, spies: 0, caught: 0, cards: 0 });
 
 function run(o: BotOptions, maxDays: number, onYear?: (s: GameState) => void, onDay?: (s: GameState) => void): { s: GameState; stats: BotStats } {
-  const s = newGame({ name: '봇', startCountry: countryIndex.get(o.start ?? 'KOR')!, seed: o.seed, difficulty: o.difficulty, origin: o.origin });
+  const s = newGame({ name: '봇', startCountry: countryIndex.get(o.start ?? 'KOR')!, seed: o.seed, difficulty: o.difficulty, origin: o.origin, scenario: o.scenario });
   const every = o.thinkEvery ?? 5;
   const stats = emptyStats();
   while (s.status === 'playing' && s.day < maxDays) {

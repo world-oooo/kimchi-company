@@ -99,7 +99,7 @@ export const FEATURE: Record<FeatureId, FeatureDef> = Object.fromEntries(FEATURE
 export const isOpen = (s: GameState, id: FeatureId) => !s.tutorial || s.unlocked[id] !== undefined;
 
 /** Days between two unlock cards, so they never arrive in a heap. */
-const GAP = 6;
+const GAP = 12;
 
 const lastRevenue = (s: GameState) => s.finance.ledgers[s.finance.ledgers.length - 1]?.revenue ?? 0;
 const onDesk = (s: GameState, ...kinds: string[]) => s.desk.some((d) => kinds.includes(d.kind));
@@ -122,25 +122,29 @@ function urgent(s: GameState, id: FeatureId): boolean {
   }
 }
 
-/** The company has grown into it. */
+/**
+ * The company has grown into it. Each department opens on something the player did (the first skill,
+ * the first export, a busy factory); the day on the end of each line is only a safety net for someone
+ * who has not got there, and comes late so the cards do not all arrive in the first months regardless.
+ */
 function due(s: GameState, id: FeatureId): boolean {
   switch (id) {
     case 'skills':
       return true;
     case 'global':
-      return !!s.warned.firstSkill || s.day >= 20;
+      return !!s.warned.firstSkill || s.day >= 60;
     case 'sales':
-      return s.totals.active >= 2 || s.day >= 50;
+      return s.totals.active >= 2 || s.day >= 150;
     case 'ops':
-      return s.totals.active >= 3 || s.countries[s.startCountry].fill < 0.95 || s.day >= 80;
+      return s.totals.active >= 3 || s.countries[s.startCountry].fill < 0.95 || s.day >= 200;
     case 'people':
-      return lastRevenue(s) >= 6 || s.day >= 105;
+      return s.totals.active >= 3 || lastRevenue(s) >= 10 || s.day >= 260;
     case 'finance':
-      return s.cash < 40 || s.day >= 135;
+      return s.cash < 40 || s.day >= 300;
     case 'rivals':
-      return s.totals.active >= 8 || !!s.done.watch || !!s.done.patent || s.day >= 165;
+      return s.totals.active >= 6 || !!s.done.watch || !!s.done.patent || s.day >= 330;
     case 'stock':
-      return ipoReady(s) || s.day >= 230;
+      return ipoReady(s) || s.day >= 420;
   }
 }
 

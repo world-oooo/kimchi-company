@@ -38,6 +38,7 @@ export function agenda(game: GameState): { day: number; text: string; icon: stri
     const talks = Math.floor(game.day / YEAR) * YEAR + 90;
     if (talks >= game.day) out.push({ day: talks, text: '노조 임금 협상', icon: 'fist' });
   }
+  if (game.difficulty === 3 && !game.goalDone) out.push({ day: GOAL.veryHotDays, text: '이사회가 정한 세계 1위 기한', icon: 'hourglass' });
   for (const site of game.sites) if (site.readyOn > game.day) out.push({ day: site.readyOn, text: `${COUNTRIES[site.country].name} ${site.kind === 'lab' ? '연구소' : '공장'} 완공`, icon: site.kind === 'lab' ? 'lab' : 'factory' });
   return out.sort((a, b) => a.day - b.day).slice(0, 7);
 }

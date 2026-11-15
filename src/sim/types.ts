@@ -108,7 +108,11 @@ export interface NewsItem {
 }
 
 /** How hot the game is served: 0 순한맛, 1 보통맛, 2 매운맛. */
-export type Difficulty = 0 | 1 | 2;
+/** 0 순한맛, 1 보통맛, 2 불맛, 3 아주 매운맛 (opens after a win on 불맛). */
+export type Difficulty = 0 | 1 | 2 | 3;
+
+/** Starting conditions other than the plain founding (see scenarios.ts). */
+export type ScenarioId = 'classic' | 'tight' | 'bridgehead' | 'rivals';
 
 /** The founder's answers to the three opening questions, each 0..2. */
 export interface Origin {
@@ -216,7 +220,7 @@ export interface WorldTotals {
   active: number;
 }
 
-export type EndReason = 'goal' | 'bankrupt' | 'delisted' | 'dismissed' | 'takeover';
+export type EndReason = 'goal' | 'bankrupt' | 'delisted' | 'dismissed' | 'takeover' | 'deadline';
 
 export interface EndInfo {
   won: boolean;
@@ -664,6 +668,12 @@ export interface GameState {
   tutorial: boolean;
   /** Day each part of head office opened. */
   unlocked: Partial<Record<FeatureId, number>>;
+  /** The tutorial's small goals already done (see goals.ts). Missing in games saved before them. */
+  goals?: string[];
+  /** The starting conditions. Missing (plain) in games saved before scenarios. */
+  scenario?: ScenarioId;
+  /** For today's challenge, its date (YYYY-MM-DD). */
+  daily?: string;
 
   /** Research points to spend on the skill tree, the fraction still building up, and all ever earned. */
   rp: number;

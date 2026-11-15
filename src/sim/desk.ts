@@ -6,7 +6,7 @@ import { ROLES } from '../data/people';
 import { COUNTRIES, countryIndex } from '../data/world';
 import { EARNINGS, EQUITY, PACE, RIVAL } from './constants';
 import { execOf } from './effects';
-import { acceptTerms, buyback, buybackCost, defend, haggle, holderById, listShares, redeem, redeemCost, withdrawIpo } from './equity';
+import { acceptTerms, buyback, buybackCost, defend, haggle, haggleOdds, holderById, listShares, redeem, redeemCost, withdrawIpo } from './equity';
 import { setPlan } from './earnings';
 import { book, pay } from './finance';
 import { MARKETS, refreshAll } from './market';
@@ -23,6 +23,8 @@ export interface DocOption {
   cost?: number;
   /** Why it cannot be chosen, if it cannot. */
   disabled?: string;
+  /** For a gamble: the chance of the outcome named (bad unless good is set), shown on the button as a percentage. */
+  odds?: { p: number; what: string; good?: boolean };
   apply: (s: GameState, doc: Doc) => void;
 }
 
@@ -91,6 +93,7 @@ export const DOCS: Record<string, DocDef> = {
           label: '문제 제품만 조용히 회수한다',
           note: `${eok(recall * 0.3)}. 셋 중 하나는 들통나서 일이 커져요`,
           cost: recall * 0.3,
+          odds: { p: 0.35, what: '들통날 확률' },
           apply: (st) => {
             if (chance(st, 0.35)) {
               mood(st, -0.12);
@@ -100,7 +103,7 @@ export const DOCS: Record<string, DocDef> = {
             }
           },
         },
-        keep('문제없다고 발표한다', '돈은 안 들어요. 절반 넘게 들통나서 세계 매출이 크게 줄고 이사회가 화를 내요', (st) => {
+        odds(keep('문제없다고 발표한다', '돈은 안 들어요. 절반 넘게 들통나서 세계 매출이 크게 줄고 이사회가 화를 내요', (st) => {
           if (chance(st, 0.55)) {
             mood(st, -0.2);
             trust(st, -25);
@@ -108,7 +111,7 @@ export const DOCS: Record<string, DocDef> = {
             sales(st, -1, 0.7, 150);
             pushNews(st, `${st.name} 위생 문제 은폐 드러나. 식약처 조사 착수`, 2);
           } else pushNews(st, `${st.name} 김치 논란, 조용히 가라앉아`, 0);
-        }),
+        }), 0.55, '들통날 확률'),
       ];
     },
   },
@@ -126,15 +129,15 @@ export const DOCS: Record<string, DocDef> = {
           st.people.morale = Math.min(1, st.people.morale + 0.15);
           pushNews(st, `${st.name} 노사, 임금 ${(demand * 100).toFixed(1)}% 인상 합의`, 0);
         }),
-        keep(`절반인 ${((demand * 100) / 2).toFixed(1)}%로 맞선다`, '열에 넷은 짧은 파업이 나요', (st) => {
+        odds(keep(`절반인 ${((demand * 100) / 2).toFixed(1)}%로 맞선다`, '열에 넷은 짧은 파업이 나요', (st) => {
           st.people.raise *= 1 + demand / 2;
           if (chance(st, 0.4)) strike(st, Math.round(range(st, 5, 10)));
           else pushNews(st, `${st.name} 노사, 진통 끝에 임금 협상 타결`, 0);
-        }),
-        keep('동결한다', '열에 일곱은 길게 파업해요. 사기가 떨어져요', (st) => {
+        }), 0.4, '파업 확률'),
+        odds(keep('동결한다', '열에 일곱은 길게 파업해요. 사기가 떨어져요', (st) => {
           st.people.morale = Math.max(0, st.people.morale - 0.1);
           if (chance(st, 0.7)) strike(st, Math.round(range(st, 8, 15)));
-        }),
+        }), 0.7, '파업 확률'),
       ];
     },
   },
@@ -194,9 +197,9 @@ export const DOCS: Record<string, DocDef> = {
       const opts: DocOption[] = [
         keep('투자를 받는다', `현금 +${eok(amount)}, 창업자 의결권 ${pct(after)}로`, (st) => acceptTerms(st, d)),
       ];
-      if (!num(d, 'haggled')) opts.push(keep('기업가치를 20% 올려 달라고 한다', '재무책임자가 잘하면 받아들여요. 실패하면 투자자가 떠나요', (st) => void haggle(st, d)));
+      if (!num(d, 'haggled')) opts.push(odds(keep('기업가치를 20% 올려 달라고 한다', '재무책임자가 잘하면 받아들여요. 실패하면 투자자가 떠나요', (st) => void haggle(st, d)), haggleOdds(s), '받아들일 확률', true));
       opts.push(
-        keep('거절한다', '지분을 지켜요. 한동안 투자 제안이 없어요', (st) => {
+        keep('거절한다', '지분을 지켜요. 1년쯤 투자 제안이 오지 않아요', (st) => {
           st.equity.nextOffer = st.day + EQUITY.declineWait;
         }),
       );
@@ -536,17 +539,22 @@ export const DOCS: Record<string, DocDef> = {
             book(st, 'writeoff', take);
           }
         }),
-        keep('버틴다', '절반쯤 한정의견이 나와 주가와 이사회 신임이 떨어져요', (st) => {
+        odds(keep('버틴다', '절반쯤 한정의견이 나와 주가와 이사회 신임이 떨어져요', (st) => {
           if (chance(st, 0.5)) {
             mood(st, -0.1);
             trust(st, -8);
             pushNews(st, `${st.name}, 감사의견 '한정'. 재고 평가 논란`, 2);
           }
-        }),
+        }), 0.5, '한정의견 확률'),
       ];
     },
   },
 };
+
+/** Puts the chance of a gamble on an option, so the button can show it as a number. */
+function odds(option: DocOption, p: number, what: string, good = false): DocOption {
+  return { ...option, odds: { p, what, good } };
+}
 
 /** The founder's votes with friends, for the papers' wording. */
 function founderShare(s: GameState): number {

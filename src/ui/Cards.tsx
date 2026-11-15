@@ -9,6 +9,8 @@ import { FEATURE } from '../sim/unlock';
 import type { EventCard, FeatureId, GameState } from '../sim/types';
 import { Icon } from './Icon';
 import { asset, dateOf, eok, people } from './util';
+import { useDialogFocus } from './focus';
+import { Terms } from './Terms';
 
 /** Puts the keyboard on the card's button, so Enter or the space bar answers it. */
 function useFocus(key: unknown) {
@@ -22,11 +24,13 @@ function useFocus(key: unknown) {
 export function EventModal({ card, game }: { card: EventCard; game: GameState }) {
   const s = useStore();
   const button = useFocus(card.id);
+  const box = useDialogFocus<HTMLDivElement>();
   const def = EVENTS[card.kind];
-  if (!def) return null;
+  // Caught by the card layer's boundary, which sets the card aside.
+  if (!def) throw new Error(`unknown event card: ${card.kind}`);
   const good = card.tone === 'good';
   return (
-    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="event-title">
+    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="event-title" ref={box} tabIndex={-1}>
       <div className={`moment event-card ${card.tone}`}>
         <div className="event-photo">
           <img src={asset(`images/moments/${def.image}.webp`)} alt="" />
@@ -38,7 +42,9 @@ export function EventModal({ card, game }: { card: EventCard; game: GameState })
         <div className="moment-text">
           <time>{dateOf(card.day)}</time>
           <h2 id="event-title">{def.title(game, card.data)}</h2>
-          <p>{def.body(game, card.data)}</p>
+          <p>
+            <Terms text={def.body(game, card.data)} />
+          </p>
           <ul className="event-lines">
             {def.lines(game, card.data).map((line) => (
               <li key={line.text} className={line.good ? 'up' : 'down'}>
@@ -59,9 +65,10 @@ export function EventModal({ card, game }: { card: EventCard; game: GameState })
 export function UnlockModal({ feature }: { feature: FeatureId }) {
   const s = useStore();
   const button = useFocus(feature);
+  const box = useDialogFocus<HTMLDivElement>();
   const def = FEATURE[feature];
   return (
-    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="unlock-title">
+    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="unlock-title" ref={box} tabIndex={-1}>
       <div className="moment unlock-card">
         <div className="event-photo">
           <img src={asset(`images/moments/${def.image}.webp`)} alt="" />
@@ -72,7 +79,9 @@ export function UnlockModal({ feature }: { feature: FeatureId }) {
         <div className="moment-text">
           <span className="unlock-kicker">새 기능이 열렸어요</span>
           <h2 id="unlock-title">{def.name}</h2>
-          <p>{def.body}</p>
+          <p>
+            <Terms text={def.body} />
+          </p>
           <p className="unlock-todo">
             <b>해 보세요</b>
             {def.todo}
@@ -91,6 +100,7 @@ export function BriefModal({ game }: { game: GameState }) {
   const s = useStore();
   const [page, setPage] = useState(0);
   const button = useFocus(page);
+  const box = useDialogFocus<HTMLDivElement>();
   const founder = game.origin ? founderTitle(game.origin) : null;
   const pages = [
     {
@@ -128,6 +138,7 @@ export function BriefModal({ game }: { game: GameState }) {
             </li>
           </ul>
           <p>셋을 모두 채우면 달성이에요. {GOAL.starThree / 360}년 안에 해내면 별 셋을 받아요.</p>
+          {game.difficulty === 3 && <p className="brief-warn">아주 매운맛: {Math.floor(GOAL.veryHotDays / 360)}년{GOAL.veryHotDays % 360 ? ' 반' : ''} 안에 해내지 못하면 이사회가 대표를 바꿔요.</p>}
           <p className="dim">현금이 바닥난 채 오래 버티면 부도가 나고, 지분을 너무 내주면 해임되거나 경영권을 잃어요.</p>
         </>
       ),
@@ -169,6 +180,8 @@ export function BriefModal({ game }: { game: GameState }) {
   return (
     <div
       className="moment-back brief-back"
+      ref={box}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="brief-title"

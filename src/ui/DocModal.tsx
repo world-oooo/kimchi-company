@@ -7,14 +7,21 @@ import { execOf } from '../sim/effects';
 import type { Doc, ExecRole, GameState } from '../sim/types';
 import { Face, Seal } from './office/parts';
 import { asset, dateOf, eok } from './util';
+import { useDialogFocus } from './focus';
+import { Rich } from './Rich';
+import { Terms } from './Terms';
+import { PHONE_QUERY, useMedia } from '../game/phone';
 
 const FROM: Record<string, string> = { board: '이사회 사무국', union: '노동조합', outside: '대외협력팀' };
 
 export function DocModal({ doc, game }: { doc: Doc; game: GameState }) {
   const s = useStore();
   const [chosen, setChosen] = useState<number | null>(null);
+  const phone = useMedia(PHONE_QUERY);
+  const box = useDialogFocus<HTMLDivElement>();
   const def = DOCS[doc.kind];
-  if (!def) return null;
+  // Caught by the paper layer's boundary, which withdraws the paper.
+  if (!def) throw new Error(`unknown paper: ${doc.kind}`);
   const options = def.options(game, doc);
   const role = def.from in ROLES ? (def.from as ExecRole) : null;
   const exec = role ? execOf(game, role) : undefined;
@@ -26,7 +33,7 @@ export function DocModal({ doc, game }: { doc: Doc; game: GameState }) {
     }, 520);
   };
   return (
-    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="doc-title">
+    <div className="moment-back" role="dialog" aria-modal="true" aria-labelledby="doc-title" ref={box} tabIndex={-1}>
       <div className="moment docsheet">
         <img src={asset(`images/moments/${def.image}.webp`)} alt="" />
         <article className="paper big">
@@ -58,7 +65,9 @@ export function DocModal({ doc, game }: { doc: Doc; game: GameState }) {
           <h2 id="doc-title" className="paper-title">
             {def.title(game, doc)}
           </h2>
-          <p className="paper-body">{def.body(game, doc)}</p>
+          <p className="paper-body">
+            <Terms text={def.body(game, doc)} />
+          </p>
           <ol className="paper-options">
             {options.map((o, i) => {
               const cost = o.cost ?? 0;
@@ -69,7 +78,14 @@ export function DocModal({ doc, game }: { doc: Doc; game: GameState }) {
                   <button className={`paper-option ${chosen === i ? 'chosen' : ''}`} disabled={closed || chosen !== null} onClick={() => pick(i)}>
                     <span className="box-mark">{chosen === i ? '✓' : ''}</span>
                     <strong>{o.label}</strong>
-                    <span>{o.disabled ?? (short ? `현금이 ${eok(cost - game.cash)} 모자라요` : o.note)}</span>
+                    <span>
+                      {o.disabled ?? (short ? `현금이 ${eok(cost - game.cash)} 모자라요` : <Rich text={o.note} />)}
+                      {o.odds && !o.disabled && !short && !phone && (
+                        <em className={`odds ${o.odds.good ? 'good' : 'bad'}`}>
+                          {o.odds.what} {Math.round(o.odds.p * 100)}%
+                        </em>
+                      )}
+                    </span>
                   </button>
                 </li>
               );

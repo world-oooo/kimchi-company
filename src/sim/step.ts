@@ -13,6 +13,7 @@ import { sign, stepProposals, turnDown } from './proposals';
 import { buyRival, stepRace, stepRivals } from './rivals';
 import { collect, collectAll, learn, stepResearch } from './skills';
 import { sendSpy, stepSpies } from './spy';
+import { stepGoals } from './goals';
 import { stepUnlocks } from './unlock';
 import type { EndReason, GameAction, GameState } from './types';
 
@@ -54,10 +55,13 @@ export function stepDay(s: GameState) {
     if (s.day % YEAR === 90 && listed(s)) holdAgm(s);
     checkGoal(s);
     if (s.status !== 'playing') return;
+    // 아주 매운맛: the board's patience runs out.
+    if (s.difficulty === 3 && !s.goalDone && s.day >= GOAL.veryHotDays) return finish(s, false, 'deadline');
     if (stepBoard(s)) return finish(s, false, 'dismissed');
   }
   stepEarnings(s);
   stepUnlocks(s);
+  stepGoals(s);
   if (s.day % HISTORY_EVERY === 0) recordHistory(s);
   if (stepSolvency(s)) finish(s, false, 'bankrupt');
   else if (s.equity.watch >= 0 && s.day - s.equity.watch >= EQUITY.watchDays) finish(s, false, 'delisted');

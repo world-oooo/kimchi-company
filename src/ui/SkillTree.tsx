@@ -11,6 +11,7 @@ import { affordable, branchProgress, canLearn, coinRate, coinsWaiting, labMonthl
 import type { GameState, RpSource } from '../sim/types';
 import { Cutout, Icon } from './Icon';
 import { eok } from './util';
+import { useDialogFocus } from './focus';
 
 // The stage is drawn big and roomy, like a star chart. A camera fits it to the window and lets the
 // player zoom in with the wheel and look around by dragging.
@@ -750,12 +751,13 @@ function Detail({ x, game, onPick, onLearn }: { x: Skill; game: GameState; onPic
   );
 }
 
-export function SkillTree({ game, leaving }: { game: GameState; leaving?: boolean }) {
+export function SkillTree({ game, leaving, inert }: { game: GameState; leaving?: boolean; inert?: boolean }) {
   const s = useStore();
   const [picked, setPicked] = useState<string | null>(s.skillFocus);
   const [hover, setHover] = useState<string | null>(null);
   const [just, setJust] = useState<string | null>(null);
   const { wrap, stage, zoomIn, zoomOut, fit, focus } = useCamera();
+  const box = useDialogFocus<HTMLDivElement>();
   const shown = hover ?? picked;
   const skill = shown ? SKILL[shown] : null;
   const states = SKILLS.map((x) => stateOf(game, x));
@@ -791,7 +793,7 @@ export function SkillTree({ game, leaving }: { game: GameState; leaving?: boolea
   );
 
   return (
-    <div className={`skilltree launch ${leaving ? 'leaving' : ''}`} style={launchVars()} role="dialog" aria-modal="true" aria-label="스킬 트리">
+    <div className={`skilltree launch ${leaving ? 'leaving' : ''}`} style={launchVars()} role="dialog" aria-modal="true" aria-label="스킬 트리" inert={inert} ref={box} tabIndex={-1}>
       <header className="st-top">
         <div className="st-title">
           <h2>스킬 트리</h2>

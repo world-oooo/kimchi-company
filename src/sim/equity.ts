@@ -193,10 +193,12 @@ export function acceptTerms(s: GameState, doc: Doc) {
   s.feed.push({ t: 'moment', id: 'invested', data: { amount, pre, investor: h.name, round: String(doc.data.round), stake: fresh / e.shares } });
 }
 
+/** How likely an investor is to accept a higher price: better with a strong head of finance. */
+export const haggleOdds = (s: GameState) => 0.3 + 0.45 * skillFor(s, 'finance', 'growth') + (dealOf(s, 'finance') < 1 ? 0.15 : 0);
+
 /** Asking for a better price works more often with a strong head of finance. */
 export function haggle(s: GameState, doc: Doc): boolean {
-  const odds = 0.3 + 0.45 * skillFor(s, 'finance', 'growth') + (dealOf(s, 'finance') < 1 ? 0.15 : 0);
-  if (chance(s, odds)) {
+  if (chance(s, haggleOdds(s))) {
     const pre = Number(doc.data.pre) * EQUITY.haggle;
     const share = Number(doc.data.amount) / (Number(doc.data.pre) + Number(doc.data.amount));
     pushDoc(s, 'termsheet', { ...doc.data, pre: Math.round(pre * 10) / 10, amount: Math.round(((pre * share) / (1 - share)) * 10) / 10, haggled: 1 });

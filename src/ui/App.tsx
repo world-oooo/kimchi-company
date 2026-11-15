@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { store, useStore } from '../game/store';
 import { engine } from '../render/engine';
+import { AppBoundary } from './Boundary';
 import { EndScreen } from './EndScreen';
 import { NameScreen } from './NameScreen';
 import { PlayScreen } from './PlayScreen';
@@ -38,7 +39,7 @@ export function App() {
   const s = useStore();
   const mapOn = s.screen === 'play';
   return (
-    <>
+    <AppBoundary>
       <MapHost visible={mapOn} />
       {s.screen === 'title' && <TitleScreen />}
       {s.screen === 'name' && <NameScreen />}
@@ -48,6 +49,6 @@ export function App() {
       {s.screen === 'play' && s.game && <PlayScreen key={s.gameKey} />}
       {s.screen === 'end' && store.game && <EndScreen />}
       <Tooltip />
-    </>
+    </AppBoundary>
   );
 }

@@ -6,11 +6,16 @@ import { netOf, trailing } from '../sim/finance';
 import { affordable, coinsWaiting } from '../sim/skills';
 import { FEATURE } from '../sim/unlock';
 import type { GameState, NewsItem } from '../sim/types';
+import { Boundary } from './Boundary';
 import { BriefModal, EventModal, UnlockModal } from './Cards';
+import { CountryFind } from './CountryFind';
 import { DocModal } from './DocModal';
+import { Goals } from './Goals';
 import { Icon } from './Icon';
+import { LensBar } from './Lens';
 import { MarketSheet } from './MarketSheet';
 import { MomentModal } from './MomentModal';
+import { NoteTray } from './Notes';
 import { bounce, dockButton, shake, tabOf, toDockVars, useExit, useMagnify } from './motion';
 import { agenda } from './office/Home';
 import { OFFICE_TABS, Office } from './office/Office';
@@ -19,10 +24,12 @@ import { SettingsPanel } from './SettingsPanel';
 import { preloadTreeFonts, SkillTree } from './SkillTree';
 import { Tips } from './Tips';
 import { dateOf, dateParts, eok, people, percent, won } from './util';
+import { PHONE_QUERY, useMedia } from '../game/phone';
 
 const SCROLL_PX_PER_SEC = 120;
 
 function NewsBar({ game }: { game: GameState }) {
+  const phone = useMedia(PHONE_QUERY);
   const [item, setItem] = useState<NewsItem | null>(null);
   const [open, setOpen] = useState(false);
   const track = useRef<HTMLDivElement>(null);
@@ -76,6 +83,15 @@ function NewsBar({ game }: { game: GameState }) {
           <path d="M1.5 2 L8 8 L14.5 2" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
+      {/* Finding a country by name is made for computer screens; the phone layout is left as it was. */}
+      {!phone && (
+        <button className="news-find" onClick={() => store.openFind()} aria-label="나라 찾기" title="나라 찾기 (F)">
+          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden>
+            <circle cx="6.8" cy="6.8" r="4.6" fill="none" stroke="currentColor" strokeWidth="2.2" />
+            <path d="M10.4 10.4 L14.2 14.2" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
       {open && (
         <ul className="news-drop">
           {[...game.newsLog]
@@ -226,6 +242,8 @@ function TimeBox({ game }: { game: GameState }) {
         )}
       </button>
       <RaceChip game={game} />
+      <Goals game={game} />
+      <NoteTray game={game} />
     </div>
   );
 }
@@ -233,6 +251,7 @@ function TimeBox({ game }: { game: GameState }) {
 /** Nothing on the main screen but the Earth, this strip and the way into head office. */
 function WorldStrip({ game }: { game: GameState }) {
   const s = useStore();
+  const phone = useMedia(PHONE_QUERY);
   const t = game.totals;
   const year = trailing(game);
   const next = agenda(game)[0];
@@ -280,7 +299,7 @@ function WorldStrip({ game }: { game: GameState }) {
         })}
       </nav>
       <div className="world-read">
-        <div className="wr-nums">
+        <div className="wr-nums" {...(phone ? {} : { role: 'button', tabIndex: 0, onClick: () => s.openOffice('news'), onKeyDown: (e: { key: string }) => e.key === 'Enter' && s.openOffice('news'), title: '추세 그래프 보기 (회사 소식)' })}>
           <span>
             세계 고객 <b>{people(t.i + t.d)}명</b>
           </span>
@@ -369,6 +388,7 @@ const cardKey = (card: Card) => {
 
 export function PlayScreen() {
   const s = useStore();
+  const phone = useMedia(PHONE_QUERY);
   const game = s.game!;
   const reportCountry = s.reading ?? game.reportQueue[0];
   const card = s.cards[0];
@@ -390,49 +410,67 @@ export function PlayScreen() {
     const id = window.setTimeout(preloadTreeFonts, 3000);
     return () => window.clearTimeout(id);
   }, []);
+  // While a card, paper or report is up, everything under it is out of reach of the keyboard (and of
+  // screen readers); so is the map screen while head office, the skill tree or the menu covers it.
+  const modal = !!shown || !!doc || report !== null;
+  const covered = modal || !!panel;
   return (
     <>
-      <div className={`hud ${sheet !== null && !sheetLeaving ? 'sheet-open' : ''}`}>
+      <div className={`hud ${sheet !== null && !sheetLeaving ? 'sheet-open' : ''}`} inert={covered}>
         <NewsBar game={game} />
+        {s.finding && !phone && <CountryFind game={game} />}
+        <LensBar game={game} />
         <TimeBox game={game} />
-        {s.paused && !s.panel && (
-          <button className="pause-pill" onClick={() => s.togglePause()} title="계속하기 (스페이스)">
-            <i className="pause-mark" aria-hidden /> 일시정지
-            <kbd>스페이스</kbd>
-          </button>
-        )}
-        <div className="toasts" aria-live="polite">
-          {s.toasts.map((x) => (
-            <div key={x.id} className={`toast ${x.tone} ${x.leaving ? 'leaving' : ''}`}>
-              {x.text}
-            </div>
-          ))}
-        </div>
-        <Tips game={game} />
         {sheet !== null && <MarketSheet k={sheet} game={game} leaving={sheetLeaving} />}
-        <Harvest game={game} />
-        <WorldStrip game={game} />
+        {/* On a wide screen each of these lies where its own rule puts it (the box itself is display:
+            contents); on a phone they stack up from the bottom edge so none covers another. */}
+        <div className="hud-foot">
+          {s.paused && !s.panel && (
+            <button className="pause-pill" onClick={() => s.togglePause()} title="계속하기 (스페이스)">
+              <i className="pause-mark" aria-hidden /> 일시정지
+              <kbd>스페이스</kbd>
+            </button>
+          )}
+          <div className="toasts" aria-live="polite">
+            {s.toasts.map((x) => (
+              <div key={x.id} className={`toast ${x.tone} ${x.leaving ? 'leaving' : ''}`}>
+                {x.text}
+              </div>
+            ))}
+          </div>
+          <Tips game={game} />
+          <Harvest game={game} />
+          <WorldStrip game={game} />
+        </div>
       </div>
       <Flights flights={s.flights} />
-      {panel === 'office' && <Office game={game} tab={s.officeTab as OfficeTab} leaving={panelLeaving} />}
-      {panel === 'skills' && <SkillTree game={game} leaving={panelLeaving} />}
-      {panel === 'settings' && <SettingsPanel inGame leaving={panelLeaving} onClose={() => s.setPanel(null)} />}
+      <Boundary key={`panel-${panel}`} onError={() => s.panelFailed()}>
+        {panel === 'office' && <Office game={game} tab={s.officeTab as OfficeTab} leaving={panelLeaving} inert={modal} />}
+        {panel === 'skills' && <SkillTree game={game} leaving={panelLeaving} inert={modal} />}
+        {panel === 'settings' && <SettingsPanel inGame leaving={panelLeaving} inert={modal} onClose={() => s.setPanel(null)} />}
+      </Boundary>
       {shown && (
         <div key={cardKey(shown)} className={`card-layer ${cardLeaving ? 'leaving' : ''} ${toDock ? 'to-dock' : ''}`} style={toDock ?? undefined}>
-          {shown.type === 'brief' && <BriefModal game={game} />}
-          {shown.type === 'unlock' && <UnlockModal feature={shown.feature} />}
-          {shown.type === 'event' && <EventModal card={shown.card} game={game} />}
-          {shown.type === 'moment' && <MomentModal moment={shown} game={game} />}
+          <Boundary onError={() => s.dropCard(shown)}>
+            {shown.type === 'brief' && <BriefModal game={game} />}
+            {shown.type === 'unlock' && <UnlockModal feature={shown.feature} />}
+            {shown.type === 'event' && <EventModal card={shown.card} game={game} />}
+            {shown.type === 'moment' && <MomentModal moment={shown} game={game} />}
+          </Boundary>
         </div>
       )}
       {doc && (
         <div key={doc.id} className={`card-layer ${docLeaving ? 'leaving' : ''}`}>
-          <DocModal doc={doc} game={game} />
+          <Boundary onError={() => s.dropDoc(doc.id)}>
+            <DocModal doc={doc} game={game} />
+          </Boundary>
         </div>
       )}
       {report !== null && (
-        <div className={`card-layer ${reportLeaving ? 'leaving' : ''}`}>
-          <ReportModal k={report} game={game} />
+        <div key={`report-${report}`} className={`card-layer ${reportLeaving ? 'leaving' : ''}`}>
+          <Boundary onError={() => s.closeReport()}>
+            <ReportModal k={report} game={game} />
+          </Boundary>
         </div>
       )}
       {game.status === 'ended' && <div className="ending-veil" />}

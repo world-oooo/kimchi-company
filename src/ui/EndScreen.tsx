@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { grouped, josa } from '../data/korean';
 import { KIMCHIS } from '../data/kimchis';
 import { SKILLS } from '../data/skills';
@@ -7,10 +8,14 @@ import { companyValue, founderOf, founderVote, listed, marketCap } from '../sim/
 import { netOf, trailing } from '../sim/finance';
 import { hasProduct } from '../sim/market';
 import { founderTitle } from '../sim/origin';
+import { postmortem } from '../sim/postmortem';
+import { scenarioOf } from '../sim/scenarios';
 import type { EndReason, GameState } from '../sim/types';
 import { LedgerChart } from './Graph';
 import { raceHeadline } from './office/RaceBoard';
+import { copyImage, download, resultCard } from './shareCard';
 import { asset, eok, people, percent } from './util';
+import { PHONE_QUERY, useMedia } from '../game/phone';
 
 function copyOf(game: GameState, reason: EndReason, years: string): { title: string; body: string; image: string } {
   const t = game.totals;
@@ -21,6 +26,8 @@ function copyOf(game: GameState, reason: EndReason, years: string): { title: str
       return { title: '상장폐지', body: `${years}년째, 자본잠식을 벗어나지 못해 거래가 멈췄어요. 창고에는 팔리지 않은 김치가 남았어요.`, image: 'crash' };
     case 'dismissed':
       return { title: '대표이사 해임', body: `${years}년째, 이사회가 대표를 바꾸기로 의결했어요. 지분이 절반이 안 되니 막을 방법이 없었어요. 회사는 새 대표와 함께 계속 가요.`, image: 'dismissal' };
+    case 'deadline':
+      return { title: '기한 초과', body: `${years}년, 이사회가 약속한 기한 안에 세계 1위에 오르지 못했어요. 이사회는 새 대표를 찾기로 했어요.`, image: 'dismissal' };
     case 'takeover':
       return { title: '경영권 상실', body: `${years}년째, 임시주주총회 표 대결에서 졌어요. 새 대주주가 이사회를 바꾸고 회사를 가져갔어요.`, image: 'takeover' };
     default:
@@ -28,8 +35,64 @@ function copyOf(game: GameState, reason: EndReason, years: string): { title: str
   }
 }
 
+/** Why the company was lost, and what to try next time. */
+function WhyLost({ game }: { game: GameState }) {
+  const p = postmortem(game);
+  if (!p.facts.length && !p.advice.length) return null;
+  return (
+    <section className="end-why">
+      <h2>왜 졌을까요</h2>
+      <ul className="why-facts">
+        {p.facts.map((f) => (
+          <li key={f}>{f}</li>
+        ))}
+      </ul>
+      {p.advice.length > 0 && (
+        <>
+          <h3>다음 판에는</h3>
+          <ul className="why-advice">
+            {p.advice.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The result as a picture: save it, or copy it to paste into a chat. */
+function ShareResult({ game, title, image }: { game: GameState; title: string; image: string }) {
+  const [state, setState] = useState<'' | 'working' | 'saved' | 'copied' | 'failed'>('');
+  const make = async (how: 'save' | 'copy') => {
+    setState('working');
+    try {
+      const blob = await resultCard(game, title, image);
+      if (how === 'save') {
+        download(blob, `김치주식회사-${game.name}-${(game.end!.day / 360).toFixed(1)}년.png`);
+        setState('saved');
+      } else setState((await copyImage(blob)) ? 'copied' : 'failed');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <div className="end-share">
+      <button className="btn ghost" disabled={state === 'working'} onClick={() => void make('save')}>
+        결과 이미지 저장
+      </button>
+      <button className="btn ghost" disabled={state === 'working'} onClick={() => void make('copy')}>
+        이미지 복사
+      </button>
+      <small aria-live="polite">{state === 'saved' ? '저장했어요' : state === 'copied' ? '복사했어요. 대화창에 붙여 넣으세요' : state === 'failed' ? '이 브라우저에서는 복사가 안 돼요. 저장을 눌러 주세요' : ''}</small>
+    </div>
+  );
+}
+
 export function EndScreen() {
   const s = useStore();
+  // Why it was lost and the result picture are for computer screens; a phone shows the end as before.
+  const phone = useMedia(PHONE_QUERY);
   const game = s.game!;
   const end = game.end!;
   const t = game.totals;
@@ -47,6 +110,8 @@ export function EndScreen() {
       <div className="end-sheet">
         <p className="step-label">
           주식회사 {game.name} · {DIFFICULTY[game.difficulty].name}
+          {!phone && scenarioOf(game).id !== 'classic' && ` · ${scenarioOf(game).name}`}
+          {!phone && game.daily && ` · 오늘의 도전 ${game.daily}`}
           {game.origin && ` · ${founderTitle(game.origin).title}`}
         </p>
         <h1>{copy.title}</h1>
@@ -117,7 +182,9 @@ export function EndScreen() {
             <b>{grouped(game.rpEarned)}</b>
           </div>
         </div>
+        {!end.won && !phone && <WhyLost game={game} />}
         <LedgerChart ledgers={game.finance.ledgers} height={150} />
+        {!phone && <ShareResult game={game} title={copy.title} image={copy.image} />}
         <div className="end-actions">
           {end.won && (
             <button className="btn primary" onClick={() => s.continueAfterGoal()}>

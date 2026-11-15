@@ -1801,10 +1801,11 @@ describe('head office opening one department at a time', () => {
     expect(isOpen(s, 'global')).toBe(true);
     expect(isOpen(s, 'sales')).toBe(false);
   });
-  it('opens every department within the first year even if the player does nothing, one card at a time', () => {
+  it('opens every department within a year and a half even if the player does nothing, one card at a time', () => {
+    // Departments open on what the player does; the days are only a late safety net (2026-11-15 review).
     const s = start({ tutorial: true });
     const cards: number[] = [];
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 480; i++) {
       stepDay(s);
       for (const e of s.feed) if (e.t === 'unlock') cards.push(s.day);
       s.feed.length = 0;

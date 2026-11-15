@@ -160,6 +160,10 @@ export class MapEngine {
   private regionIds: Uint8Array | null = null;
   private regionBuf = new Float32Array(4);
   private regionSource!: BufferImageSource;
+  /** A lens: one number per country (by id, so index + 1), drawn in place of the customers while on. */
+  private lensBuf = new Float32Array((COUNTRY_COUNT + 1) * 4);
+  private lensSource!: BufferImageSource;
+  private lensOn = false;
   private regionTarget: RegionShares = { ours: new Float32Array(0), loyal: new Float32Array(0), rival: new Float32Array(0) };
   private regionDay = -1;
   private regionVersion = -1;
@@ -174,6 +178,8 @@ export class MapEngine {
   private badgeTex!: { air: Texture; airClosed: Texture; sea: Texture; seaClosed: Texture };
   private informantTex!: Texture;
   private informantViews = new Map<number, Sprite>();
+  /** A faint line behind each informant still on the way, from head office to where it is now. */
+  private informantTrails = new Map<number, Sprite>();
   private spyTex!: Texture;
   private spyViews = new Map<number, Sprite>();
   private pinTex!: Record<PinKind, Texture>;
@@ -239,6 +245,8 @@ export class MapEngine {
   getVersion: () => number = () => 0;
   /** True while something opaque (head office, the skill tree) covers the whole map. */
   isCovered: () => boolean = () => false;
+  /** True at phone width, where the map is drawn as it was (no informant trails). */
+  isPhone: () => boolean = () => false;
 
   init(): Promise<void> {
     this.ready ??= this.setup();
@@ -298,6 +306,15 @@ export class MapEngine {
       scaleMode: 'nearest',
     });
 
+    this.lensSource = new BufferImageSource({
+      resource: this.lensBuf,
+      width: COUNTRY_COUNT + 1,
+      height: 1,
+      format: 'rgba32float',
+      alphaMode: 'no-premultiply-alpha',
+      scaleMode: 'nearest',
+    });
+
     const idSource = new BufferImageSource({
       resource: ids,
       width: W,
@@ -319,6 +336,10 @@ export class MapEngine {
       uRegionLines: { value: software ? 0.5 : 1, type: 'f32' },
       uSmooth: { value: software ? 0 : 1, type: 'f32' },
       uMapSize: { value: new Float32Array([W, H]), type: 'vec2<f32>' },
+      uLens: { value: 0, type: 'f32' },
+      uLensLow: { value: new Float32Array(3), type: 'vec3<f32>' },
+      uLensMid: { value: new Float32Array(3), type: 'vec3<f32>' },
+      uLensHigh: { value: new Float32Array(3), type: 'vec3<f32>' },
     });
 
     const geometry = new Geometry({
@@ -336,6 +357,7 @@ export class MapEngine {
         uIds: idSource,
         uRegions: regionIdSource,
         uRegionData: this.regionSource,
+        uLensData: this.lensSource,
         mapUniforms: this.uniforms,
       },
     });
@@ -420,17 +442,51 @@ export class MapEngine {
     this.targetY = Math.min(0, Math.max(h - H * this.targetZoom, this.targetY));
   }
 
-  focusCountry(k: number, zoomFactor = 2.4) {
+  /** Zooms to a country and puts it at `at` of the height (a phone keeps it above the country card). */
+  focusCountry(k: number, zoomFactor = 2.4, at = 0.5) {
     const [u, v] = COUNTRIES[k].label;
     const { w, h } = this.viewport();
     this.targetZoom = this.minZoom() * zoomFactor;
     this.targetX = w / 2 - u * W * this.targetZoom;
-    this.targetY = h / 2 - v * H * this.targetZoom;
+    this.targetY = h * at - v * H * this.targetZoom;
+    this.clampTarget();
+  }
+
+  /** Slides the map up, keeping the zoom, so a country lower than `top` of the height rises above it. */
+  keepAbove(k: number, top: number) {
+    const { h } = this.viewport();
+    const y = this.targetY + COUNTRIES[k].label[1] * H * this.targetZoom;
+    if (y <= h * top) return;
+    this.targetY -= y - h * top * 0.8;
     this.clampTarget();
   }
 
   setSelected(k: number) {
     this.selected = k;
+  }
+
+  /**
+   * Colours the countries by one number each (0..1, NaN where it is not known) along three colours, or
+   * with null goes back to the customers. Called again whenever the numbers change.
+   */
+  setLens(values: Float32Array | null, colors?: [number, number, number]) {
+    this.lensOn = !!values;
+    if (!values || !this.lensSource) return;
+    this.lensBuf.fill(0);
+    for (let k = 0; k < values.length && k < COUNTRY_COUNT; k++) {
+      const v = values[k];
+      if (Number.isNaN(v)) continue;
+      this.lensBuf[(k + 1) * 4] = v;
+      this.lensBuf[(k + 1) * 4 + 1] = 1;
+    }
+    this.lensSource.update();
+    if (colors) {
+      const u = this.uniforms.uniforms as Record<string, Float32Array>;
+      colors.forEach((hex, i) => {
+        const rgb = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+        u[['uLensLow', 'uLensMid', 'uLensHigh'][i]].set(rgb);
+      });
+    }
   }
 
   // -------------------------------------------------------------------------------------------
@@ -724,6 +780,7 @@ export class MapEngine {
     u.uHover = this.hover + 1;
     u.uSelected = this.selected + 1;
     u.uHoverRegion = this.hoverRegion + 1;
+    u.uLens = this.lensOn ? 1 : 0;
 
     const game = this.getGame();
     this.updateRegionData(game, dt);
@@ -1002,13 +1059,14 @@ export class MapEngine {
     }
   }
 
-  /** Informants fly from head office and then stay put at the middle of the country. */
+  /** Informants fly from head office, drawing a faint line behind them, and then stay put at the middle of the country. */
   private updateInformants(game: GameState | null) {
     const seen = this.seenIds;
     seen.clear();
     if (game) {
       const now = this.getDayFloat();
       const scale = (0.42 * this.uiScale() * Math.pow(this.zoom / this.minZoom(), 0.25)) / this.zoom;
+      const thick = (1.2 * this.uiScale() + 0.3) / this.zoom / 4;
       const [hu, hv] = COUNTRIES[game.startCountry].label;
       for (const a of game.informants) {
         seen.add(a.id);
@@ -1023,12 +1081,36 @@ export class MapEngine {
         const t = Math.max(0, Math.min(1, (now - a.depart) / Math.max(0.5, a.arrive - a.depart)));
         sprite.position.set((hu + (u - hu) * t) * W, (hv + (v - hv) * t) * H);
         sprite.scale.set(scale);
+        let trail = this.informantTrails.get(a.id);
+        if (t < 1 && !this.isPhone()) {
+          if (!trail) {
+            trail = new Sprite(this.pixelTex);
+            trail.anchor.set(0, 0.5);
+            this.traceLayer.addChild(trail);
+            this.informantTrails.set(a.id, trail);
+          }
+          const ax = hu * W;
+          const ay = hv * H;
+          trail.position.set(ax, ay);
+          trail.rotation = Math.atan2(sprite.position.y - ay, sprite.position.x - ax);
+          trail.scale.set(Math.hypot(sprite.position.x - ax, sprite.position.y - ay) / 4, thick);
+          trail.alpha = 0.5;
+        } else if (trail) {
+          trail.destroy();
+          this.informantTrails.delete(a.id);
+        }
       }
     }
     for (const [id, sprite] of this.informantViews) {
       if (!seen.has(id)) {
         sprite.destroy();
         this.informantViews.delete(id);
+      }
+    }
+    for (const [id, trail] of this.informantTrails) {
+      if (!seen.has(id)) {
+        trail.destroy();
+        this.informantTrails.delete(id);
       }
     }
   }
@@ -1292,6 +1374,8 @@ export class MapEngine {
     this.transitViews.clear();
     for (const sprite of this.informantViews.values()) sprite.destroy();
     this.informantViews.clear();
+    for (const sprite of this.informantTrails.values()) sprite.destroy();
+    this.informantTrails.clear();
     for (const sprite of this.spyViews.values()) sprite.destroy();
     this.spyViews.clear();
     for (const view of this.coinViews.values()) view.pin.destroy({ children: true });
@@ -1315,7 +1399,8 @@ export class MapEngine {
     this.laidVersion = -1;
     this.selected = -1;
     this.hover = -1;
-    this.frameWorld();
+    // Before the map has arrived there is no screen to frame yet; it frames itself when it is attached.
+    if (this.app.renderer) this.frameWorld();
   }
 }
 

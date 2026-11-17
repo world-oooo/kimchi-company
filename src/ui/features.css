@@ -634,3 +634,27 @@
 .goal.go {
   cursor: pointer;
 }
+
+/* ------------------------------------------------------------------ founding pages taller than the window */
+/* The last page grew with 세부 설정 and its 회사 세우기 button fell below a laptop's window, cut off.
+   As on a phone (skin.css): a page that does not fit scrolls, and is centred only while it fits. */
+/* The screen around it is clipped, not just hidden, so a wheel at the end of the page cannot slide the
+   whole screen (and the blurred photo past its edges) up under the step dots. */
+.setup-screen {
+  overflow: clip;
+}
+.su-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  justify-content: flex-start;
+  padding-top: calc(var(--u) * 1);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(224, 189, 116, 0.45) transparent;
+}
+.su-body > :first-child {
+  margin-top: auto;
+}
+.su-body > :last-child {
+  margin-bottom: auto;
+}

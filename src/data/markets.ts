@@ -1,6 +1,6 @@
 // What each market wants from kimchi. The structure comes from how Korean makers actually sell abroad
 // (docs/조사.md). The numbers are the game's own estimates, not measurements.
-import type { KimchiId } from '../sim/types';
+import type { ChannelId, KimchiId } from '../sim/types';
 
 export type RegionId = 'eastasia' | 'seasia' | 'southasia' | 'mena' | 'westeu' | 'easteu' | 'northam' | 'latam' | 'africa' | 'oceania';
 
@@ -149,8 +149,29 @@ const PACKAGED: Record<string, number> = { KOR: 0.26, CHN: 0.6, JPN: 0.8 };
 const regionOf = new Map<string, RegionId>();
 for (const [region, ids] of Object.entries(REGION_OF)) for (const id of ids) regionOf.set(id, region as RegionId);
 
+/**
+ * The kinds of shop that sell most of the packaged kimchi in each region: the 유통 line of a report
+ * turned into the game's channels. A listing in one of them reaches further than the same listing
+ * elsewhere (sim/market.ts), so the report pays off when choosing where to sell. 아시아 식품점 stands for
+ * the small shops and markets where there are no big chains.
+ */
+const REGION_CHANNELS: Record<RegionId, ChannelId[]> = {
+  eastasia: ['mart', 'club'],
+  seasia: ['grocer', 'mart'],
+  southasia: ['grocer'],
+  mena: ['mart'],
+  westeu: ['mart', 'food'],
+  easteu: ['grocer', 'mart'],
+  northam: ['club', 'mart'],
+  latam: ['grocer', 'mart'],
+  africa: ['grocer'],
+  oceania: ['mart'],
+};
+
 export interface Market extends MarketProfile {
   region: RegionId;
+  /** The channels that carry most of this market's kimchi. */
+  main: ChannelId[];
   halal: boolean;
   strictLabel: boolean;
   unstable: boolean;
@@ -165,6 +186,7 @@ export function marketOf(id: string): Market {
     ...REGION_PROFILE[region],
     ...COUNTRY_PROFILE[id],
     region,
+    main: REGION_CHANNELS[region],
     halal: HALAL.has(id),
     strictLabel: STRICT_LABEL.has(id),
     unstable: UNSTABLE.has(id),

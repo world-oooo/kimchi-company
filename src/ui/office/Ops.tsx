@@ -1,11 +1,16 @@
-// Production: the plants, the cold stores, the plan, raw material and food safety.
+// Production: shortages and what to do about them, the plants with their lines, orders and cold
+// stores side by side, the plan, raw material and food safety.
+import { useEffect, useRef, useState } from 'react';
 import { COUNTRIES } from '../../data/world';
 import { useStore } from '../../game/store';
 import { RAW, STORE } from '../../sim/constants';
+import { nearestFactory } from '../../sim/market';
 import { materialIndex, seasonal, stockDays, stockKg, storeLife, utilization } from '../../sim/production';
 import { canBuild, canExpand, expandCost, expandStep, siteCost } from '../../sim/ops';
+import { openShortages } from '../../sim/supply';
 import type { GameState, Site } from '../../sim/types';
 import { Icon } from '../Icon';
+import { CAUSE_NAME, ShortageCard } from '../Supply';
 import { eok, percent } from '../util';
 import { HeadOf, Kpi, Meter } from './parts';
 
@@ -17,18 +22,24 @@ const PLANS: { v: 'auto' | number; label: string }[] = [
 ];
 const MONTHS = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
 
-function Plant({ site, game }: { site: Site; game: GameState }) {
+function Plant({ site, game, picked, serves }: { site: Site; game: GameState; picked: boolean; serves: number }) {
   const s = useStore();
   const ready = site.readyOn <= game.day;
   const u = utilization(site);
   const days = stockDays(game, site);
+  const row = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    if (picked) row.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [picked]);
   return (
-    <tr>
+    <tr ref={row} className={picked ? 'picked' : ''}>
       <td>
         <b>{COUNTRIES[site.country].name}</b>
         {site.country === game.startCountry && <small className="dim"> 본사</small>}
+        {ready && serves > 0 && <small className="dim plant-serves">가까운 시장 {serves}곳에 먼저 보내요</small>}
       </td>
       <td className="num">{site.cap}t</td>
+      <td className={`num ${ready && site.flow > site.cap * 1000 * 0.95 ? 'neg' : ''}`}>{ready ? `${(site.flow / 1000).toFixed(1)}t` : '-'}</td>
       <td className="num">{ready ? `${(site.made / 1000).toFixed(1)}t` : '-'}</td>
       <td className={`num ${u > 0.95 ? 'neg' : ''}`}>{ready ? percent(u) : `공사 중 ${site.readyOn - game.day}일`}</td>
       <td className="num">{ready ? `${Math.round(stockKg(site) / 1000)}t · ${days.toFixed(1)}일` : ''}</td>
@@ -53,6 +64,56 @@ function Plant({ site, game }: { site: Site; game: GameState }) {
         )}
       </td>
     </tr>
+  );
+}
+
+/**
+ * 품절 점검: every market running short, emptiest first, each looked into in three steps (the cause,
+ * the answers that fit it, what the last answer did), and the cases solved lately with their result.
+ */
+function Shortages({ game }: { game: GameState }) {
+  const s = useStore();
+  const [all, setAll] = useState(false);
+  const open = openShortages(game).sort((a, b) => a.fill - b.fill);
+  const solved = (game.shortages ?? []).filter((x) => x.closed >= 0).sort((a, b) => b.closed - a.closed).slice(0, 3);
+  const picked = s.opsFocus?.shortage ?? null;
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (picked !== null) box.current?.querySelector(`[data-case="${picked}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [picked]);
+  if (!open.length && !solved.length) return null;
+  // The picked case is always among those shown.
+  const first = all ? open : open.slice(0, 3);
+  const shown = picked !== null && !first.some((x) => x.id === picked) ? [...first, ...open.filter((x) => x.id === picked)] : first;
+  const byCause = (['capacity', 'stock', 'shipping'] as const).map((c) => [c, open.filter((x) => x.cause === c).length] as const).filter(([, n]) => n > 0);
+  return (
+    <section className="box full shortages" ref={box}>
+      <h3>
+        품절 점검{' '}
+        <em>
+          {open.length ? `${open.length}곳 · ${byCause.map(([c, n]) => `${CAUSE_NAME[c]} ${n}`).join(' · ')}` : '지금은 모자란 곳이 없어요'}
+        </em>
+      </h3>
+      <p className="dim">같은 품절이라도 원인이 달라요. 공장이 모자라면(생산능력) 증설이나 공장 건설, 라인이 남는데 창고가 비면(재고) 생산 계획과 재고 목표, 김치가 있어도 못 가면(출하) 통관이나 보충 경로를 봐요.</p>
+      <div className="short-list">
+        {shown.map((x) => (
+          <ShortageCard key={x.id} game={game} x={x} picked={x.id === picked} />
+        ))}
+      </div>
+      {open.length > 3 && (
+        <button className="notes-more" onClick={() => setAll(!all)}>
+          {all ? '접기' : `${open.length - 3}곳 더 보기`}
+        </button>
+      )}
+      {solved.length > 0 && (
+        <div className="short-solved">
+          <h4>최근 해결</h4>
+          {solved.map((x) => (
+            <ShortageCard key={x.id} game={game} x={x} picked={x.id === picked} />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -95,6 +156,14 @@ export function Ops({ game }: { game: GameState }) {
   const spot = o.rawHome * (1 + o.shock);
   const home = game.startCountry;
   const month = Math.floor((game.day % 360) / 30);
+  // Which plant each market without one of its own is shipped from first.
+  const serves = new Map<number, number>();
+  if (ready.length)
+    game.countries.forEach((c, k) => {
+      if (c.mode === 'none' || c.mode === 'license' || c.i + c.d <= 0 || ready.some((x) => x.country === k)) return;
+      const from = nearestFactory(game, k);
+      serves.set(from, (serves.get(from) ?? 0) + 1);
+    });
   return (
     <>
       <HeadOf role="ops" game={game} />
@@ -105,6 +174,7 @@ export function Ops({ game }: { game: GameState }) {
         <Kpi icon="recall" label="지난달 폐기율" value={percent(o.wasteLast, 1)} bad={o.wasteLast > 0.05} note="시어서 버린 김치" />
         <Kpi icon="warn" label="식품 사고" value={`${o.incidents}건`} bad={game.people.strikeUntil > game.day} note={game.done.haccp ? 'HACCP 강화 완료' : '스킬 트리에서 HACCP 강화 가능'} />
       </div>
+      <Shortages game={game} />
       <section className="box full">
         <h3>공장 {factories.length}곳</h3>
         <table className="tbl big">
@@ -112,16 +182,17 @@ export function Ops({ game }: { game: GameState }) {
             <tr>
               <th>나라</th>
               <th className="num">능력</th>
+              <th className="num" title="이 공장에 걸린 하루 주문, 못 채운 주문까지">주문</th>
               <th className="num">오늘 생산</th>
               <th className="num">가동률</th>
-              <th className="num">재고</th>
+              <th className="num">냉장 재고</th>
               <th>생산 계획</th>
               <th className="num">증설</th>
             </tr>
           </thead>
           <tbody>
             {factories.map((f) => (
-              <Plant key={f.country} site={f} game={game} />
+              <Plant key={f.country} site={f} game={game} picked={s.opsFocus?.plant === f.country} serves={serves.get(f.country) ?? 0} />
             ))}
           </tbody>
         </table>

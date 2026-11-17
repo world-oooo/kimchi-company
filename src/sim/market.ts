@@ -4,10 +4,10 @@ import { KIMCHI, KIMCHI_INDEX, KIMCHIS } from '../data/kimchis';
 import { LEANS, marketOf, REGION_NAMES, tariffOf } from '../data/markets';
 import { COUNTRIES, WORLD, MAP_ASPECT } from '../data/world';
 import { pick, random } from './rng';
-import { AD, CHANNELS, DEMAND, ENTRY, EXEC_EFFECT, PACE, PRICE, RIVAL, SHIPPING, SITES } from './constants';
+import { AD, CHANNEL_FIT, CHANNELS, DEMAND, DIFFICULTY, ENTRY, EXEC_EFFECT, PACE, PRICE, RIVAL, SHIPPING, SITES } from './constants';
 import { boost } from './effects';
 import { materialIndex, seasonDemand } from './production';
-import type { CountryState, GameState, KimchiId } from './types';
+import type { ChannelId, CountryState, GameState, KimchiId } from './types';
 
 export const MARKETS = COUNTRIES.map((c) => marketOf(c.id));
 
@@ -94,7 +94,8 @@ export function nearestFactory(s: GameState, k: number): number {
 
 export function freshness(s: GameState, k: number, id: KimchiId): number {
   // A cold store in every port takes a fifth off the days at sea.
-  const days = shippingDays(nearestFactory(s, k), k) * (s.done.fresh ? 0.8 : 1);
+  // How much a voyage takes out of it depends on the cold chain the difficulty gives (DIFFICULTY.voyage).
+  const days = shippingDays(nearestFactory(s, k), k) * (s.done.fresh ? 0.8 : 1) * DIFFICULTY[s.difficulty].voyage;
   return days <= 0 ? 1 : Math.max(SHIPPING.freshFloor, Math.min(1, shelfDays(s, id) / days));
 }
 
@@ -142,12 +143,19 @@ export const certMissing = (s: GameState, k: number) => {
   return { halal: m.halal && !s.done.halal, label: m.strictLabel && !s.done.label };
 };
 
+/** A channel's main stream here: one of the shops that carry most of the market's kimchi. */
+export const mainChannel = (k: number, id: ChannelId) => MARKETS[k].main.includes(id);
+
+/** Share of the market a listing in this channel reaches: further where it is a main channel. */
+export const channelReach = (k: number, id: ChannelId) => CHANNELS[id].coverage * (mainChannel(k, id) ? CHANNEL_FIT.main : CHANNEL_FIT.other);
+
 export function coverageOf(s: GameState, k: number): number {
   const c = s.countries[k];
   if (c.mode === 'none') return 0;
   if (c.banUntil > s.day && !hasFactory(s, k)) return 0;
-  let v = ENTRY.coverage[c.mode];
-  if (c.mode === 'jv' || c.mode === 'branch') for (const id of c.channels) v += CHANNELS[id].coverage;
+  // How far an importer's own trucks reach depends on how hard the rivals hold the shelves (the difficulty).
+  let v = ENTRY.coverage[c.mode] * (c.mode === 'importer' ? DIFFICULTY[s.difficulty].reach : 1);
+  if (c.mode === 'jv' || c.mode === 'branch') for (const id of c.channels) v += channelReach(k, id);
   // A licensee has its own trucks and sells in its own shops, but the rules apply to it as well.
   const missing = certMissing(s, k);
   if (missing.halal) v *= 0.45;
@@ -266,11 +274,15 @@ export function tradeRate(c: CountryState): number {
   return weight > 0 ? spend / weight : 0;
 }
 
+/** What the importer keeps of the wholesale price: less where importers are eager (순한맛), more where
+ *  the rivals squeeze them (불맛). */
+export const importerMargin = (s: GameState) => PRICE.importerMargin * DIFFICULTY[s.difficulty].importerMargin;
+
 /** Won per kilo the company receives before trade spend. */
 export function netPrice(s: GameState, k: number): number {
   const c = s.countries[k];
   const wholesale = shelfPrice(s, k) * (1 - PRICE.retailMargin);
-  if (c.mode === 'importer') return wholesale * (1 - PRICE.importerMargin);
+  if (c.mode === 'importer') return wholesale * (1 - importerMargin(s));
   if (c.mode === 'license') return wholesale * PRICE.licensedRoyalty;
   return wholesale;
 }
@@ -287,8 +299,8 @@ export function materialCost(s: GameState, factory: number, k: number): number {
 export function unitCost(s: GameState, factory: number, k: number): { cogs: number; freight: number; tariff: number } {
   const cogs = materialCost(s, factory, k);
   if (factory === k) return { cogs, freight: 0, tariff: 0 };
-  const freight = (PRICE.freightBase + PRICE.freightWorld * worldDistance(factory, k)) * s.freightIndex * (s.done.coldchain ? 0.9 : 1) * (s.done.fresh ? 0.88 : 1);
-  const duty = s.countries[k].mode === 'importer' ? 0 : tariffOf(COUNTRIES[k].id) * (cogs + freight);
+  const freight = (PRICE.freightBase + PRICE.freightWorld * worldDistance(factory, k)) * s.freightIndex * DIFFICULTY[s.difficulty].freight * (s.done.coldchain ? 0.9 : 1) * (s.done.fresh ? 0.88 : 1);
+  const duty = s.countries[k].mode === 'importer' ? 0 : tariffOf(COUNTRIES[k].id) * DIFFICULTY[s.difficulty].tariff * (cogs + freight);
   return { cogs, freight, tariff: duty };
 }
 

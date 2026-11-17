@@ -258,7 +258,7 @@ export const EVENTS: Record<string, EventDef> = {
       const ks = present(s, true).filter((k) => !hasFactory(s, k) && s.countries[k].mode !== 'license' && s.countries[k].banUntil <= s.day);
       const k = byCustomers(s, ks);
       if (k < 0) return null;
-      const days = Math.round(range(s, 20, 48));
+      const days = Math.round(range(s, 20, 48) * DIFFICULTY[s.difficulty].ban);
       s.countries[k].banUntil = s.day + days;
       return { country: k, days };
     },
@@ -404,7 +404,7 @@ export function stepEvents(s: GameState) {
   if (s.day < s.nextEventDay) return;
   s.nextEventDay = s.day + Math.round(range(s, EVENT.gapLow, EVENT.gapHigh));
   // The first card of a game is always good news: a new company has enough to worry about.
-  const bad = s.events.length > 0 && chance(s, DIFFICULTY[s.difficulty].bad);
+  const bad = s.events.length > 0 && chance(s, s.custom?.bad ?? DIFFICULTY[s.difficulty].bad);
   const recent = new Set(s.events.slice(-5).map((e) => e.kind));
   const pool = EVENT_KINDS.filter((k) => EVENTS[k].tone === (bad ? 'bad' : 'good') && !recent.has(k));
   while (pool.length) {

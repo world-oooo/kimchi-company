@@ -117,6 +117,12 @@ const PIN = { height: 160, ball: 92, radius: 53 };
 
 type SiteMark = 'hq' | 'lab' | 'factory' | 'corp';
 
+/** Which way a movement key slides the view. */
+export type PanDir = 'up' | 'down' | 'left' | 'right';
+/** Keyboard glide across the screen, CSS pixels a second at full speed (scaled with the window), and
+ *  how much faster it goes with Shift held. */
+const PAN = { speed: 1150, fast: 2.2, rampFrom: 0.45, rampSeconds: 0.35 };
+
 /**
  * Map resolution steps, as a share of the screen's own. When frames come too slowly (an old laptop,
  * a school PC, WebGL without a graphics driver) the map is drawn a step smaller and stretched; a
@@ -211,6 +217,11 @@ export class MapEngine {
   private lastPointer: [number, number] = [0, 0];
   private pinch = new Map<number, [number, number]>();
   private pinchDist = 0;
+  /** W, A, S, D and the arrow keys held down (the store passes them on), Shift for a faster glide,
+   *  and how long they have been held: the map eases into its speed instead of jumping. */
+  private panKeys = new Set<PanDir>();
+  private panFast = false;
+  private panHeld = 0;
 
   private elapsed = 0;
   private selected = -1;
@@ -671,6 +682,44 @@ export class MapEngine {
     this.zoomAt(w / 2, h / 2, factor);
   }
 
+  /** A movement key (W, A, S, D or an arrow) went down or up. Shift held makes the glide faster. */
+  setPan(dir: PanDir, down: boolean, fast: boolean) {
+    if (down) this.panKeys.add(dir);
+    else this.panKeys.delete(dir);
+    this.panFast = fast;
+    if (!this.panKeys.size) this.panHeld = 0;
+  }
+
+  setPanFast(fast: boolean) {
+    this.panFast = fast;
+  }
+
+  /** Lets go of every movement key: the window lost focus, or something now covers the map. */
+  clearPan() {
+    this.panKeys.clear();
+    this.panHeld = 0;
+  }
+
+  get panning() {
+    return this.panKeys.size > 0;
+  }
+
+  /** Slides the view while movement keys are held, at the same speed on the screen at any zoom. */
+  private glide(dt: number) {
+    const dx = (this.panKeys.has('right') ? 1 : 0) - (this.panKeys.has('left') ? 1 : 0);
+    const dy = (this.panKeys.has('down') ? 1 : 0) - (this.panKeys.has('up') ? 1 : 0);
+    if (!dx && !dy) return;
+    this.panHeld += dt;
+    const ramp = Math.min(1, PAN.rampFrom + (this.panHeld / PAN.rampSeconds) * (1 - PAN.rampFrom));
+    const step = (PAN.speed * this.uiScale() * (this.panFast ? PAN.fast : 1) * ramp * dt) / Math.hypot(dx, dy);
+    this.hideTip();
+    // A fling from the mouse would fight the keys.
+    this.velX = this.velY = 0;
+    this.targetX -= dx * step;
+    this.targetY -= dy * step;
+    this.clampTarget();
+  }
+
   // -------------------------------------------------------------------------------------------
   // Frame
   // -------------------------------------------------------------------------------------------
@@ -748,6 +797,7 @@ export class MapEngine {
   private isMoving() {
     return (
       this.pointerDown ||
+      this.panKeys.size > 0 ||
       this.pinch.size > 0 ||
       Math.abs(this.velX) > 0.1 ||
       Math.abs(this.velY) > 0.1 ||
@@ -760,6 +810,7 @@ export class MapEngine {
   private frame(dt: number) {
     this.elapsed += dt;
     const ease = 1 - Math.pow(0.0008, dt);
+    if (this.panKeys.size) this.glide(dt);
     if (!this.pointerDown && (Math.abs(this.velX) > 0.1 || Math.abs(this.velY) > 0.1)) {
       this.targetX += this.velX;
       this.targetY += this.velY;

@@ -180,7 +180,7 @@ export function stepRivals(s: GameState) {
   const push = racePush(s, board);
   race.push = push;
   // How hard they are to live with: the difficulty, a patent that slows everyone, and analysts who see them coming.
-  const pace = DIFFICULTY[s.difficulty].rival * scenarioOf(s).rival * (s.done.patent ? 0.85 : 1) * push;
+  const pace = (s.custom?.pace ?? DIFFICULTY[s.difficulty].rival) * scenarioOf(s).rival * (s.done.patent ? 0.85 : 1) * push;
   const chase = RIVAL.chase * (s.done.watch ? 0.75 : 1);
   for (const r of s.rivals) {
     if (r.acquired) continue;

@@ -1,0 +1,636 @@
+/* The pieces added with shortages, delegation, the research hints, the detailed founding settings and the
+   guided goals. They borrow the tokens and frames of skin.css (navy lacquer, brass hairlines, hanji,
+   kimchi red) so they sit in with the rest; the three causes of a shortage take colours the map already
+   uses: kimchi red for the plants, brass for the store, the rivals' teal for shipping. */
+:root {
+  --cause-capacity: #ff5a63;
+  --cause-stock: #e9c46a;
+  --cause-shipping: #5cc8f0;
+}
+
+/* ------------------------------------------------------------------ 품절 점검 (production room) */
+.shortages .short-list {
+  display: grid;
+  gap: calc(var(--u) * 0.55);
+  margin-top: calc(var(--u) * 0.45);
+}
+.short-card {
+  --c: var(--cause-capacity);
+  position: relative;
+  padding: calc(var(--u) * 0.55) calc(var(--u) * 0.7) calc(var(--u) * 0.6) calc(var(--u) * 0.9);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 3px 0 0 var(--c), inset 0 0 0 1px var(--brass-faint), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.short-card.stock {
+  --c: var(--cause-stock);
+}
+.short-card.shipping {
+  --c: var(--cause-shipping);
+}
+.short-card.closed {
+  --c: #46d39a;
+  padding-block: calc(var(--u) * 0.4);
+}
+.short-card.picked {
+  animation: picked-glow 1.6s ease-out 2;
+}
+@keyframes picked-glow {
+  0%,
+  100% {
+    box-shadow: inset 3px 0 0 var(--c), inset 0 0 0 1px var(--brass-faint);
+  }
+  35% {
+    box-shadow: inset 3px 0 0 var(--c), inset 0 0 0 2px var(--brass-hi), 0 0 calc(var(--u) * 0.9) rgba(248, 230, 180, 0.45);
+  }
+}
+.short-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(var(--u) * 0.3) calc(var(--u) * 0.7);
+}
+.short-name {
+  padding: 0;
+  font-size: calc(var(--u) * 0.95);
+  font-weight: 700;
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: var(--brass-line);
+  text-underline-offset: 3px;
+}
+.short-name:hover {
+  color: var(--brass-hi);
+}
+.short-fill em {
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--c);
+}
+.short-head small {
+  color: var(--bone-3);
+}
+.short-cause {
+  --c: var(--cause-capacity);
+  margin-left: auto;
+  padding: 0.05em 0.7em;
+  border-radius: 999px;
+  font-size: 0.82em;
+  font-weight: 700;
+  color: #10161c;
+  background: var(--c);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.short-cause.stock {
+  --c: var(--cause-stock);
+}
+.short-cause.shipping {
+  --c: var(--cause-shipping);
+}
+.short-steps {
+  display: grid;
+  gap: calc(var(--u) * 0.35);
+  margin: calc(var(--u) * 0.45) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.short-steps > li {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 2.6) 1fr;
+  align-items: start;
+  gap: calc(var(--u) * 0.5);
+}
+.short-steps > li > b {
+  padding-top: 0.15em;
+  font-size: 0.85em;
+  letter-spacing: 0.08em;
+  color: var(--brass);
+}
+.short-steps > li > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  line-height: 1.42;
+}
+.short-steps small {
+  color: var(--bone-3);
+  font-variant-numeric: tabular-nums;
+}
+.short-steps small.neg {
+  color: var(--cause-capacity);
+}
+.short-result {
+  margin: calc(var(--u) * 0.25) 0 0;
+  color: var(--bone-2);
+}
+.short-fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 0.35);
+}
+.short-fix {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: calc(var(--u) * 9);
+  max-width: 100%;
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 0.6);
+  border-radius: 8px;
+  text-align: left;
+  color: var(--bone);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  box-shadow: inset 0 0 0 1px var(--brass-line), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 5px rgba(0, 0, 0, 0.25);
+}
+.short-fix b {
+  font-size: 0.95em;
+}
+.short-fix small {
+  font-size: 0.82em;
+  color: var(--bone-3);
+}
+.short-fix:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(224, 189, 116, 0.22), rgba(224, 189, 116, 0.07));
+  box-shadow: inset 0 0 0 1px var(--brass), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 7px rgba(0, 0, 0, 0.3);
+}
+.short-fix:active:not(:disabled) {
+  translate: 0 1px;
+}
+.short-fix:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.short-solved h4 {
+  margin: calc(var(--u) * 0.7) 0 calc(var(--u) * 0.35);
+  font-size: 0.9em;
+  color: var(--brass);
+}
+.short-solved {
+  display: grid;
+  gap: calc(var(--u) * 0.3);
+}
+.tbl tr.picked td {
+  background: rgba(224, 189, 116, 0.16);
+  animation: picked-row 1.6s ease-out 2;
+}
+@keyframes picked-row {
+  35% {
+    background: rgba(248, 230, 180, 0.34);
+  }
+}
+.plant-serves {
+  display: block;
+  font-size: 0.8em;
+}
+
+/* ------------------------------------------------------------------ notes beside the map */
+.note:has(.note-jumps) {
+  flex-wrap: wrap;
+}
+.note-jumps {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 0.3);
+  padding: 0 calc(var(--u) * 0.55) calc(var(--u) * 0.4) calc(var(--u) * 2.9);
+}
+.note-jumps button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.1em 0.65em;
+  border-radius: 999px;
+  font-size: calc(var(--u) * 0.66);
+  font-weight: 700;
+  color: var(--bone);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 0 0 1px var(--brass-line);
+}
+.note-jumps button:hover {
+  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--brass);
+}
+.note-jumps .icon {
+  width: 1.1em;
+  height: 1.1em;
+  background: currentColor;
+}
+
+/* ------------------------------------------------------------------ the shelf on the market card */
+.ms-supply {
+  --c: var(--cause-capacity);
+  margin-top: 8px;
+  padding: 8px 10px 6px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 22%, transparent), rgba(255, 255, 255, 0.03));
+  box-shadow: inset 3px 0 0 var(--c), inset 0 0 0 1px var(--brass-faint);
+}
+.ms-supply.stock {
+  --c: var(--cause-stock);
+}
+.ms-supply.shipping {
+  --c: var(--cause-shipping);
+}
+.ms-supply.flash {
+  animation: picked-glow 1.2s ease-out 2;
+}
+.ms-supply-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.ms-supply-head .short-cause {
+  margin-left: auto;
+}
+.ms-supply-why,
+.ms-supply-result {
+  margin: 4px 0;
+  line-height: 1.4;
+  font-size: 0.92em;
+}
+.ms-supply-result {
+  color: rgba(244, 240, 232, 0.7);
+}
+.ms-supply .short-fix {
+  min-width: 0;
+  flex: 1 1 45%;
+}
+
+/* ------------------------------------------------------------------ 위임 (chief executive's room) */
+.paper-seal {
+  margin: 8px 0 0;
+  padding: 4px 8px;
+  border-left: 3px solid #c4102a;
+  font-size: 0.9em;
+  line-height: 1.45;
+  color: #3a2a20;
+  background: rgba(196, 16, 42, 0.07);
+}
+.paper-seal b {
+  margin-right: 0.35em;
+  color: #a30d22;
+}
+.paper-seal.routine {
+  border-left-color: #8a6a33;
+  color: #6b5a46;
+  background: rgba(138, 106, 51, 0.08);
+}
+.delegation .dl-rows {
+  display: grid;
+  gap: calc(var(--u) * 0.4);
+  margin: calc(var(--u) * 0.4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.delegation .dl-rows li {
+  display: grid;
+  grid-template-columns: minmax(calc(var(--u) * 7), 1fr) auto minmax(calc(var(--u) * 7), 1fr);
+  align-items: center;
+  gap: calc(var(--u) * 0.6);
+}
+.dl-who {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.dl-who small,
+.dl-spent small {
+  color: var(--bone-3);
+}
+.dl-spent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.delegation h4 {
+  margin: calc(var(--u) * 0.7) 0 calc(var(--u) * 0.3);
+  font-size: 0.9em;
+  color: var(--brass);
+}
+.dl-log {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dl-log li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: calc(var(--u) * 0.5);
+  align-items: baseline;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(224, 189, 116, 0.12);
+}
+.dl-log small {
+  color: var(--bone-3);
+  font-variant-numeric: tabular-nums;
+}
+.dl-log em {
+  font-style: normal;
+  color: var(--cash);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 700px) {
+  .delegation .dl-rows li {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------------------------ what the report says (market card, report) */
+.ms-advice {
+  margin: 0 0 6px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 0.92em;
+  line-height: 1.4;
+  background: rgba(224, 189, 116, 0.08);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.ms-advice > b {
+  color: var(--brass-hi);
+}
+.ms-advice > small {
+  color: var(--bone-3);
+}
+.ms-advice.none {
+  color: rgba(244, 240, 232, 0.7);
+}
+.ms-advice ul {
+  margin: 3px 0 0;
+  padding-left: 1.1em;
+}
+.ms-advice li.good::marker {
+  color: #46d39a;
+}
+.ms-advice li.bad::marker {
+  color: var(--cause-capacity);
+}
+.ms-advice li.bad {
+  color: #ffc0b8;
+}
+.chip-tag {
+  position: absolute;
+  top: -0.75em;
+  right: 0.5em;
+  padding: 0 0.5em;
+  border-radius: 999px;
+  font-size: 0.68em;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #2a1900;
+  background: linear-gradient(180deg, #ffe9ad, #f2c15c 60%, #cb912e);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.ms-chip,
+.ms-chan {
+  position: relative;
+}
+.ms-chip.pick {
+  box-shadow: inset 0 0 0 1px var(--brass-hi), 0 0 8px rgba(248, 230, 180, 0.35);
+}
+.ms-chip.misfit {
+  opacity: 0.75;
+  text-decoration: line-through;
+  text-decoration-color: rgba(255, 120, 110, 0.8);
+}
+.ms-chan.main:not(.on) {
+  box-shadow: inset 0 0 0 1px var(--brass-line), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.ms-chan .icon {
+  grid-row: 1 / span 3;
+}
+.ms-chan small {
+  grid-column: 2;
+}
+.ms-later {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.ms-later > b {
+  font-size: 0.92em;
+  color: var(--brass-hi);
+}
+.ms-later-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ms-later-list i {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 0.88em;
+  color: var(--bone-2);
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.ms-later-list .icon {
+  background: var(--bone-2);
+}
+.ms-later small {
+  color: rgba(244, 240, 232, 0.66);
+  line-height: 1.4;
+}
+.report-verdict {
+  margin: 0 0 10px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: calc(var(--u) * 0.84);
+  line-height: 1.45;
+  background: rgba(224, 189, 116, 0.1);
+  box-shadow: inset 3px 0 0 var(--brass), inset 0 0 0 1px var(--brass-faint);
+}
+.report-verdict > b {
+  color: var(--brass-hi);
+}
+.report-verdict ul {
+  margin: 3px 0 0;
+  padding-left: 1.1em;
+}
+.report-verdict li.good::marker {
+  color: #46d39a;
+}
+.report-verdict li.bad::marker {
+  color: var(--cause-capacity);
+}
+
+/* ------------------------------------------------------------------ founding: 세부 설정, 바로 시작 */
+.su-custom {
+  grid-column: 1 / -1;
+}
+.su-sliders {
+  display: grid;
+  gap: calc(var(--u) * 0.45);
+  margin-top: calc(var(--u) * 0.5);
+}
+.su-sliders label,
+.su-sliders .su-row {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 5.5) 1fr calc(var(--u) * 8);
+  align-items: center;
+  gap: calc(var(--u) * 0.6);
+}
+.su-sliders .su-row .seg {
+  grid-column: 2 / span 2;
+  justify-self: start;
+}
+.su-sliders span {
+  color: var(--bone-2);
+  font-size: 0.92em;
+}
+.su-sliders em {
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.su-sliders input[type='range'] {
+  width: 100%;
+  accent-color: var(--red);
+}
+.su-custom-note {
+  margin: calc(var(--u) * 0.2) 0 0;
+  font-size: 0.88em;
+  line-height: 1.45;
+  color: var(--bone-3);
+}
+.su-custom-note b {
+  color: #ffc98a;
+}
+.su-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 0.4) calc(var(--u) * 0.8);
+  margin-top: calc(var(--u) * 1);
+}
+.su-quick small {
+  color: var(--bone-3);
+}
+@media (max-width: 700px) {
+  .su-sliders label,
+  .su-sliders .su-row {
+    grid-template-columns: 1fr;
+  }
+  .su-sliders .su-row .seg {
+    grid-column: auto;
+  }
+}
+
+/* ------------------------------------------------------------------ the way each difficulty favours */
+.su-strategy {
+  margin: calc(var(--u) * 0.55) 0 0;
+  padding: calc(var(--u) * 0.45) calc(var(--u) * 0.6);
+  border-radius: 8px;
+  font-size: 0.86em;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--bone-2);
+  background: rgba(224, 189, 116, 0.1);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.su-strategy b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--brass-hi);
+}
+.brief-strategy {
+  padding: 6px 10px;
+  border-radius: 8px;
+  line-height: 1.5;
+  background: rgba(224, 189, 116, 0.1);
+  box-shadow: inset 3px 0 0 var(--brass), inset 0 0 0 1px var(--brass-faint);
+}
+.brief-strategy b {
+  color: var(--brass-hi);
+}
+.ms-card small.pos {
+  color: #8fe3b3;
+}
+
+/* ------------------------------------------------------------------ fast play: presses that land */
+/* A card or paper that has just come up takes no press for a moment (PlayScreen useArmed). */
+.card-layer.arming,
+.card-layer.arming * {
+  pointer-events: none !important;
+}
+.pause-pill.held {
+  background: linear-gradient(180deg, rgba(32, 64, 90, 0.96), rgba(13, 30, 45, 0.96));
+  box-shadow: 0 0 0 1px var(--lq-0), inset 0 0 0 1px var(--brass-line);
+}
+
+/* ------------------------------------------------------------------ research kinds told apart on the button */
+.ms-research .ms-card {
+  gap: 1px;
+}
+.ms-acc {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  margin-top: 2px;
+  color: var(--bone-2) !important;
+}
+.acc-bar {
+  flex: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  position: relative;
+}
+.acc-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--brass-lo), var(--brass-hi));
+}
+.acc-bar.l1::after {
+  width: 34%;
+}
+.acc-bar.l2::after {
+  width: 67%;
+}
+.acc-bar.l3::after {
+  width: 100%;
+}
+.ms-how {
+  font-size: 0.82em;
+  color: rgba(244, 240, 232, 0.55) !important;
+}
+
+/* ------------------------------------------------------------------ a goal's button, lit up where it is done */
+.guide-pulse {
+  position: relative;
+  z-index: 2;
+  animation: guide-pulse 1.2s ease-in-out 3;
+}
+@keyframes guide-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px var(--brass-faint), 0 0 0 0 rgba(248, 230, 180, 0);
+  }
+  50% {
+    box-shadow: inset 0 0 0 2px var(--brass-hi), 0 0 0 4px rgba(248, 230, 180, 0.35), 0 0 calc(var(--u) * 1) rgba(248, 230, 180, 0.55);
+  }
+}
+.goal.go {
+  cursor: pointer;
+}

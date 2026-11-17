@@ -2,14 +2,15 @@ import { useSyncExternalStore } from 'react';
 import { audio } from '../audio/audio';
 import { SKILL } from '../data/skills';
 import { COUNTRIES, countryIndex } from '../data/world';
-import { engine } from '../render/engine';
+import { engine, type PanDir } from '../render/engine';
 import { newGame } from '../sim/init';
 import { GOALS, stepGoals } from '../sim/goals';
 import { applyAction, keepGoing, stepDay } from '../sim/step';
 import { DOCS } from '../sim/desk';
 import { EVENTS } from '../sim/events';
 import { FEATURE, isOpen } from '../sim/unlock';
-import type { Difficulty, EndReason, EventCard, FeatureId, FeedEvent, GameAction, GameState, MomentData, MomentId, NewsItem, Origin, ScenarioId } from '../sim/types';
+import type { CustomSetup, Difficulty, EndReason, EventCard, ExecRole, FeatureId, FeedEvent, GameAction, GameState, MomentData, MomentId, NewsItem, Origin, ScenarioId, SiteKind } from '../sim/types';
+import { shortageById } from '../sim/supply';
 import { ACHIEVEMENTS, newlyEarned } from './achievements';
 import { dailyFor, today } from './daily';
 
@@ -24,6 +25,9 @@ export type OfficeTab = 'home' | 'global' | 'sales' | 'ops' | 'rnd' | 'people' |
 export type Speed = 1 | 2 | 3;
 
 export const DAYS_PER_SECOND: Record<Speed, number> = { 1: 1.5, 2: 4, 3: 10 };
+
+/** Keys that move the map, by physical position so a Korean keyboard layout works the same. */
+const PAN_KEYS: Record<string, PanDir> = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
 
 /** What the map is coloured by: customers (the plain map) or one of the lenses in ui/Lens.tsx. */
 export type LensId = 'share' | 'taste' | 'profit' | 'rival' | 'intel' | 'supply';
@@ -43,7 +47,15 @@ export interface Settings {
   /** How big the screen's buttons and writing are on a computer, 1 is as designed. */
   ui: number;
   notify: Record<NotifyKind, NotifyMode>;
+  /** What time does while a country card is open. Missing: stop on a touch screen, run otherwise. */
+  sheetTime?: SheetTime;
 }
+
+/** While a country card is open: time runs as set, slows to 1x, or stops. */
+export type SheetTime = 'run' | 'slow' | 'pause';
+
+/** A screen pressed with a finger rather than pointed at with a mouse. */
+const COARSE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
 export const DEFAULT_NOTIFY: Record<NotifyKind, NotifyMode> = { reports: 'note', events: 'note', results: 'note', spies: 'note' };
 
@@ -65,6 +77,8 @@ export interface PastGame {
   difficulty: Difficulty;
   scenario: ScenarioId;
   daily?: string;
+  /** Played on settings picked one by one (세부 설정). */
+  custom?: boolean;
   /** When it ended, in milliseconds since 1970. */
   at: number;
 }
@@ -102,6 +116,8 @@ export interface Setup {
   scenario: ScenarioId;
   /** Set for today's challenge: its date. */
   daily?: string;
+  /** Settings picked one by one (세부 설정); null keeps the difficulty's own. */
+  custom?: CustomSetup | null;
 }
 
 export interface Toast {
@@ -129,10 +145,23 @@ export type Moment = Extract<Card, { type: 'moment' }>;
 export type Note =
   | { id: number; kind: 'report'; day: number; countries: number[] }
   | { id: number; kind: 'moments'; day: number; group: NoteGroup; moments: Moment[] }
-  | { id: number; kind: 'event'; day: number; card: EventCard };
+  | { id: number; kind: 'event'; day: number; card: EventCard }
+  /** Shelves running short (open cases), and shelves full again (closed cases), each gathered in one note. */
+  | { id: number; kind: 'shortage'; day: number; cases: number[] }
+  | { id: number; kind: 'solved'; day: number; cases: number[] }
+  /** Routine drafts the executives signed alone. */
+  | { id: number; kind: 'delegated'; day: number; items: DelegatedNoteItem[] }
+  /** A plant or laboratory opened, or a month on: what it did. */
+  | { id: number; kind: 'review'; day: number; site: SiteKind; country: number; title: string; lines: string[]; good: boolean };
+
+export interface DelegatedNoteItem {
+  role: ExecRole;
+  title: string;
+  cost: number;
+}
 
 /** A note before it has an id. */
-type NewNote = { kind: 'report'; day: number; countries: number[] } | { kind: 'moments'; day: number; group: NoteGroup; moments: Moment[] } | { kind: 'event'; day: number; card: EventCard };
+type NewNote = Note extends infer N ? (N extends { id: number } ? Omit<N, 'id'> : never) : never;
 
 /** A coin on its way from the map to the counter. */
 export interface Flight {
@@ -179,6 +208,9 @@ const knownNote = (note: Note | undefined): boolean => {
   if (!note || typeof note !== 'object' || typeof note.id !== 'number') return false;
   if (note.kind === 'event') return !!note.card && note.card.kind in EVENTS;
   if (note.kind === 'moments') return Array.isArray(note.moments) && note.moments.length > 0;
+  if (note.kind === 'shortage' || note.kind === 'solved') return Array.isArray(note.cases) && note.cases.length > 0;
+  if (note.kind === 'delegated') return Array.isArray(note.items) && note.items.length > 0;
+  if (note.kind === 'review') return Array.isArray(note.lines) && typeof note.title === 'string';
   return note.kind === 'report' && Array.isArray(note.countries) && note.countries.length > 0;
 };
 
@@ -212,6 +244,14 @@ class GameStore {
   skillFocus: string | null = null;
   /** Departments that opened and have not been looked at yet. */
   fresh: FeatureId[] = [];
+  /** The production room opens with this plant's row and shortage case picked out (from a note). */
+  opsFocus: { plant: number | null; shortage: number | null; at: number } | null = null;
+  /** A part of the market card to light up once when it opens (the shelf, after a shortage note). */
+  flash: { what: 'supply'; at: number } | null = null;
+  /** A press on the screen (not the map) is under way: the clock waits for it. */
+  pressing = false;
+  /** A button to light up for a moment, where a goal of the tutorial is done (see Goals.tsx). */
+  pulse: { selector: string; at: number } | null = null;
   /** Where the panel now open was opened from, in window pixels: it grows out of this point and shrinks back into it. */
   launch = { x: 0, y: 0 };
   private lastPress = { x: 0, y: 0, at: -1e9 };
@@ -318,7 +358,22 @@ class GameStore {
   /** Time stands still while a decision is on screen. */
   get timeRunning() {
     const g = this.game;
-    return this.screen === 'play' && !this.paused && !this.panel && this.cards.length === 0 && this.reading === null && !!g && g.desk.length === 0 && g.reportQueue.length === 0 && g.status === 'playing';
+    return this.screen === 'play' && !this.paused && !this.panel && !this.pressing && !this.sheetHolds && this.cards.length === 0 && this.reading === null && !!g && g.desk.length === 0 && g.reportQueue.length === 0 && g.status === 'playing';
+  }
+
+  /** What time does while a country card is open: the setting, or on a touch screen stop by default. */
+  get sheetTime(): SheetTime {
+    return this.settings.sheetTime ?? (COARSE ? 'pause' : 'run');
+  }
+
+  /** A country card is open and the setting stops the clock for it. */
+  get sheetHolds(): boolean {
+    return this.selected >= 0 && !this.panel && this.sheetTime === 'pause';
+  }
+
+  /** The speed time actually runs at: a country card open on 'slow' holds it to 1x. */
+  get runSpeed(): Speed {
+    return this.selected >= 0 && !this.panel && this.sheetTime === 'slow' ? 1 : this.speed;
   }
 
   start() {
@@ -351,6 +406,12 @@ class GameStore {
     };
     requestAnimationFrame(loop);
     window.addEventListener('keydown', (e) => this.onKey(e));
+    window.addEventListener('keyup', (e) => this.onKeyUp(e));
+    // A key let go while another window had the focus never reports it: drop them all.
+    window.addEventListener('blur', () => engine.clearPan());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) engine.clearPan();
+    });
     window.addEventListener('popstate', () => {
       if (this.ignorePop) {
         this.ignorePop = false;
@@ -367,9 +428,24 @@ class GameStore {
       'pointerdown',
       (e) => {
         this.lastPress = { x: e.clientX, y: e.clientY, at: performance.now() };
+        // A press on a button holds the clock until it is let go, so nothing new (a paper, a card)
+        // can come up under the finger and swallow it. Dragging the map is not held.
+        if ((e.target as Element | null)?.tagName !== 'CANVAS') this.pressing = true;
       },
       { capture: true },
     );
+    const letGo = () => {
+      if (!this.pressing) return;
+      // The click fires after pointerup: let it land before the days move on.
+      window.setTimeout(() => {
+        this.pressing = false;
+      }, 0);
+    };
+    window.addEventListener('pointerup', letGo, { capture: true });
+    window.addEventListener('pointercancel', letGo, { capture: true });
+    window.addEventListener('blur', letGo);
+    // Let go outside the window: the next move shows no button held.
+    window.addEventListener('pointermove', (e) => e.buttons === 0 && letGo(), { capture: true, passive: true });
   }
 
   /**
@@ -389,6 +465,8 @@ class GameStore {
   private frame(dt: number) {
     const game = this.game;
     if (!game) return;
+    // A card or panel that came up while a movement key was held takes the map from the keyboard.
+    if (engine.panning && (this.screen !== 'play' || this.panel || !this.mapInteractive)) engine.clearPan();
     let changed = false;
     // Nothing the screen cannot draw may hold the clock: such a card or paper is set aside.
     while (this.cards.length && !knownCard(this.cards[0])) {
@@ -400,7 +478,7 @@ class GameStore {
       changed = true;
     }
     if (this.timeRunning) {
-      this.accumulator += dt * DAYS_PER_SECOND[this.speed];
+      this.accumulator += dt * DAYS_PER_SECOND[this.runSpeed];
       let guard = 0;
       while (this.accumulator >= 1 && guard++ < 6 && game.status === 'playing' && this.timeRunning) {
         this.accumulator -= 1;
@@ -489,9 +567,27 @@ class GameStore {
         audio.sfx('combo');
         break;
       }
-      case 'built':
-        this.toast(`${COUNTRIES[ev.country].name} ${ev.kind === 'lab' ? '연구소가 문을 열었어요' : '공장이 돌아가기 시작했어요'}`, 'good');
+      case 'built': {
+        // What it does is said in the note that comes with it (reviews.ts); the map shows where.
+        const [u, v] = COUNTRIES[ev.country].label;
+        engine.ring(u, v, ev.kind === 'lab' ? 0x7fd4ff : 0xffe08a, 90, 1.5);
+        const site = this.game!.sites.find((x) => x.kind === ev.kind && x.country === ev.country);
+        engine.caption(ev.country, ev.kind === 'lab' ? '연구소 개소' : `공장 가동 +${site?.cap ?? 0}톤/일`, ev.kind === 'lab' ? 0x7fd4ff : 0xffe08a);
         audio.sfx('combo');
+        break;
+      }
+      case 'review':
+        this.addNote({ kind: 'review', day: this.game!.day, site: ev.kind, country: ev.country, title: ev.title, lines: ev.lines, good: ev.good });
+        break;
+      case 'shortage':
+        if (ev.opened) this.addNote({ kind: 'shortage', day: this.game!.day, cases: [ev.id] });
+        else {
+          this.dropOpenCase(ev.id);
+          this.addNote({ kind: 'solved', day: this.game!.day, cases: [ev.id] });
+        }
+        break;
+      case 'delegated':
+        this.addNote({ kind: 'delegated', day: this.game!.day, items: [{ role: ev.role, title: ev.title, cost: ev.cost }] });
         break;
       case 'skill':
         this.toast(`배웠어요: ${SKILL[ev.id]?.name ?? ev.id}`, 'good');
@@ -708,11 +804,37 @@ class GameStore {
         this.notes = [same, ...this.notes.filter((n) => n !== same)];
         return;
       }
+    } else if (note.kind === 'shortage' || note.kind === 'solved') {
+      const same = this.notes.find((n): n is Extract<Note, { kind: 'shortage' | 'solved' }> => n.kind === note.kind);
+      if (same) {
+        for (const id of note.cases) if (!same.cases.includes(id)) same.cases.push(id);
+        same.day = note.day;
+        this.notes = [same, ...this.notes.filter((n) => n !== same)];
+        return;
+      }
+    } else if (note.kind === 'delegated') {
+      const same = this.notes.find((n): n is Extract<Note, { kind: 'delegated' }> => n.kind === 'delegated');
+      if (same) {
+        same.items.push(...note.items);
+        same.day = note.day;
+        this.notes = [same, ...this.notes.filter((n) => n !== same)];
+        return;
+      }
     }
     this.notes = [{ ...note, id: this.noteId++ } as Note, ...this.notes].slice(0, MAX_NOTES);
   }
 
-  /** Opens a note: the report or the cards it stands for, which stop the clock while they are read. */
+  /** A shortage closed: it leaves the note of open ones (which goes when it is empty). */
+  private dropOpenCase(id: number) {
+    this.notes = this.notes.flatMap((n) => {
+      if (n.kind !== 'shortage' || !n.cases.includes(id)) return [n];
+      const cases = n.cases.filter((x) => x !== id);
+      return cases.length ? [{ ...n, cases }] : [];
+    });
+  }
+
+  /** Opens a note: the report or the cards it stands for, which stop the clock while they are read;
+   *  a shortage, a plant or a laboratory opens the room of head office where it is dealt with. */
   openNote(id: number, country?: number) {
     const note = this.notes.find((n) => n.id === id);
     if (!note || !this.game) return;
@@ -724,10 +846,56 @@ class GameStore {
       return;
     }
     this.notes = this.notes.filter((n) => n !== note);
-    if (note.kind === 'event') this.cards.push({ type: 'event', card: note.card });
-    else this.cards.push(...note.moments);
+    switch (note.kind) {
+      case 'event':
+        this.cards.push({ type: 'event', card: note.card });
+        break;
+      case 'moments':
+        this.cards.push(...note.moments);
+        break;
+      case 'shortage':
+      case 'solved':
+        this.showShortagePlant(note.cases[0]);
+        return;
+      case 'delegated':
+        this.openOffice('home');
+        return;
+      case 'review':
+        if (note.site === 'lab' && this.tabOpen('rnd')) this.openOffice('rnd');
+        else if (note.site === 'factory' && this.tabOpen('ops')) this.focusOps(note.country, null);
+        else this.showCountry(note.country);
+        return;
+    }
     audio.sfx('open');
     this.notify();
+  }
+
+  /** Head office's production room, with a plant's row and (or) a shortage case picked out. */
+  focusOps(plant: number | null, shortage: number | null) {
+    this.opsFocus = { plant, shortage, at: performance.now() };
+    if (this.tabOpen('ops')) this.openOffice('ops');
+    else if (plant !== null && plant >= 0) this.showCountry(plant);
+  }
+
+  /** Lights up the button a goal points at, once it is on screen. */
+  pulseAt(selector: string) {
+    this.pulse = { selector, at: performance.now() };
+    this.notify();
+  }
+
+  /** From a shortage to the market that is short: the map goes there and opens its card. */
+  showShortageMarket(id: number) {
+    const x = this.game && shortageById(this.game, id);
+    if (!x) return;
+    this.flash = { what: 'supply', at: performance.now() };
+    this.showCountry(x.country);
+  }
+
+  /** From a shortage to the plant that supplies the market, in the production room. */
+  showShortagePlant(id: number) {
+    const x = this.game && shortageById(this.game, id);
+    if (!x) return;
+    this.focusOps(x.plant >= 0 ? x.plant : null, id);
   }
 
   dismissNote(id: number) {
@@ -800,7 +968,7 @@ class GameStore {
     const daily = this.setup.daily ? dailyFor(this.setup.daily) : null;
     const game = daily
       ? newGame({ name, startCountry: HOME, seed: daily.seed, difficulty: daily.difficulty, origin: daily.origin, tutorial: false, scenario: daily.scenario, daily: this.setup.daily })
-      : newGame({ name, startCountry: HOME, seed: (Math.random() * 2 ** 31) | 0, difficulty: this.setup.difficulty, origin: this.setup.origin, tutorial: this.setup.tutorial, scenario: this.setup.scenario });
+      : newGame({ name, startCountry: HOME, seed: (Math.random() * 2 ** 31) | 0, difficulty: this.setup.difficulty, origin: this.setup.origin, tutorial: this.setup.tutorial, scenario: this.setup.scenario, custom: this.setup.custom ?? undefined });
     // The goals beside the map are drawn on computer screens only; a company founded on a phone plays as before.
     if (isPhone()) game.goals = GOALS.map((g) => g.id);
     this.loadGame(game);
@@ -872,7 +1040,7 @@ class GameStore {
     if (game.goalDone && end.won) return;
     p.played = (p.played ?? 0) + 1;
     if (!end.won) p.losses = (p.losses ?? 0) + 1;
-    const past: PastGame = { name: game.name, day: end.day, won: end.won, reason: end.reason, stars: end.stars, score: end.score, difficulty: game.difficulty, scenario: game.scenario ?? 'classic', at: Date.now(), ...(game.daily ? { daily: game.daily } : {}) };
+    const past: PastGame = { name: game.name, day: end.day, won: end.won, reason: end.reason, stars: end.stars, score: end.score, difficulty: game.difficulty, scenario: game.scenario ?? 'classic', at: Date.now(), ...(game.daily ? { daily: game.daily } : {}), ...(game.custom ? { custom: true } : {}) };
     p.history = [past, ...(p.history ?? [])].slice(0, HISTORY_KEEP);
     if (game.daily) {
       const was = p.daily?.[game.daily];
@@ -929,6 +1097,19 @@ class GameStore {
     this.game = null;
     audio.stopMusic();
     this.go('title');
+  }
+
+  /**
+   * 바로 시작: a company with the given name on the default settings (보통맛, the first answers to the
+   * founding questions, the tutorial on, the plain start), founded at once.
+   */
+  async quickStart(name: string) {
+    if (this.busy) return;
+    this.game = null;
+    this.cards = [];
+    this.panel = null;
+    this.setup = { name, difficulty: 1, origin: { roots: 0, money: 0, plan: 0 }, tutorial: true, scenario: 'classic', custom: null };
+    await this.foundCompany();
   }
 
   newGameFlow() {
@@ -1141,8 +1322,43 @@ class GameStore {
     this.notify();
   }
 
+  /**
+   * The map can be moved by keyboard: on the map screen with nothing in front of it that waits for an
+   * answer or covers it. Typing never moves it; on a slider the arrows stay the slider's own.
+   */
+  private canPan(target: HTMLElement, code: string): boolean {
+    if (this.screen !== 'play' || this.finding || this.panel || !this.mapInteractive) return false;
+    if (target.isContentEditable || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return false;
+    if (target.tagName === 'INPUT') {
+      const type = (target as HTMLInputElement).type;
+      if (type !== 'range' && type !== 'checkbox' && type !== 'radio' && type !== 'button') return false;
+      if (type === 'range' && code.startsWith('Arrow')) return false;
+    }
+    return true;
+  }
+
+  /** Nothing on top of the map waits for an answer: no card, paper or report. */
+  get mapInteractive(): boolean {
+    const g = this.game;
+    return !!g && this.cards.length === 0 && this.reading === null && g.desk.length === 0 && g.reportQueue.length === 0;
+  }
+
+  private onKeyUp(e: KeyboardEvent) {
+    const dir = PAN_KEYS[e.code];
+    if (dir) engine.setPan(dir, false, e.shiftKey);
+    else if (e.key === 'Shift') engine.setPanFast(false);
+  }
+
   private onKey(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
+    if (e.key === 'Shift') engine.setPanFast(true);
+    const dir = PAN_KEYS[e.code];
+    if (dir && !e.ctrlKey && !e.metaKey && !e.altKey && this.canPan(target, e.code)) {
+      // The arrows would otherwise scroll whatever list has the focus.
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+      engine.setPan(dir, true, e.shiftKey);
+      return;
+    }
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
     if (this.screen !== 'play') return;
     // The country search box takes the keyboard while it is open.
@@ -1218,7 +1434,7 @@ class GameStore {
 
 export const store = new GameStore();
 // Lets a test or the console reach the running game. Stripped from production builds.
-if (import.meta.env.DEV) Object.assign(window, { store });
+if (import.meta.env.DEV) Object.assign(window, { store, engine, countryIndex });
 
 /** Re-renders the component whenever anything in the store changes. */
 export function useStore() {

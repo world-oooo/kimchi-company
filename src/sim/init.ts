@@ -14,7 +14,8 @@ import { pick, random } from './rng';
 import { addCoin } from './skills';
 import { applyScenario, SCENARIO } from './scenarios';
 import { openEverything } from './unlock';
-import type { Difficulty, GameState, KimchiId, Origin, ScenarioId } from './types';
+import type { CustomSetup, Difficulty, GameState, KimchiId, Origin, ScenarioId } from './types';
+import { RIVAL_DEFS } from '../data/rivals';
 
 export interface NewGameOptions {
   name: string;
@@ -32,12 +33,40 @@ export interface NewGameOptions {
   scenario?: ScenarioId;
   /** Today's challenge: its date. */
   daily?: string;
+  /** Settings picked one by one (세부 설정) instead of the difficulty's own. */
+  custom?: CustomSetup;
+}
+
+/** What the difficulty and the starting conditions give, as the detailed settings show them. */
+export function presetFor(difficulty: Difficulty, scenario: ScenarioId = 'classic'): CustomSetup {
+  return { cash: FOUNDING.cash + DIFFICULTY[difficulty].cash + SCENARIO[scenario].cash, rivals: RIVAL_DEFS.length, pace: DIFFICULTY[difficulty].rival, bad: DIFFICULTY[difficulty].bad };
+}
+
+/** The range each detailed setting may take. */
+export const CUSTOM_RANGE = { cash: [60, 400], rivals: [1, RIVAL_DEFS.length], pace: [0.4, 2.5], bad: [0.2, 0.8] } as const;
+
+/** A setting kept inside its range, or null when it is not a usable set at all. */
+export function cleanCustom(c: CustomSetup | undefined | null): CustomSetup | null {
+  if (!c) return null;
+  const fit = (v: number, [lo, hi]: readonly [number, number]) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : NaN);
+  const out = { cash: fit(c.cash, CUSTOM_RANGE.cash), rivals: Math.round(fit(c.rivals, CUSTOM_RANGE.rivals)), pace: fit(c.pace, CUSTOM_RANGE.pace), bad: fit(c.bad, CUSTOM_RANGE.bad) };
+  return Object.values(out).some(Number.isNaN) ? null : out;
+}
+
+/** Settings picked to make the game easier than its difficulty: such a win does not count as beating
+ *  that difficulty (or its starting conditions) for the achievements. */
+export function eased(s: GameState): boolean {
+  const c = s.custom;
+  if (!c) return false;
+  const p = presetFor(s.difficulty, s.scenario ?? 'classic');
+  return c.cash > p.cash || c.rivals < p.rivals || c.pace < p.pace - 1e-9 || c.bad < p.bad - 1e-9;
 }
 
 export function newGame(o: NewGameOptions): GameState {
   const difficulty = o.difficulty ?? 1;
   const scenario = o.scenario && SCENARIO[o.scenario] ? o.scenario : 'classic';
-  const capital = FOUNDING.cash + DIFFICULTY[difficulty].cash + SCENARIO[scenario].cash;
+  const custom = cleanCustom(o.custom);
+  const capital = custom ? custom.cash : FOUNDING.cash + DIFFICULTY[difficulty].cash + SCENARIO[scenario].cash;
   const s: GameState = {
     version: 5,
     rng: o.seed | 0,
@@ -187,6 +216,12 @@ export function newGame(o: NewGameOptions): GameState {
   s.rpEarned = s.rp;
 
   s.rivals = newRivals(s);
+  if (custom) {
+    // Fewer competitors: the first ones stay (the home incumbent always among them), so a rival's
+    // number is still its place in the list.
+    s.rivals = s.rivals.slice(0, custom.rivals);
+    s.custom = custom;
+  }
   s.equity.board.push({ id: s.nextId++, name: '대표이사', face: -1, kind: 'ceo', holder: s.equity.holders[0].id, since: 0 });
   addDirector(s, 'inside');
   addDirector(s, 'inside');

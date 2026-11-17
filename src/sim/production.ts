@@ -212,82 +212,118 @@ export function stepAging(s: GameState) {
 // ---------------------------------------------------------------------------------------------
 const order: number[] = [];
 
+/** Takes up to `need` kilos for market k from the plants in `sources`, nearest first. */
+function ship(s: GameState, k: number, sources: Site[], need: number, wanted: Map<Site, number>) {
+  let sold = 0;
+  let cogs = 0;
+  let freight = 0;
+  let tariff = 0;
+  for (const src of sources) {
+    if (need <= 0) break;
+    const take = Math.min(stockKg(src), need);
+    if (take <= 0) continue;
+    need -= take;
+    sold += take;
+    wanted.set(src, (wanted.get(src) ?? 0) + take);
+    cogs += takeStock(src, take);
+    const u = unitCost(s, src.country, k);
+    freight += take * u.freight;
+    tariff += take * u.tariff;
+    if (src.country !== k && chance(s, Math.min(0.06, take / 400000))) addCargo(s, src.country, k);
+  }
+  return { sold, cogs, freight, tariff };
+}
+
+/** Books a day's sale in market k: the money in, and trade spend, material, freight and tariffs out. */
+function bookSale(s: GameState, k: number, got: ReturnType<typeof ship>, tradeCut: number) {
+  const c = s.countries[k];
+  const gross = (got.sold * netPrice(s, k)) / 1e8;
+  const fx = !s.finance.hedged && k !== s.startCountry ? s.fx[MARKETS[k].region] : 1;
+  const trade = gross * tradeRate(c) * tradeCut;
+  pay(s, 'trade', trade);
+  book(s, 'material', got.cogs);
+  pay(s, 'freight', got.freight / 1e8);
+  pay(s, 'tariff', got.tariff / 1e8);
+  if (fx !== 1) pay(s, 'fxLoss', gross * (1 - fx));
+  addSale(s, k, gross, gross * fx - trade - got.cogs - (got.freight + got.tariff) / 1e8, got.sold);
+}
+
 export function stepSales(s: GameState) {
-  const f = s.finance;
   const factories = readyFactories(s);
   const wanted = new Map<Site, number>();
   for (const x of factories) wanted.set(x, 0);
   order.length = 0;
-  for (let k = 0; k < s.countries.length; k++) if (s.countries[k].mode !== 'none' && (s.countries[k].i > 0 || s.countries[k].d > 0)) order.push(k);
+  for (let k = 0; k < s.countries.length; k++) {
+    const c = s.countries[k];
+    if (c.mode !== 'none' && (c.i > 0 || c.d > 0)) order.push(k);
+    else if (c.gap) c.gap = 0;
+  }
   // Which markets have a plant of their own, and how much each wants today: neither changes while
   // selling, so each is worked out once rather than inside the sort and again in the loop.
   const own = order.map((k) => hasFactory(s, k));
   const demand = order.map((k) => demandKg(s, k));
-  // A market with its own factory is served from it first. Everyone else shares what is left in
-  // proportion, so a shortage thins every shelf instead of emptying the far ones completely.
-  const rank = order.map((_, i) => i).sort((a, b) => (own[b] ? 1 : 0) - (own[a] ? 1 : 0));
+  const first = order.map((k, i) => !own[i] && !!s.countries[k].priority);
+  // A market with its own factory is served from it first, then the markets the chief executive put
+  // first, and everyone else shares what is left in proportion, so a shortage thins every shelf
+  // instead of emptying the far ones completely.
+  const rank = order.map((_, i) => i).sort((a, b) => (own[b] ? 2 : first[b] ? 1 : 0) - (own[a] ? 2 : first[a] ? 1 : 0));
   let ration = -1;
   const tradeCut = relief(s, 'sales', EXEC_EFFECT.trade);
+  const sold = order.map(() => 0);
 
   for (const r of rank) {
     const k = order[r];
     const c = s.countries[k];
     const want = demand[r];
-    if (want <= 0) continue;
+    if (want <= 0) {
+      c.gap = 0;
+      continue;
+    }
     if (c.mode === 'license') {
       // The licensee makes and sells it. We only collect.
       const rev = (want * netPrice(s, k)) / 1e8;
       addSale(s, k, rev, rev, want);
       c.fill = 1;
+      c.gap = 0;
       continue;
     }
     const banned = c.banUntil > s.day;
     const local = own[r];
-    if (!local && ration < 0) {
+    if (!local && !first[r] && ration < 0) {
       let left = 0;
       for (const x of factories) left += stockKg(x);
       let asked = 0;
-      for (let i = 0; i < order.length; i++) if (!own[i] && s.countries[order[i]].mode !== 'license') asked += demand[i];
+      for (let i = 0; i < order.length; i++) if (!own[i] && !first[i] && s.countries[order[i]].mode !== 'license') asked += demand[i];
       ration = asked > 0 ? Math.min(1, left / asked) : 1;
     }
     const sources = factories.filter((x) => (local ? x.country === k : !banned)).sort((a, b) => shippingDays(a.country, k) - shippingDays(b.country, k));
-    let need = local ? want : want * ration;
-    let sold = 0;
-    let cogs = 0;
-    let freight = 0;
-    let tariff = 0;
-    for (const src of sources) {
-      if (need <= 0) break;
-      const take = Math.min(stockKg(src), need);
-      if (take <= 0) continue;
-      need -= take;
-      sold += take;
-      wanted.set(src, (wanted.get(src) ?? 0) + take);
-      cogs += takeStock(src, take);
-      const u = unitCost(s, src.country, k);
-      freight += take * u.freight;
-      tariff += take * u.tariff;
-      if (src.country !== k && chance(s, Math.min(0.06, take / 400000))) addCargo(s, src.country, k);
-    }
+    const got = ship(s, k, sources, local || first[r] ? want : want * ration, wanted);
+    sold[r] = got.sold;
     // What could not be filled still counts as demand on the nearest plant, so its plan catches up.
-    if (sources.length && want > sold) wanted.set(sources[0], (wanted.get(sources[0]) ?? 0) + (want - sold));
-    c.fill = want > 0 ? sold / want : 1;
-    if (sold <= 0) continue;
-    const gross = (sold * netPrice(s, k)) / 1e8;
-    const fx = !f.hedged && k !== s.startCountry ? s.fx[MARKETS[k].region] : 1;
-    const trade = gross * tradeRate(c) * tradeCut;
-    pay(s, 'trade', trade);
-    book(s, 'material', cogs);
-    pay(s, 'freight', freight / 1e8);
-    pay(s, 'tariff', tariff / 1e8);
-    if (fx !== 1) pay(s, 'fxLoss', gross * (1 - fx));
-    addSale(s, k, gross, gross * fx - trade - cogs - (freight + tariff) / 1e8, sold);
-    if (c.fill < 0.8 && !s.warned.capacity) {
-      s.warned.capacity = true;
-      s.feed.push({ t: 'toast', text: `${COUNTRIES[k].name} 매대가 비고 있어요. 생산이나 재고가 모자라요`, tone: 'bad' });
-    }
+    if (sources.length && want > got.sold) wanted.set(sources[0], (wanted.get(sources[0]) ?? 0) + (want - got.sold));
+    c.fill = want > 0 ? got.sold / want : 1;
+    c.gap = Math.max(0, want - got.sold);
+    if (got.sold > 0) bookSale(s, k, got, tradeCut);
   }
-  for (const [site, kg] of wanted) site.flow += (kg - site.flow) / STORE.flowDays;
+  // Markets with their own plant that were told to top up take what the other plants have left.
+  for (const r of rank) {
+    const k = order[r];
+    const c = s.countries[k];
+    if (!own[r] || !c.topUp || c.mode === 'license' || c.banUntil > s.day || demand[r] - sold[r] <= 0) continue;
+    const others = factories.filter((x) => x.country !== k).sort((a, b) => shippingDays(a.country, k) - shippingDays(b.country, k));
+    const got = ship(s, k, others, demand[r] - sold[r], wanted);
+    // What is still missing goes on the nearest other plant's orders, so its plan makes room for it.
+    if (others.length && demand[r] - sold[r] - got.sold > 0) wanted.set(others[0], (wanted.get(others[0]) ?? 0) + demand[r] - sold[r] - got.sold);
+    if (got.sold <= 0) continue;
+    sold[r] += got.sold;
+    c.fill = sold[r] / demand[r];
+    c.gap = Math.max(0, demand[r] - sold[r]);
+    bookSale(s, k, got, tradeCut);
+  }
+  for (const [site, kg] of wanted) {
+    site.asked = kg;
+    site.flow += (kg - site.flow) / STORE.flowDays;
+  }
 }
 
 function addSale(s: GameState, k: number, revenue: number, profit: number, kg: number) {

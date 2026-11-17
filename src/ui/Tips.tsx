@@ -20,7 +20,7 @@ const TIPS: Tip[] = [
   { id: 'hire', when: (g) => isOpen(g, 'people') && g.people.execs.length === 0, text: '아래 "인사" 버튼에서 본부장을 영입하세요. 본부장이 생기면 그 부서가 알아서 기안을 올려요.' },
   { id: 'tray', when: (g) => g.inbox.length > 0, text: '결재함에 기안이 올라왔어요. 대표이사실에서 승인하면 바로 집행돼요. 30일이 지나면 폐기돼요.' },
   { id: 'notes', when: (_g, s) => s.notes.length > 0, text: '보고서, 실적, 스파이 성과, 호재와 악재는 오른쪽 알림에 쌓이고 시간은 계속 흘러요. 누르면 자세히 보고, ×로 지워요. 시간을 멈추는 건 결재 서류와 큰 일뿐이에요.' },
-  { id: 'capacity', when: (g) => isOpen(g, 'ops') && g.countries.some((c) => c.mode !== 'none' && c.mode !== 'license' && c.fill < 0.92), text: '김치가 모자라요. 매대가 비면 단골이 떠나요. 생산본부에서 증설하거나, 돈이 모자라면 재무실에서 빌리세요.' },
+  { id: 'capacity', when: (g) => isOpen(g, 'ops') && g.countries.some((c) => c.mode !== 'none' && c.mode !== 'license' && c.fill < 0.92), text: '김치가 모자라요. 매대가 비면 단골이 떠나요. 품절 알림이나 생산본부의 품절 점검에서 원인을 보고 고르세요: 공장이 꽉 차면 증설, 라인이 남는데 창고가 비면 재고 목표, 김치가 못 가면 출하 경로.' },
   { id: 'lab', when: (g) => g.day > 60 && learnt(g) >= 2 && !g.sites.some((x) => x.kind === 'lab'), text: '동전만으로는 연구가 더뎌요. 스킬 트리 화면이나 본사의 김치연구소에서 연구소를 지으면 매달 연구 포인트가 들어와요.' },
   { id: 'spy', when: (g) => !!g.done.spy && g.spies.length === 0 && g.rpFrom.spies === 0, text: '산업 스파이를 배웠어요. "경쟁" 버튼에서 경쟁사를 고르고 스파이를 보내면 기밀을 빼 와 연구 포인트를 크게 얻어요. 들키면 벌금을 물어요.' },
   { id: 'plan', when: (g) => g.desk.some((d) => d.kind === 'plan'), text: '사업계획은 이사회와 시장에 하는 약속이에요. 크게 약속하면 주가가 바로 오르지만, 못 지키면 크게 떨어져요.' },

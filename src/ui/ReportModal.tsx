@@ -3,7 +3,7 @@ import { tariffOf } from '../data/markets';
 import { COUNTRIES } from '../data/world';
 import { useStore } from '../game/store';
 import { engine } from '../render/engine';
-import { INFORMANT } from '../sim/constants';
+import { CHANNELS, INFORMANT } from '../sim/constants';
 import { cageOf, hasProduct, marketRisk, MARKETS, regionName, shelfPrice } from '../sim/market';
 import { believedPref, canEnter, MODE_NAME, reportHeadline, setupCost, tasteWord } from '../sim/ops';
 import { shortOfKimchi } from '../sim/proposals';
@@ -19,6 +19,46 @@ function Distance({ label, v }: { label: string; v: number }) {
     <div className="rp-dist">
       <span>{label}</span>
       <Stars value={v} />
+    </div>
+  );
+}
+
+/** What the report means for the decisions: whether to go in, with which kimchi, and into which shops. */
+function Verdict({ k, game, rows }: { k: number; game: GameState; rows: { p: (typeof KIMCHIS)[number]; v: number }[] }) {
+  const s = useStore();
+  const c = game.countries[k];
+  const best = rows.find((x) => hasProduct(game, x.p.id));
+  const develop = rows.find((x) => !hasProduct(game, x.p.id));
+  const worth = develop && develop.v > (best?.v ?? 0) + 0.1 ? develop : null;
+  const go = !best ? '' : best.v >= 0.6 ? '수입상으로 바로 시작해 볼 만해요' : best.v >= 0.45 ? '조금 팔아 보며 지켜볼 만해요' : '가진 김치로는 팔기 어려워요';
+  const shops = MARKETS[k].main.map((id) => CHANNELS[id].name).join(', ');
+  return (
+    <div className="report-verdict">
+      <b>판단</b>
+      <ul>
+        {best && (
+          <li className={best.v >= 0.45 ? 'good' : 'bad'}>
+            가진 김치 중 {best.p.name}({Math.round(best.v * 100)}점)이 가장 맞아요. {c.mode === 'none' ? go : c.lineup.includes(best.p.id) ? '지금 매대에 있어요' : '매대에 올리면 좋아요'}
+          </li>
+        )}
+        {worth && (
+          <li>
+            {worth.p.name}({Math.round(worth.v * 100)}점)을 개발하면 더 잘 맞아요.{' '}
+            <button
+              className="ms-link"
+              onClick={() => {
+                s.closeReport();
+                s.openSkills(`p_${worth.p.id}`);
+              }}
+            >
+              스킬 트리에서 보기
+            </button>
+          </li>
+        )}
+        <li>
+          김치는 주로 {shops}에서 팔려요. 법인을 세우면 그쪽부터 입점해요.
+        </li>
+      </ul>
     </div>
   );
 }
@@ -52,6 +92,7 @@ export function ReportModal({ k, game }: { k: number; game: GameState }) {
           <h2 id="report-title">{def.name}</h2>
           <p className="report-headline">{reportHeadline(game, k)}</p>
           {intel && intel.level < 3 && <p className="report-caveat">{intel.level === 1 ? '문헌 조사라 많이 틀릴 수 있어요.' : '현장 조사라 조금 틀릴 수 있어요.'} 소비자 패널을 돌리면 거의 정확해져요.</p>}
+          <Verdict k={k} game={game} rows={rows} />
 
           <div className="report-grid">
             <ul className="report-tastes">

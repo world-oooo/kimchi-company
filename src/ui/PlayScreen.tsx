@@ -377,6 +377,22 @@ function Flights({ flights }: { flights: Flight[] }) {
   );
 }
 
+/** A card, paper or report that has just come up ignores presses for a moment, so a tap meant for what
+ *  was under it (at 3x they come often) does not answer it by accident. */
+const ARM_MS = 450;
+function useArmed(key: unknown): boolean {
+  const [, redraw] = useState(0);
+  const since = useRef<{ key: unknown; at: number }>({ key: undefined, at: 0 });
+  if (since.current.key !== key) since.current = { key, at: performance.now() };
+  const left = key === null || key === undefined ? 0 : ARM_MS - (performance.now() - since.current.at);
+  useEffect(() => {
+    if (left <= 0) return;
+    const id = window.setTimeout(() => redraw((n) => n + 1), left + 10);
+    return () => window.clearTimeout(id);
+  });
+  return left <= 0;
+}
+
 /** A stable key for each card in the queue, so a new card always plays its entrance. */
 const cardKeys = new WeakMap<Card, number>();
 let nextCardKey = 1;
@@ -410,9 +426,36 @@ export function PlayScreen() {
     const id = window.setTimeout(preloadTreeFonts, 3000);
     return () => window.clearTimeout(id);
   }, []);
+  // A goal pressed: once its card or room is drawn, the button to press glows for a few seconds.
+  const pulse = s.pulse;
+  useEffect(() => {
+    if (!pulse) return;
+    let el: Element | null = null;
+    let tries = 0;
+    let frame = 0;
+    const find = () => {
+      el = document.querySelector(pulse.selector);
+      if (!el && tries++ < 40) {
+        frame = requestAnimationFrame(find);
+        return;
+      }
+      el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      el?.classList.add('guide-pulse');
+    };
+    frame = requestAnimationFrame(find);
+    const id = window.setTimeout(() => el?.classList.remove('guide-pulse'), 3600);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(id);
+      el?.classList.remove('guide-pulse');
+    };
+  }, [pulse]);
   // While a card, paper or report is up, everything under it is out of reach of the keyboard (and of
   // screen readers); so is the map screen while head office, the skill tree or the menu covers it.
   const modal = !!shown || !!doc || report !== null;
+  const cardArmed = useArmed(shown ? cardKey(shown) : null);
+  const docArmed = useArmed(doc ? doc.id : null);
+  const reportArmed = useArmed(report);
   const covered = modal || !!panel;
   return (
     <>
@@ -429,6 +472,11 @@ export function PlayScreen() {
             <button className="pause-pill" onClick={() => s.togglePause()} title="계속하기 (스페이스)">
               <i className="pause-mark" aria-hidden /> 일시정지
               <kbd>스페이스</kbd>
+            </button>
+          )}
+          {!s.paused && !s.panel && s.selected >= 0 && s.sheetTime !== 'run' && (s.sheetTime === 'pause' || s.speed > 1) && (
+            <button className="pause-pill held" onClick={() => s.setPanel('settings')} title="설정에서 바꿀 수 있어요">
+              <i className="pause-mark" aria-hidden /> {s.sheetTime === 'pause' ? '나라 카드를 보는 동안 멈춤' : '나라 카드를 보는 동안 1배속'}
             </button>
           )}
           <div className="toasts" aria-live="polite">
@@ -450,7 +498,7 @@ export function PlayScreen() {
         {panel === 'settings' && <SettingsPanel inGame leaving={panelLeaving} inert={modal} onClose={() => s.setPanel(null)} />}
       </Boundary>
       {shown && (
-        <div key={cardKey(shown)} className={`card-layer ${cardLeaving ? 'leaving' : ''} ${toDock ? 'to-dock' : ''}`} style={toDock ?? undefined}>
+        <div key={cardKey(shown)} className={`card-layer ${cardLeaving ? 'leaving' : ''} ${toDock ? 'to-dock' : ''} ${cardArmed ? '' : 'arming'}`} style={toDock ?? undefined}>
           <Boundary onError={() => s.dropCard(shown)}>
             {shown.type === 'brief' && <BriefModal game={game} />}
             {shown.type === 'unlock' && <UnlockModal feature={shown.feature} />}
@@ -460,14 +508,14 @@ export function PlayScreen() {
         </div>
       )}
       {doc && (
-        <div key={doc.id} className={`card-layer ${docLeaving ? 'leaving' : ''}`}>
+        <div key={doc.id} className={`card-layer ${docLeaving ? 'leaving' : ''} ${docArmed ? '' : 'arming'}`}>
           <Boundary onError={() => s.dropDoc(doc.id)}>
             <DocModal doc={doc} game={game} />
           </Boundary>
         </div>
       )}
       {report !== null && (
-        <div key={`report-${report}`} className={`card-layer ${reportLeaving ? 'leaving' : ''}`}>
+        <div key={`report-${report}`} className={`card-layer ${reportLeaving ? 'leaving' : ''} ${reportArmed ? '' : 'arming'}`}>
           <Boundary onError={() => s.closeReport()}>
             <ReportModal k={report} game={game} />
           </Boundary>

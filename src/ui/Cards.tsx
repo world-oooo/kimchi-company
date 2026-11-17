@@ -1,8 +1,9 @@
 // Cards that stop the clock until they are read: the briefing on the first day, a department of head
 // office opening, and good or bad news from outside. Each ends with one button.
 import { useEffect, useRef, useState } from 'react';
+import { isPhone } from '../game/phone';
 import { useStore } from '../game/store';
-import { GOAL } from '../sim/constants';
+import { DIFFICULTY, GOAL } from '../sim/constants';
 import { EVENTS } from '../sim/events';
 import { founderTitle } from '../sim/origin';
 import { FEATURE } from '../sim/unlock';
@@ -139,6 +140,12 @@ export function BriefModal({ game }: { game: GameState }) {
           </ul>
           <p>셋을 모두 채우면 달성이에요. {GOAL.starThree / 360}년 안에 해내면 별 셋을 받아요.</p>
           {game.difficulty === 3 && <p className="brief-warn">아주 매운맛: {Math.floor(GOAL.veryHotDays / 360)}년{GOAL.veryHotDays % 360 ? ' 반' : ''} 안에 해내지 못하면 이사회가 대표를 바꿔요.</p>}
+          <p className="brief-strategy">
+            <b>
+              {DIFFICULTY[game.difficulty].name}의 유리한 길 · {DIFFICULTY[game.difficulty].strategy}
+            </b>{' '}
+            {DIFFICULTY[game.difficulty].strategyLine}
+          </p>
           <p className="dim">현금이 바닥난 채 오래 버티면 부도가 나고, 지분을 너무 내주면 해임되거나 경영권을 잃어요.</p>
         </>
       ),
@@ -161,6 +168,15 @@ export function BriefModal({ game }: { game: GameState }) {
             <li>
               <b>세계로</b>
               나라를 눌러 정보원을 보내고, 그 나라가 좋아하는 김치를 들고 수출해요.
+              {!isPhone() && (
+                <>
+                  {' '}
+                  지도는 끌거나 <kbd>W</kbd>
+                  <kbd>A</kbd>
+                  <kbd>S</kbd>
+                  <kbd>D</kbd>로 움직여요.
+                </>
+              )}
             </li>
             <li>
               <b>시간</b>

@@ -3,6 +3,7 @@ import { josa } from '../../data/korean';
 import { useState } from 'react';
 import { ROLES, TRAITS } from '../../data/people';
 import { useStore } from '../../game/store';
+import { budgetOf, sealOf } from '../../sim/delegate';
 import { execOf } from '../../sim/effects';
 import { canBorrow, interestRate, plantFinancing, rateWith } from '../../sim/finance';
 import { marketSalary } from '../../sim/people';
@@ -103,6 +104,7 @@ export function ProposalPaper({ p, game, compact }: { p: Proposal; game: GameSta
   const [rateNow, rateThen] = [interestRate(game), rateWith(game, loan, built)].map((r) => (r * 100).toFixed(1));
   const rates = loan <= 0 ? '' : rateNow === rateThen ? ` · 금리 연 ${rateNow}% 그대로` : ` · 금리 연 ${rateNow}% → ${rateThen}%`;
   const left = p.expires - game.day;
+  const seal = sealOf(game, p);
   const act = (yes: boolean) => {
     setStamped(yes ? 'yes' : 'no');
     window.setTimeout(() => s.dispatch(yes ? { type: 'approve', id: p.id } : { type: 'reject', id: p.id }), 420);
@@ -151,6 +153,14 @@ export function ProposalPaper({ p, game, compact }: { p: Proposal; game: GameSta
           <dd className={short ? 'neg' : ''}>{p.cost > 0 ? `${eok(p.cost)}${short ? ' (현금과 은행 한도 부족)' : loan > 0 ? ` (모자라는 ${josa(eok(loan), '은', '는')} 은행에서 빌려요${rates})` : ''}` : '없음'}</dd>
         </div>
       </dl>
+      {seal ? (
+        <p className={`paper-seal ${seal.code}`}>
+          <b>{seal.code === 'ceo' ? '대표 전결' : seal.code === 'schedule' ? '납기 변경' : '예산 초과'}</b> {seal.text}
+        </p>
+      ) : (
+        !compact &&
+        budgetOf(game, p.role) === undefined && <p className="paper-seal routine">반복 업무예요. 아래 위임에서 예산을 주면 본부장이 바로 처리해요.</p>
+      )}
       <footer className="paper-foot">
         <small>{left > 0 ? `${left}일 안에 결재하지 않으면 폐기돼요` : '오늘 폐기돼요'}</small>
         <button className="paper-btn no" disabled={!!stamped} onClick={() => act(false)}>

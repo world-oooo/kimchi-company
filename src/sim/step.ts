@@ -15,6 +15,9 @@ import { collect, collectAll, learn, stepResearch } from './skills';
 import { sendSpy, stepSpies } from './spy';
 import { stepGoals } from './goals';
 import { stepUnlocks } from './unlock';
+import { noteFix, setPriority, setTopUp, stepShortages } from './supply';
+import { resetDelegation, setDelegation, stepDelegation } from './delegate';
+import { stepReviews } from './reviews';
 import type { EndReason, GameAction, GameState } from './types';
 
 export function stepDay(s: GameState) {
@@ -25,6 +28,7 @@ export function stepDay(s: GameState) {
   stepAdoption(s);
   stepProduction(s);
   stepSales(s);
+  stepShortages(s);
   stepAging(s);
   stepPlantCosts(s);
   stepPayroll(s);
@@ -40,8 +44,10 @@ export function stepDay(s: GameState) {
   stepStock(s);
   stepListing(s);
   stepProposals(s);
+  stepDelegation(s, (a) => applyAction(s, a));
   stepPapers(s);
   stepPeople(s);
+  stepReviews(s);
   if (stepRaid(s)) return finish(s, false, 'takeover');
   if (s.day % MONTH === 0) {
     closeMonth(s);
@@ -51,7 +57,7 @@ export function stepDay(s: GameState) {
     stepRace(s);
     stepFunding(s);
     stepDeadlines(s);
-    s.warned.capacity = false;
+    resetDelegation(s);
     if (s.day % YEAR === 90 && listed(s)) holdAgm(s);
     checkGoal(s);
     if (s.status !== 'playing') return;
@@ -101,8 +107,15 @@ export function keepGoing(s: GameState) {
   s.goalDone = true;
 }
 
-/** Every player decision goes through here. Returns false when the action is not allowed. */
+/** Every player decision goes through here. Returns false when the action is not allowed. An action
+ *  that answers a shortage is written into the case, so its effect can be shown later. */
 export function applyAction(s: GameState, a: GameAction): boolean {
+  const ok = act(s, a);
+  if (ok) noteFix(s, a);
+  return ok;
+}
+
+function act(s: GameState, a: GameAction): boolean {
   if (s.status !== 'playing') return false;
   switch (a.type) {
     case 'informant':
@@ -201,6 +214,12 @@ export function applyAction(s: GameState, a: GameAction): boolean {
       return turnDown(s, a.id);
     case 'answer':
       return answer(s, a.id, a.choice);
+    case 'priority':
+      return setPriority(s, a.country, a.on);
+    case 'topUp':
+      return setTopUp(s, a.country, a.on);
+    case 'delegate':
+      return setDelegation(s, a.role, a.budget);
   }
 }
 

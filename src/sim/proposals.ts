@@ -10,7 +10,7 @@ import { CAMPAIGN_GAP, CAMPAIGNS, CHANNEL_IDS, CHANNELS, EQUITY, FINANCE, INFORM
 import { execOf, skillFor } from './effects';
 import { canKospi, ipoReady, listed } from './equity';
 import { bondTotal, borrow, borrowings, canBorrow, ebitda, facilityLoan, headroomAfter, monthlyBurn, plantFinancing, rateWith, trailing } from './finance';
-import { hasProduct, income, MARKETS, priceFit, regionName, tasteScore } from './market';
+import { channelReach, hasProduct, income, mainChannel, MARKETS, priceFit, regionName, tasteScore } from './market';
 import {
   believedPref,
   buildDays,
@@ -24,6 +24,7 @@ import {
   expandDays,
   expandStep,
   informantLimit,
+  knowsMarket,
   lineupFee,
   managed,
   regionalHqCost,
@@ -153,10 +154,14 @@ function sales(s: GameState, e: Exec): Proposal | null {
     return draft(s, e, `${COUNTRIES[short.k].name} 가격대를 ${ro(TIER_NAMES[next])}`, `공장이 모자라 ${COUNTRIES[short.k].name} 주문의 ${pct(short.c.fill)}만 채우고 있어요. 증설이 끝날 때까지 값을 올려 남는 김치로 더 벌겠습니다.`, `kg당 매출이 오르고 손님은 조금 줄어요`, 0, { type: 'tier', country: short.k, tier: next });
   }
   for (const { c, k } of ks) {
-    const next = CHANNEL_IDS.find((id) => !c.channels.includes(id) && (id !== 'mart' || c.appeal > 0.4));
+    // With a report in hand, the shops that carry most of this market's kimchi come first.
+    const known = knowsMarket(s, k);
+    const order = known ? [...CHANNEL_IDS].sort((a, b) => Number(mainChannel(k, b)) - Number(mainChannel(k, a))) : CHANNEL_IDS;
+    const next = order.find((id) => !c.channels.includes(id) && (id !== 'mart' || c.appeal > 0.4));
     if (!next || c.last.profit <= 0 || !canChannel(s, k, next) || channelFee(s, k, next) * 2 > spare(s)) continue;
     const fee = channelFee(s, k, next);
-    return draft(s, e, `${COUNTRIES[k].name} ${CHANNELS[next].name} 입점`, `${COUNTRIES[k].name}에서 지난달 ${josa(eok(c.last.profit), '을', '를')} 남겼어요. ${CHANNELS[next].note}.`, `매장 도달이 늘어요. 매출의 ${Math.round(CHANNELS[next].trade * 100)}%를 판촉비로 내요`, fee, { type: 'channel', country: k, channel: next });
+    const main = known && mainChannel(k, next) ? ' 보고서에 따르면 이 나라 김치가 주로 팔리는 곳이에요.' : '';
+    return draft(s, e, `${COUNTRIES[k].name} ${CHANNELS[next].name} 입점`, `${COUNTRIES[k].name}에서 지난달 ${josa(eok(c.last.profit), '을', '를')} 남겼어요. ${CHANNELS[next].note}.${main}`, `매장 도달 +${Math.round(channelReach(k, next) * 100)}%. 매출의 ${Math.round(CHANNELS[next].trade * 100)}%를 판촉비로 내요`, fee, { type: 'channel', country: k, channel: next });
   }
   for (const { c, k } of ks) {
     if (priceFit(s, k) >= 0.78) continue;
@@ -223,12 +228,12 @@ function ops(s: GameState, e: Exec): Proposal | null {
   const loan = total > s.cash ? ' 모자라는 돈은 공장을 담보로 시설자금을 빌려요.' : '';
   if (program.length === 1) {
     const site = program[0];
-    return draft(s, e, `${COUNTRIES[site.country].name} 공장 증설`, `가동률이 ${pct(utilization(site))}예요. 이대로면 매대가 비고 단골이 떠나요. 라인을 하나 더 놓겠습니다.${loan}`, `${expandDays(s)}일 뒤 하루 +${expandStep(s, site.country)}톤`, total, { type: 'expand', country: site.country });
+    return draft(s, e, `${COUNTRIES[site.country].name} 공장 증설`, `가동률이 ${pct(utilization(site))}예요. 이대로면 매대가 비고 단골이 떠나요. 라인을 하나 더 놓겠습니다.${loan}`, `${expandDays(s, site.country)}일 뒤 하루 +${expandStep(s, site.country)}톤`, total, { type: 'expand', country: site.country });
   }
   if (program.length > 1) {
     const names = program.slice(0, 3).map((x) => COUNTRIES[x.country].name).join(', ') + (program.length > 3 ? ` 외 ${program.length - 3}곳` : '');
     const tons = program.reduce((sum, x) => sum + expandStep(s, x.country), 0);
-    return draft(s, e, `공장 ${program.length}곳 증설`, `${names} 공장 가동률이 85%를 넘었어요. 한 곳씩 늘리면 수요를 못 따라가요. 한꺼번에 라인을 놓겠습니다.${loan}`, `${expandDays(s)}일 뒤 하루 +${tons}톤`, total, { type: 'expandAll', countries: program.map((x) => x.country) });
+    return draft(s, e, `공장 ${program.length}곳 증설`, `${names} 공장 가동률이 85%를 넘었어요. 한 곳씩 늘리면 수요를 못 따라가요. 한꺼번에 라인을 놓겠습니다.${loan}`, `${Math.max(...program.map((x) => expandDays(s, x.country)))}일 뒤 하루 +${tons}톤`, total, { type: 'expandAll', countries: program.map((x) => x.country) });
   }
   const month = Math.floor((s.day % 360) / 30);
   if (s.ops.contract < 0.4 && s.ops.contractNext < 0 && (month >= 9 || month <= 1)) {
@@ -322,8 +327,9 @@ export function stepProposals(s: GameState) {
   }
 }
 
-/** The seal. Runs the proposal's action through `run`, which is the game's own action handler. */
-export function sign(s: GameState, id: number, run: (a: GameAction) => boolean): boolean {
+/** The seal. Runs the proposal's action through `run`, which is the game's own action handler.
+ *  `alone`: the executive signs it under a delegated budget, so there is no stamp to hear. */
+export function sign(s: GameState, id: number, run: (a: GameAction) => boolean, alone = false): boolean {
   const p = s.inbox.find((x) => x.id === id);
   if (!p) return false;
   s.inbox = s.inbox.filter((x) => x !== p);
@@ -343,8 +349,8 @@ export function sign(s: GameState, id: number, run: (a: GameAction) => boolean):
   const ok = run(p.action);
   if (ok) {
     if (e) e.morale = Math.min(1, e.morale + PROPOSAL.approveMood);
-    s.feed.push({ t: 'stamp' });
-  } else s.feed.push({ t: 'toast', text: `"${p.title}" 기안은 지금은 할 수 없어요. 상황이 바뀌었거나 돈이 모자라요`, tone: 'bad' });
+    if (!alone) s.feed.push({ t: 'stamp' });
+  } else if (!alone) s.feed.push({ t: 'toast', text: `"${p.title}" 기안은 지금은 할 수 없어요. 상황이 바뀌었거나 돈이 모자라요`, tone: 'bad' });
   return ok;
 }
 

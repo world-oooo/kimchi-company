@@ -2,6 +2,7 @@
 // few days), some when a game ends. Two of them open harder ways to play: winning once opens the
 // "경쟁사의 공세" start, and winning on 불맛 opens 아주 매운맛.
 import { founderVote } from '../sim/equity';
+import { eased } from '../sim/init';
 import type { GameState } from '../sim/types';
 
 export interface AchievementDef {
@@ -34,10 +35,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'win', name: '세계 1위', how: '세계 1위 김치 회사가 돼요', icon: 'globemedal', atEnd: won, opens: '출발 조건 "경쟁사의 공세"' },
   { id: 'three_stars', name: '별 셋', how: '4년 안에 세계 1위가 돼요', icon: 'king', atEnd: (g) => won(g) && (g.end?.stars ?? 0) >= 3 },
   { id: 'founder', name: '회사를 지킨 창업자', how: '창업자 쪽 의결권을 절반 넘게 지킨 채 세계 1위가 돼요', icon: 'seal', atEnd: (g) => won(g) && founderVote(g) >= 0.5 },
-  { id: 'hot_win', name: '불맛 정복', how: '불맛으로 세계 1위가 돼요', icon: 'flame', atEnd: (g) => won(g) && g.difficulty >= 2, opens: '난이도 "아주 매운맛"' },
-  { id: 'very_hot_win', name: '아주 매운맛 정복', how: '아주 매운맛으로 세계 1위가 돼요', icon: 'chilis', atEnd: (g) => won(g) && g.difficulty === 3 },
-  { id: 'tight_win', name: '빠듯해도 1위', how: '"빠듯한 창업"으로 세계 1위가 돼요', icon: 'coins', atEnd: (g) => won(g) && g.scenario === 'tight' },
-  { id: 'rivals_win', name: '공세를 이겨 내다', how: '"경쟁사의 공세"로 세계 1위가 돼요', icon: 'shield', atEnd: (g) => won(g) && g.scenario === 'rivals' },
+  { id: 'hot_win', name: '불맛 정복', how: '불맛으로 세계 1위가 돼요', icon: 'flame', atEnd: (g) => won(g) && g.difficulty >= 2 && !eased(g), opens: '난이도 "아주 매운맛"' },
+  { id: 'very_hot_win', name: '아주 매운맛 정복', how: '아주 매운맛으로 세계 1위가 돼요', icon: 'chilis', atEnd: (g) => won(g) && g.difficulty === 3 && !eased(g) },
+  { id: 'tight_win', name: '빠듯해도 1위', how: '"빠듯한 창업"으로 세계 1위가 돼요', icon: 'coins', atEnd: (g) => won(g) && g.scenario === 'tight' && !eased(g) },
+  { id: 'rivals_win', name: '공세를 이겨 내다', how: '"경쟁사의 공세"로 세계 1위가 돼요', icon: 'shield', atEnd: (g) => won(g) && g.scenario === 'rivals' && !eased(g) },
   { id: 'daily', name: '오늘의 도전 달성', how: '오늘의 도전에서 세계 1위가 돼요', icon: 'calendar', atEnd: (g) => won(g) && !!g.daily },
 ];
 

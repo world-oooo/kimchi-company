@@ -6,12 +6,14 @@ import { EARNINGS, EQUITY, GOAL, OPINIONS, QUARTER, YEAR } from '../../sim/const
 import { planFor, yearOf } from '../../sim/earnings';
 import { companyValue, founderVote, holderById, listed, marketCap } from '../../sim/equity';
 import { borrowings, creditLine, netOf, operatingProfit, trailing } from '../../sim/finance';
-import { shortOfKimchi } from '../../sim/proposals';
 import { goalProgress } from '../../sim/step';
+import { openShortages } from '../../sim/supply';
+import { CAUSE_NAME } from '../Supply';
 import type { GameState } from '../../sim/types';
 import { LedgerChart } from '../Graph';
 import { Icon } from '../Icon';
 import { dateOf, eok, people, percent } from '../util';
+import { Delegation } from './Delegation';
 import { Kpi, Meter, Progress, ProposalPaper } from './parts';
 import { RaceLine } from './RaceBoard';
 
@@ -92,10 +94,14 @@ export function Home({ game }: { game: GameState }) {
   const items = agenda(game);
   const warnings: string[] = [];
   if (game.cash < 0) warnings.push(`현금이 바닥나 당좌대출을 쓰고 있어요. 신용한도 ${josa(eok(creditLine(game)), '을', '를')} 넘긴 채 45일이 지나면 부도예요.`);
-  const short = game.countries.filter((c) => c.mode !== 'none' && c.mode !== 'license' && c.fill < 0.85).length;
-  if (short) {
-    const fix = !shortOfKimchi(game) ? '생산본부에서 재고 목표를 올리세요.' : shortOfKimchi(game, true) ? '공장이 꽉 찼어요. 생산본부에서 증설하세요.' : '공장이 꽉 찼어요. 짓고 있는 라인이 끝나면 풀려요.';
-    warnings.push(`${short}개 나라에서 김치가 모자라요. ${fix}`);
+  const short = openShortages(game);
+  if (short.length) {
+    const causes = (['capacity', 'stock', 'shipping'] as const)
+      .map((c) => [c, short.filter((x) => x.cause === c).length] as const)
+      .filter(([, n]) => n > 0)
+      .map(([c, n]) => `${CAUSE_NAME[c]} ${n}곳`)
+      .join(', ');
+    warnings.push(`${short.length}개 나라에서 김치가 모자라요 (${causes}). 생산본부 품절 점검에서 원인마다 다른 대응을 고르세요.`);
   }
   if (game.people.execs.length === 0 && s.tabOpen('people')) warnings.push('임원이 한 명도 없어요. 인사실에서 영입하면 각 본부가 기안을 올려요.');
   if (game.equity.raid) warnings.push(`${josa(holderById(game, game.equity.raid.holder)?.name ?? '누군가', '이', '가')} 우리 주식을 사 모으고 있어요. 주식·IR에서 방어하세요.`);
@@ -124,6 +130,7 @@ export function Home({ game }: { game: GameState }) {
             ))}
           </div>
         </section>
+        <Delegation game={game} />
         <section className="box">
           <h3>세계 1위까지</h3>
           <Progress label="연 매출" v={g.revenue} note={`${eok(y.revenue)} / ${eok(GOAL.revenue)}`} />

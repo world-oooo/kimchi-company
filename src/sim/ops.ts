@@ -4,7 +4,7 @@
 // the laboratories and the skill tree do in skills.ts.
 import { KIMCHIS } from '../data/kimchis';
 import { COUNTRIES } from '../data/world';
-import { ACQUIRE, AD, CAMPAIGN_GAP, CAMPAIGNS, CHANNELS, ENTRY, EXEC_EFFECT, FINANCE, INFORMANT, RESEARCH, SITES, STORE } from './constants';
+import { ACQUIRE, AD, CAMPAIGN_GAP, CAMPAIGNS, CHANNELS, DIFFICULTY, ENTRY, EXEC_EFFECT, FINANCE, INFORMANT, RESEARCH, SITES, STORE } from './constants';
 import { boost, dealOf, relief, thriftOf } from './effects';
 import { invest, pay } from './finance';
 import { adScale, cageOf, experienceCredit, hasProduct, income, MARKETS, openMarket, refreshAll, refreshMarket } from './market';
@@ -228,7 +228,7 @@ export function hireTeam(s: GameState): boolean {
 // ---------------------------------------------------------------------------------------------
 export function setupCost(s: GameState, k: number, mode: EntryMode): number {
   const deal = relief(s, 'global', EXEC_EFFECT.entry) * dealOf(s, 'global');
-  if (mode === 'importer') return ENTRY.importerFee * deal;
+  if (mode === 'importer') return ENTRY.importerFee * deal * DIFFICULTY[s.difficulty].importerFee;
   if (mode === 'license') return ENTRY.licenseFee * deal;
   if (mode === 'none') return 0;
   const def = COUNTRIES[k];
@@ -366,10 +366,11 @@ export function setAd(s: GameState, k: number, amount: number): boolean {
 // ---------------------------------------------------------------------------------------------
 // Factories and laboratories
 // ---------------------------------------------------------------------------------------------
-export const capexPerTon = (s: GameState, k: number) => (SITES.capexLow + (SITES.capexHigh - SITES.capexLow) * income(k)) * relief(s, 'ops', EXEC_EFFECT.capex) * (s.done.smart ? 0.9 : 1);
+export const capexPerTon = (s: GameState, k: number) => (SITES.capexLow + (SITES.capexHigh - SITES.capexLow) * income(k)) * relief(s, 'ops', EXEC_EFFECT.capex) * (s.done.smart ? 0.9 : 1) * (k === s.startCountry ? DIFFICULTY[s.difficulty].capexHome : DIFFICULTY[s.difficulty].capex);
 /** Days to pour the concrete. A standard design goes up faster. */
 export const buildDays = (s: GameState, kind: SiteKind) => (kind === 'lab' ? SITES.labDays : Math.round(SITES.factoryDays * (s.done.smart ? 0.7 : 1)));
-export const expandDays = (s: GameState) => Math.round(SITES.expandDays * (s.done.smart ? 0.7 : 1));
+/** Days to put in a new line. At home it goes as fast as the difficulty's permits allow (DIFFICULTY.lineHome). */
+export const expandDays = (s: GameState, k = -1) => Math.round(SITES.expandDays * (s.done.smart ? 0.7 : 1) * (k === s.startCountry ? DIFFICULTY[s.difficulty].lineHome : 1));
 export const hasSite = (s: GameState, kind: SiteKind, k: number) => s.sites.some((x) => x.kind === kind && x.country === k);
 
 export function siteCost(s: GameState, kind: SiteKind, k: number): number {
@@ -405,7 +406,7 @@ export function expand(s: GameState, k: number): boolean {
   const cost = expandCost(s, k);
   invest(s, cost);
   site.adding = expandStep(s, k);
-  site.addOn = s.day + expandDays(s);
+  site.addOn = s.day + expandDays(s, k);
   site.value += cost;
   pushNews(s, `${s.name}, ${COUNTRIES[k].name} 공장 증설 착수`, 0, k);
   return true;

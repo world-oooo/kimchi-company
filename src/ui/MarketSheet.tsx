@@ -4,14 +4,17 @@ import { tariffOf } from '../data/markets';
 import { COUNTRIES } from '../data/world';
 import { useStore } from '../game/store';
 import { engine } from '../render/engine';
-import { AD, CHANNEL_IDS, CHANNELS, ENTRY, INFORMANT, PRICE } from '../sim/constants';
-import { freshness, hasFactory, hasProduct, MARKETS, nearestFactory, netPrice, priceFit, regionName, shareOf, shelfPrice, tasteScore, tradeRate, unitCost } from '../sim/market';
-import { acquireCost, believedPref, branchMonthly, canAcquire, canBuild, canChannel, canEnter, canExpand, canRegionalHq, canSendInformant, channelFee, expandCost, expandStep, informantIn, knowsMarket, lineupFee, MODE_NAME, MODE_RANK, regionalHqCost, reportDays, reportHeadline, setupCost, siteCost } from '../sim/ops';
+import { AD, CHANNEL_FIT, CHANNEL_IDS, CHANNELS, DIFFICULTY, ENTRY, INFORMANT, PRICE, SITES } from '../sim/constants';
+import { channelReach, freshness, hasFactory, hasProduct, importerMargin, mainChannel, MARKETS, nearestFactory, netPrice, priceFit, regionName, shareOf, shelfPrice, tasteScore, tradeRate, unitCost } from '../sim/market';
+import { acquireCost, believedPref, branchMonthly, buildDays, canAcquire, canBuild, canChannel, canEnter, canExpand, canRegionalHq, canSendInformant, channelFee, expandCost, expandStep, informantIn, knowsMarket, lineupFee, MODE_NAME, MODE_RANK, regionalHqCost, reportDays, reportHeadline, setupCost, siteCost } from '../sim/ops';
 import { salesPay, salesStaff } from '../sim/people';
 import { labMonthly } from '../sim/skills';
 import { FEATURE, isOpen } from '../sim/unlock';
+import { openShortages } from '../sim/supply';
+import { plantPayback } from '../sim/reviews';
 import type { EntryMode, GameState, ResearchLevel, Tier } from '../sim/types';
 import { Icon } from './Icon';
+import { SupplyBox } from './Supply';
 import { asset, eok, people, percent } from './util';
 import { grouped } from '../data/korean';
 
@@ -21,6 +24,13 @@ const MODES: { mode: EntryMode; icon: string; note: string }[] = [
   { mode: 'jv', icon: 'jv', note: '현지 파트너와 나눠요. 비용과 외국 기업 불이익이 줄지만 이익의 절반을 줘요.' },
   { mode: 'branch', icon: 'corp', note: '직접 팔아요. 매장, 가격, 광고를 정하고 공장도 지어요. 고정비가 나가요.' },
 ];
+
+/** How far each kind of research can be off, and what the informant does, in words for the buttons. */
+const ACCURACY: Record<ResearchLevel, string> = { 1: '많이 틀려요', 2: '조금 틀려요', 3: '거의 정확해요' };
+const HOW: Record<ResearchLevel, string> = { 1: '통계와 수입 자료를 읽어요', 2: '매장을 돌고 사람을 만나요', 3: '현지인에게 먹여 봐요' };
+
+/** The importer's terms, which the difficulty changes. */
+const importerNote = (game: GameState) => `수입상이 팔아요. 매장 ${Math.round(ENTRY.coverage.importer * DIFFICULTY[game.difficulty].reach * 100)}%만 닿고 마진 ${Math.round(importerMargin(game) * 100)}%를 떼요. 조사 없이도 돼요.`;
 
 export const Stars = memo(function Stars({ value }: { value: number }) {
   return (
@@ -78,21 +88,32 @@ function Intel({ k, game }: { k: number; game: GameState }) {
         <p className="ms-note">이 나라가 어떤 김치를 좋아하는지 아직 몰라요. 정보원을 보내 보고서를 받으세요.</p>
       )}
       {!home && (
-        <div className="ms-research">
-          {levels
-            .filter((l) => !c.intel || c.intel.level < l)
-            .map((l) => {
-              const def = INFORMANT.levels[l];
-              return (
-                <button key={l} className="ms-card" disabled={!canSendInformant(game, k, l)} title={def.desc} onClick={() => s.dispatch({ type: 'informant', country: k, level: l })}>
-                  <b>{def.name}</b>
-                  <small>
-                    {def.cost}억 · {reportDays(game, k, l).total}일
-                  </small>
-                </button>
-              );
-            })}
-        </div>
+        <>
+          {/* The three are the same job done more or less thoroughly: what differs is said on each, not only on hover. */}
+          {(!c.intel || c.intel.level < 3) && <p className="ms-note">세 조사는 같은 일을 얼마나 꼼꼼히 하느냐의 차이예요. 비싸고 오래 걸릴수록 보고서의 점수가 덜 틀려요.</p>}
+          <div className="ms-research">
+            {levels
+              .filter((l) => !c.intel || c.intel.level < l)
+              .map((l) => {
+                const def = INFORMANT.levels[l];
+                return (
+                  <button key={l} className="ms-card" disabled={!canSendInformant(game, k, l)} title={def.desc} onClick={() => s.dispatch({ type: 'informant', country: k, level: l })}>
+                    <b>{def.name}</b>
+                    <small>
+                      {def.cost}억 · {reportDays(game, k, l).total}일
+                    </small>
+                    <small className="ms-acc">
+                      <i className={`acc-bar l${l}`} aria-hidden />
+                      <span>
+                        {ACCURACY[l]} · ±{Math.round(def.noise * 100)}점
+                      </span>
+                    </small>
+                    <small className="ms-how">{HOW[l]}</small>
+                  </button>
+                );
+              })}
+          </div>
+        </>
       )}
     </section>
   );
@@ -109,7 +130,8 @@ function Entry({ k, game }: { k: number; game: GameState }) {
         진출 방식 <em>{MODE_NAME[c.mode]}</em>
       </h4>
       <div className="ms-modes">
-        {MODES.map(({ mode, icon, note }) => {
+        {MODES.map(({ mode, icon, note: plain }) => {
+          const note = mode === 'importer' ? importerNote(game) : plain;
           const here = c.mode === mode;
           const past = MODE_RANK[c.mode] > MODE_RANK[mode];
           return (
@@ -121,7 +143,7 @@ function Entry({ k, game }: { k: number; game: GameState }) {
           );
         })}
       </div>
-      <p className="ms-note">{(MODES.find((x) => x.mode === c.mode) ?? MODES[0]).note}</p>
+      <p className="ms-note">{c.mode === 'importer' || c.mode === 'none' ? importerNote(game) : (MODES.find((x) => x.mode === c.mode) ?? MODES[0]).note}</p>
       {c.mode !== 'none' && (
         <button
           className="ms-link"
@@ -139,6 +161,58 @@ function Entry({ k, game }: { k: number; game: GameState }) {
   );
 }
 
+/** What the report says about this shelf: the kimchi to put on it, the one on it that does not fit,
+ *  and the one worth developing. Only what the informant believes, never the true taste. */
+function ShelfAdvice({ k, game }: { k: number; game: GameState }) {
+  const s = useStore();
+  const c = game.countries[k];
+  if (!knowsMarket(game, k)) return <p className="ms-advice none">보고서를 받으면 이 나라에 맞는 김치와 주로 팔리는 매장을 알 수 있어요.</p>;
+  const ranked = KIMCHIS.map((p, i) => ({ p, v: believedPref(game, k, i) ?? 0 })).sort((a, b) => b.v - a.v);
+  const owned = ranked.filter((x) => hasProduct(game, x.p.id));
+  const shelf = owned.filter((x) => c.lineup.includes(x.p.id));
+  const best = owned[0];
+  const top = shelf[0]?.v ?? 0;
+  const add = best && !c.lineup.includes(best.p.id) && best.v >= top + 0.08 ? best : null;
+  const misfit = shelf.filter((x) => x.v < 0.35 && shelf.length > 1);
+  const develop = ranked.find((x) => !hasProduct(game, x.p.id));
+  const worth = develop && develop.v > (best?.v ?? 0) + 0.1 ? develop : null;
+  const level = c.intel ? INFORMANT.levels[c.intel.level].name : '본사 자료';
+  return (
+    <div className="ms-advice">
+      <b>조사로 본 판단</b>
+      <small> · {level}</small>
+      <ul>
+        {add && (
+          <li className="good">
+            {add.p.name}({Math.round(add.v * 100)}점)을 올리면 지금 매대({Math.round(top * 100)}점)보다 잘 맞아요
+          </li>
+        )}
+        {!add && best && c.lineup.includes(best.p.id) && <li className="good">가진 김치 중 가장 맞는 {best.p.name}({Math.round(best.v * 100)}점)이 매대에 있어요</li>}
+        {misfit.map((x) => (
+          <li key={x.p.id} className="bad">
+            {x.p.name}({Math.round(x.v * 100)}점)은 이 나라 입맛에 안 맞아요. 내리면 진열이 가벼워져요
+          </li>
+        ))}
+        {worth && (
+          <li>
+            <button className="ms-link" onClick={() => s.openSkills(`p_${worth.p.id}`)}>
+              {worth.p.name}({Math.round(worth.v * 100)}점) 개발하기
+            </button>{' '}
+            가진 김치보다 더 잘 맞아요
+          </li>
+        )}
+      </ul>
+    </div>
+  );
+}
+
+/** What a report says about the shops: the channels that carry most of this market's kimchi. */
+function channelHint(game: GameState, k: number): string {
+  if (!knowsMarket(game, k)) return '보고서가 있으면 이 나라에서 김치가 주로 팔리는 매장을 알 수 있어요.';
+  const names = MARKETS[k].main.map((id) => CHANNELS[id].name).join(', ');
+  return `이 나라 김치는 주로 ${names}에서 팔려요. 그런 매장은 주 유통이 아닌 매장보다 ${Math.round((CHANNEL_FIT.main / CHANNEL_FIT.other - 1) * 100)}% 더 멀리 닿아요.`;
+}
+
 function Selling({ k, game }: { k: number; game: GameState }) {
   const s = useStore();
   const c = game.countries[k];
@@ -149,23 +223,29 @@ function Selling({ k, game }: { k: number; game: GameState }) {
     { t: 1, label: '표준' },
     { t: 2, label: '프리미엄' },
   ];
-  const owned = KIMCHIS.filter((p) => hasProduct(game, p.id));
+  const known = knowsMarket(game, k);
+  const owned = KIMCHIS.filter((p) => hasProduct(game, p.id))
+    .map((p) => ({ p, b: believedPref(game, k, KIMCHIS.indexOf(p)) }))
+    .sort((a, b) => (b.b ?? -1) - (a.b ?? -1));
+  const pick = owned.find((x) => x.b !== null && !c.lineup.includes(x.p.id) && (x.b ?? 0) >= Math.max(0, ...c.lineup.map((id) => believedPref(game, k, KIMCHIS.findIndex((p) => p.id === id)) ?? 0)) + 0.08)?.p.id;
   return (
     <section className="ms-sec">
       <h4>판매 제품</h4>
+      <ShelfAdvice k={k} game={game} />
       <div className="ms-chips">
-        {owned.map((p) => {
+        {owned.map(({ p, b }) => {
           const on = c.lineup.includes(p.id);
-          const b = believedPref(game, k, KIMCHIS.indexOf(p));
+          const tag = b === null ? '' : pick === p.id ? 'pick' : on && b < 0.35 && c.lineup.length > 1 ? 'misfit' : '';
           return (
-            <button key={p.id} className={`ms-chip ${on ? 'on' : ''}`} onClick={() => s.dispatch({ type: 'lineup', country: k, kimchi: p.id })} title={on ? '내리기' : `진열비 ${eok(lineupFee(game, k))}`}>
+            <button key={p.id} className={`ms-chip ${on ? 'on' : ''} ${tag}`} onClick={() => s.dispatch({ type: 'lineup', country: k, kimchi: p.id })} title={on ? '내리기' : `진열비 ${eok(lineupFee(game, k))}`}>
+              {tag === 'pick' && <i className="chip-tag">추천</i>}
               {p.name}
               {b !== null && <small>{Math.round(b * 100)}</small>}
             </button>
           );
         })}
       </div>
-      {managed && (
+      {managed ? (
         <>
           <h4>가격대</h4>
           <div className="ms-seg">
@@ -175,26 +255,47 @@ function Selling({ k, game }: { k: number; game: GameState }) {
               </button>
             ))}
           </div>
-          <h4>유통 채널</h4>
+          <h4>유통 채널 · 입점</h4>
+          <p className="ms-note">{channelHint(game, k)}</p>
           <div className="ms-channels">
             {CHANNEL_IDS.map((id) => {
               const on = c.channels.includes(id);
               const def = CHANNELS[id];
+              const main = known && mainChannel(k, id);
               return (
-                <button key={id} className={`ms-chan ${on ? 'on' : ''}`} disabled={!canChannel(game, k, id)} onClick={() => s.dispatch({ type: 'channel', country: k, channel: id })} title={def.note}>
+                <button key={id} className={`ms-chan ${on ? 'on' : ''} ${main ? 'main' : ''}`} disabled={!canChannel(game, k, id)} onClick={() => s.dispatch({ type: 'channel', country: k, channel: id })} title={def.note}>
+                  {main && <i className="chip-tag">주 유통</i>}
                   <Icon name={def.icon} size="1.3em" />
                   <span>{def.name}</span>
                   <small>{on ? `판촉 ${Math.round(def.trade * 100)}%` : `입점 ${eok(channelFee(game, k, id))}`}</small>
+                  {known && <small>매장 도달 +{Math.round(channelReach(k, id) * 100)}%</small>}
                 </button>
               );
             })}
           </div>
           <h4>
-            월 광고비 <em>{eok(c.ad)}</em>
+            월 광고비 <em>{c.ad > 0 ? `매달 ${eok(c.ad)}` : '안 해요'}</em>
           </h4>
           <input className="ms-range" type="range" min={0} max={Math.max(2, Math.ceil(Math.sqrt(COUNTRIES[k].pop / 1e7) * 8))} step={0.05} value={c.ad} aria-label="월 광고비" onChange={(e) => s.dispatch({ type: 'ad', country: k, amount: Number(e.target.value) })} />
           <p className="ms-note">브랜드 인지도 {percent(c.brand)} · 광고를 끊으면 한 달에 {Math.round(AD.decay * 100)}%씩 잊혀요</p>
         </>
+      ) : (
+        <div className="ms-later">
+          <b>법인을 세우면 직접 정해요</b>
+          <span className="ms-later-list">
+            <i>
+              <Icon name="pricetag" size="1.1em" /> 가격대
+            </i>
+            <i>
+              <Icon name="supermarket" size="1.1em" /> 입점
+            </i>
+            <i>
+              <Icon name="megaphone" size="1.1em" /> 광고비
+            </i>
+          </span>
+          <small>{c.mode === 'importer' ? '지금은 수입상이 값과 매장, 광고를 정해요. 위 진출 방식에서 판매법인이나 합작법인으로 올리면 열려요.' : '현지 업체가 만들고 팔아요. 직접 정하려면 법인으로 바꿔요.'}</small>
+          {known && <small>{channelHint(game, k)}</small>}
+        </div>
       )}
     </section>
   );
@@ -294,6 +395,7 @@ function Assets({ k, game }: { k: number; game: GameState }) {
   if (!home && !managed && !c.intel) return null;
   const factory = game.sites.find((x) => x.kind === 'factory' && x.country === k);
   const lab = game.sites.find((x) => x.kind === 'lab' && x.country === k);
+  const payback = factory ? null : plantPayback(game, k);
   return (
     <section className="ms-sec">
       <h4>거점</h4>
@@ -304,9 +406,10 @@ function Assets({ k, game }: { k: number; game: GameState }) {
             <small>{factory.readyOn > game.day ? `공사 중 · ${factory.readyOn - game.day}일` : factory.adding ? `+${factory.adding}t 증설 중 · ${factory.addOn! - game.day}일` : `+${expandStep(game, k)}t 증설 ${eok(expandCost(game, k))}`}</small>
           </button>
         ) : (
-          <button className="ms-card" disabled={!canBuild(game, 'factory', k)} title={managed || home ? '' : '판매법인이나 합작법인이 있어야 지어요'} onClick={() => s.dispatch({ type: 'build', kind: 'factory', country: k })}>
+          <button className="ms-card" disabled={!canBuild(game, 'factory', k)} title={managed || home ? `완공까지 ${buildDays(game, 'factory')}일. 완공되면 하루 ${SITES.factoryStep}톤, 이 나라로 가는 운임과 관세가 사라져요` : '판매법인이나 합작법인이 있어야 지어요'} onClick={() => s.dispatch({ type: 'build', kind: 'factory', country: k })}>
             <b>공장 짓기</b>
-            <small>{managed || home ? eok(siteCost(game, 'factory', k)) : '법인 필요'}</small>
+            <small>{managed || home ? `${eok(siteCost(game, 'factory', k))} · ${buildDays(game, 'factory')}일` : '법인 필요'}</small>
+            {(managed || home) && payback !== null && <small className={payback <= 24 ? 'pos' : ''}>{payback <= 120 ? `운임·관세로 약 ${Math.max(1, Math.round(payback))}개월에 회수` : '물량이 적어 회수가 오래 걸려요'}</small>}
           </button>
         )}
         {lab ? (
@@ -349,6 +452,7 @@ export function MarketSheet({ k, game, leaving }: { k: number; game: GameState; 
     s.notify();
   };
   const best = c.lineup.length ? c.lineup.reduce((a, b) => (tasteScore(game, k, b) > tasteScore(game, k, a) ? b : a)) : null;
+  const shortage = openShortages(game).find((x) => x.country === k);
   return (
     <aside className={`market-sheet ${leaving ? 'leaving' : ''}`} aria-label={`${def.name} 시장`}>
       {/* Keyed by country: picking another country swaps the contents with a short slide. */}
@@ -387,9 +491,10 @@ export function MarketSheet({ k, game, leaving }: { k: number; game: GameState; 
             <Gauge label="매장 도달" v={c.coverage} hint={game.countries[k].banUntil > game.day && !hasFactory(game, k) ? '통관 중단' : ''} />
             <Gauge label="경쟁 속 선택" v={shareOf(game, k)} hint={`가격 맞음 ${percent(priceFit(game, k))}`} />
             <Gauge label="시장 가능 고객" v={Math.min(1, held / Math.max(1, c.potential))} hint={`${people(held)} / ${people(c.potential)}명`} />
-            {c.fill < 0.98 && <p className="ms-warn">공장이 모자라 주문의 {percent(c.fill)}만 채우고 있어요</p>}
+            {!shortage && c.fill < 0.98 && c.mode !== 'license' && <p className="ms-warn">주문의 {percent(c.fill)}만 매대에 올라가요</p>}
           </div>
         )}
+        {shortage && <SupplyBox game={game} x={shortage} flash={!!s.flash && performance.now() - s.flash.at < 2500} />}
         <Regions k={k} game={game} />
         {isOpen(game, 'global') ? (
           <>

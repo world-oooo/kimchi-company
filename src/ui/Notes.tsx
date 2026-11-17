@@ -8,15 +8,45 @@ import { COUNTRIES } from '../data/world';
 import { FOLD_QUERY, useMedia } from '../game/phone';
 import { useStore, type Note } from '../game/store';
 import { EVENTS } from '../sim/events';
+import { ROLES } from '../data/people';
 import { reportHeadline } from '../sim/ops';
-import type { GameState } from '../sim/types';
+import { shortageById } from '../sim/supply';
+import type { GameState, Shortage } from '../sim/types';
 import { Icon } from './Icon';
 import { momentLine, spyLine, type NoteLine } from './MomentModal';
+import { CAUSE_NAME, causeLine, FIX_NAME } from './Supply';
+import { eok, percent } from './util';
 
 /** Notes shown before "더 보기". */
 const VISIBLE = 4;
 
+/** The cases a shortage note stands for that still exist, the emptiest shelf first. */
+function casesOf(game: GameState, note: Extract<Note, { kind: 'shortage' | 'solved' }>) {
+  return note.cases
+    .map((id) => shortageById(game, id))
+    .filter((x): x is Shortage => !!x)
+    .sort((a, b) => a.fill - b.fill);
+}
+
 function lineOf(game: GameState, note: Note): NoteLine {
+  if (note.kind === 'shortage' || note.kind === 'solved') {
+    const cases = casesOf(game, note);
+    const x = cases[0];
+    if (!x) return { title: note.kind === 'shortage' ? '품절' : '품절 해결', sub: '', tone: 'info', icon: 'cart' };
+    const names = cases.map((c) => COUNTRIES[c.country].name);
+    const many = cases.length > 1 ? ` ${cases.length}곳` : '';
+    if (note.kind === 'shortage') {
+      return { title: `품절${many}: ${names.slice(0, 3).join(' · ')}${cases.length > 3 ? ' 외' : ''} 매대 ${percent(x.fill)}`, sub: `원인 ${CAUSE_NAME[x.cause]} · ${causeLine(game, x)}`, tone: 'bad', icon: 'cart' };
+    }
+    const f = x.fixes[0];
+    return { title: `품절 해결${many}: ${names.slice(0, 3).join(' · ')}`, sub: `매대 채움 ${percent(x.fill0)} → ${percent(x.fill)}${f ? ` · ${FIX_NAME[f.kind]} 뒤 ${x.closed - f.day}일` : ' · 저절로 풀렸어요'}`, tone: 'good', icon: 'thumbup' };
+  }
+  if (note.kind === 'delegated') {
+    const total = note.items.reduce((a, b) => a + b.cost, 0);
+    const last = note.items[note.items.length - 1];
+    return { title: `위임 처리 ${note.items.length}건${total > 0 ? ` · ${eok(total)}` : ''}`, sub: `${ROLES[last.role].name}: ${last.title}`, tone: 'info', icon: 'briefcase' };
+  }
+  if (note.kind === 'review') return { title: note.title, sub: note.lines[0] ?? '', tone: note.good ? 'good' : 'bad', icon: note.site === 'lab' ? 'lab' : 'factory' };
   if (note.kind === 'report') {
     const names = note.countries.map((k) => COUNTRIES[k].name);
     if (names.length === 1) return { title: `정보원 보고서: ${names[0]}`, sub: reportHeadline(game, note.countries[0]), tone: 'info', icon: 'informant' };
@@ -29,6 +59,25 @@ function lineOf(game: GameState, note: Note): NoteLine {
     return { title: def ? def.title(game, note.card.data) : '소식', sub: first ? `${first.good ? '▲' : '▼'} ${first.text}` : '', tone: good ? 'good' : 'bad', icon: good ? 'thumbup' : 'warn' };
   }
   return note.group === 'spy' ? spyLine(game, note.moments) : momentLine(game, note.moments[0]);
+}
+
+/** Straight to the market that is short, or to the plant that supplies it. */
+function ShortageJumps({ game, note }: { game: GameState; note: Extract<Note, { kind: 'shortage' }> }) {
+  const s = useStore();
+  const x = casesOf(game, note)[0];
+  if (!x) return null;
+  return (
+    <span className="note-jumps">
+      <button onClick={() => s.showShortageMarket(x.id)} title="지도에서 이 나라 시장 카드를 열어요">
+        <Icon name="store" /> {COUNTRIES[x.country].name} 시장
+      </button>
+      {x.plant >= 0 && (
+        <button onClick={() => s.showShortagePlant(x.id)} title="생산본부에서 이 공장과 품절 원인을 봐요">
+          <Icon name="factory" /> {COUNTRIES[x.plant].name} 공장
+        </button>
+      )}
+    </span>
+  );
 }
 
 export function NoteTray({ game }: { game: GameState }) {
@@ -85,6 +134,7 @@ export function NoteTray({ game }: { game: GameState }) {
                 <button className="note-x" onClick={() => s.dismissNote(n.id)} aria-label="알림 지우기">
                   ×
                 </button>
+                {n.kind === 'shortage' && <ShortageJumps game={game} note={n} />}
               </li>
             );
           })}

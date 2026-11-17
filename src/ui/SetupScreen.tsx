@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { dailyFor, useStore } from '../game/store';
 import { DIFFICULTY, FOUNDING } from '../sim/constants';
 import { SCENARIO, SCENARIOS } from '../sim/scenarios';
+import { CUSTOM_RANGE, presetFor } from '../sim/init';
 import { founderTitle, homeName, optionOf, QUESTIONS } from '../sim/origin';
-import type { Difficulty, Origin } from '../sim/types';
+import { RIVAL_DEFS } from '../data/rivals';
+import type { CustomSetup, Difficulty, Origin } from '../sim/types';
 import { Icon } from './Icon';
 import { asset } from './util';
 import { PHONE_QUERY, useMedia } from '../game/phone';
@@ -56,11 +58,21 @@ function Heat({ onPick }: { onPick: (d: Difficulty) => void }) {
                 <li key={line}>{line}</li>
               ))}
             </ul>
+            <p className="su-strategy">
+              <b>유리한 길 · {d.strategy}</b>
+              {d.strategyLine}
+            </p>
           </button>
         ))}
       </div>
       {/* Computers only for now; a phone shows the three as before. */}
       {!phone && <VeryHot onPick={onPick} />}
+      <div className="su-quick">
+        <button className="btn ghost" aria-busy={s.busy} disabled={s.busy} onClick={() => void s.quickStart(s.setup.name)}>
+          {s.busy ? '지구를 불러오고 있어요…' : '기본 설정으로 바로 시작'}
+        </button>
+        <small>보통맛, 창업 질문은 첫 답, 차근차근 배우기로 시작해요. 세부 설정은 마지막 장에서 바꿀 수 있어요.</small>
+      </div>
     </>
   );
 }
@@ -79,9 +91,89 @@ function VeryHot({ onPick }: { onPick: (d: Difficulty) => void }) {
         <b>
           {d.name} <small>{d.tag}</small>
         </b>
-        <em>{open ? `${d.line} ${d.notes.join(' · ')}` : '불맛으로 세계 1위가 되면 열려요'}</em>
+        <em>{open ? `${d.line} ${d.notes.join(' · ')} · 유리한 길: ${d.strategy}. ${d.strategyLine}` : '불맛으로 세계 1위가 되면 열려요'}</em>
       </span>
     </button>
+  );
+}
+
+const paceWord = (v: number) => (v < 0.8 ? '느긋해요' : v <= 1.2 ? '보통이에요' : v <= 1.8 ? '빨라요' : '아주 빨라요');
+
+/**
+ * 세부 설정: the difficulty's numbers shown one by one, each of which can be changed on its own. Left as
+ * they are, the game is founded on the difficulty as before; changed, it carries its own settings, and
+ * one made easier than its difficulty does not count for that difficulty's achievements.
+ */
+function Custom() {
+  const s = useStore();
+  const [open, setOpen] = useState(!!s.setup.custom);
+  const preset = presetFor(s.setup.difficulty, s.setup.scenario ?? 'classic');
+  const c = s.setup.custom ?? preset;
+  const set = (patch: Partial<CustomSetup>) => {
+    const next = { ...c, ...patch };
+    const same = next.cash === preset.cash && next.rivals === preset.rivals && Math.abs(next.pace - preset.pace) < 1e-6 && Math.abs(next.bad - preset.bad) < 1e-6;
+    s.setSetup({ custom: same ? null : next });
+  };
+  const easier = !!s.setup.custom && (c.cash > preset.cash || c.rivals < preset.rivals || c.pace < preset.pace - 1e-6 || c.bad < preset.bad - 1e-6);
+  const summary = `창업자금 ${c.cash}억 · 경쟁사 ${c.rivals}곳 · 경쟁 속도 ×${c.pace.toFixed(2)} · 악재 ${Math.round(c.bad * 100)}%`;
+  return (
+    <section className={`su-pick su-custom ${open ? 'open' : ''}`}>
+      <span className="su-medal small">
+        <Icon name="scale" size="56%" />
+      </span>
+      <div>
+        <small>세부 설정</small>
+        <b>{s.setup.custom ? '직접 고른 조건' : `${DIFFICULTY[s.setup.difficulty].name} 기본값`}</b>
+        {!open && (
+          <ul className="su-perks">
+            <li>{summary}</li>
+          </ul>
+        )}
+        {open && (
+          <div className="su-sliders">
+            <label>
+              <span>창업자금</span>
+              <input type="range" min={CUSTOM_RANGE.cash[0]} max={CUSTOM_RANGE.cash[1]} step={10} value={c.cash} onChange={(e) => set({ cash: Number(e.target.value) })} aria-label="창업자금" />
+              <em>{c.cash}억</em>
+            </label>
+            <div className="su-row">
+              <span>경쟁사 수</span>
+              <div className="seg mini" role="group" aria-label="경쟁사 수">
+                {Array.from({ length: CUSTOM_RANGE.rivals[1] }, (_, i) => i + 1).map((n) => (
+                  <button key={n} className={c.rivals === n ? 'on' : ''} onClick={() => set({ rivals: n })} title={RIVAL_DEFS.slice(0, n).map((r) => r.name).join(', ')}>
+                    {n}곳
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label>
+              <span>경쟁 강도</span>
+              <input type="range" min={CUSTOM_RANGE.pace[0]} max={CUSTOM_RANGE.pace[1]} step={0.05} value={c.pace} onChange={(e) => set({ pace: Number(e.target.value) })} aria-label="경쟁 강도" />
+              <em>
+                ×{c.pace.toFixed(2)} {paceWord(c.pace)}
+              </em>
+            </label>
+            <label>
+              <span>악재 비율</span>
+              <input type="range" min={CUSTOM_RANGE.bad[0]} max={CUSTOM_RANGE.bad[1]} step={0.05} value={c.bad} onChange={(e) => set({ bad: Number(e.target.value) })} aria-label="악재 비율" />
+              <em>{Math.round(c.bad * 100)}%</em>
+            </label>
+            <p className="su-custom-note">
+              나오는 경쟁사: {RIVAL_DEFS.slice(0, c.rivals).map((r) => r.name).join(', ')}. 경쟁 강도는 그들이 크는 속도, 악재 비율은 바깥 소식 카드 가운데 나쁜 소식의 몫이에요.
+              {easier && <b> 난이도보다 쉬운 조건이라 이 판은 난이도 업적에 들어가지 않아요.</b>}
+            </p>
+            {s.setup.custom && (
+              <button className="link" onClick={() => s.setSetup({ custom: null })}>
+                {DIFFICULTY[s.setup.difficulty].name} 기본값으로
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      <button className="link" onClick={() => setOpen(!open)}>
+        {open ? '접기' : '바꾸기'}
+      </button>
+    </section>
   );
 }
 
@@ -235,7 +327,8 @@ function Summary({ go }: { go: (n: number) => void }) {
         <span className="su-kicker">주식회사 {name}</span>
         <h1>{founder.title}</h1>
         <p>
-          {homeName()} 서울 · 자본금 {FOUNDING.cash + d.cash + SCENARIO[s.setup.scenario ?? 'classic'].cash}억 · {founder.tags.join(' · ')} · {d.name}
+          {homeName()} 서울 · 자본금 {s.setup.custom?.cash ?? FOUNDING.cash + d.cash + SCENARIO[s.setup.scenario ?? 'classic'].cash}억 · {founder.tags.join(' · ')} · {d.name}
+          {s.setup.custom && ' · 세부 설정'}
         </p>
       </header>
       <div className="su-summary">
@@ -274,6 +367,9 @@ function Summary({ go }: { go: (n: number) => void }) {
               {d.notes.slice(0, 3).map((line) => (
                 <li key={line}>{line}</li>
               ))}
+              <li>
+                유리한 길: {d.strategy}
+              </li>
             </ul>
           </div>
           <button className="link" onClick={() => go(0)}>
@@ -281,6 +377,7 @@ function Summary({ go }: { go: (n: number) => void }) {
           </button>
         </section>
         {!phone && <Scenarios />}
+        <Custom />
       </div>
       <label className="su-tutorial">
         <input type="checkbox" checked={tutorial} onChange={(e) => s.setSetup({ tutorial: e.target.checked })} />
@@ -338,7 +435,8 @@ export function SetupScreen() {
         {step === 0 && (
           <Heat
             onPick={(d) => {
-              s.setSetup({ difficulty: d });
+              // Another difficulty brings its own numbers: settings picked for the last one are dropped.
+              s.setSetup({ difficulty: d, ...(d !== s.setup.difficulty ? { custom: null } : {}) });
               setStep(1);
             }}
           />

@@ -126,6 +126,9 @@ export const CHANNELS: Record<string, { name: string; icon: string; coverage: nu
   food: { name: '식당·급식', icon: 'plate', coverage: 0.12, trade: 0.05, slotting: 0.5, note: '납품 단가는 낮아도 많이 나가요' },
 };
 export const CHANNEL_IDS = Object.keys(CHANNELS) as ('grocer' | 'mart' | 'club' | 'online' | 'food')[];
+/** How much further a listing reaches in one of the market's main channels (the report's 유통 line),
+ *  and how much less in the others. */
+export const CHANNEL_FIT = { main: 1.2, other: 0.85 } as const;
 
 export const AD = {
   /** Monthly decay of goodwill. */
@@ -555,7 +558,17 @@ export const SPY = {
   refill: 0.0005,
 } as const;
 
-/** How hot the game is served. Everything else is the same game. */
+/**
+ * How hot the game is served. Besides money, research and the rivals, each level gives the business its
+ * own character, so the way that pays differs (measured with npm run strategy: making at home and
+ * shipping against building plants abroad early):
+ *   reach, importerMargin, importerFee  how far an importer's trucks reach, what it keeps, its fee;
+ *   tariff, freight, ban                duties, reefer freight, and how long a customs stop lasts;
+ *   capex, capexHome, lineHome          what a plant costs abroad and at home, and how fast a new line
+ *                                       goes in at home;
+ *   voyage                              how much a voyage takes out of the kimchi's freshness.
+ * 순한맛 makes shipping from home cheap and plants abroad dear; 불맛 and 아주 매운맛 the other way round.
+ */
 export const DIFFICULTY = [
   {
     name: '순한맛',
@@ -570,6 +583,18 @@ export const DIFFICULTY = [
     rate: -0.01,
     spy: 0.1,
     notes: ['시작 자본금 +50억', '연구 포인트 +30%', '경쟁사 성장 30% 느림', '악재보다 호재가 자주 와요'],
+    reach: 1.3,
+    importerMargin: 0.8,
+    importerFee: 0.5,
+    tariff: 0.5,
+    ban: 0.5,
+    capex: 1.5,
+    freight: 0.8,
+    capexHome: 0.8,
+    voyage: 0.55,
+    lineHome: 0.6,
+    strategy: '넓게 퍼뜨리기',
+    strategyLine: '관세와 운임이 싸고 통관도 짧게 막혀요. 본국 증설은 싸고 빨라요. 해외 공장은 1.5배 비싸요. 본국에서 만들어 보내며 나라 수를 늘려도 현지 공장을 짓는 것과 거의 같은 속도로 이겨요.',
   },
   {
     name: '보통맛',
@@ -584,6 +609,18 @@ export const DIFFICULTY = [
     rate: 0,
     spy: 0,
     notes: ['자본금 150억', '연구 포인트 기본', '경쟁사 기본', '호재와 악재가 반반'],
+    reach: 1,
+    importerMargin: 1,
+    importerFee: 1,
+    tariff: 1,
+    ban: 1,
+    capex: 1,
+    freight: 1,
+    capexHome: 1,
+    voyage: 1,
+    lineHome: 1,
+    strategy: '균형 잡기',
+    strategyLine: '수출로 시험하고, 잘 팔리는 큰 나라에 법인과 공장을 세워요. 큰 나라 현지 공장은 2~4년이면 운임과 관세로 본전을 뽑아요.',
   },
   {
     name: '불맛',
@@ -598,6 +635,18 @@ export const DIFFICULTY = [
     rate: 0.01,
     spy: -0.08,
     notes: ['시작 자본금 -30억', '연구 포인트 -20%', '경쟁사 성장 35% 빠름', '악재가 더 자주 와요'],
+    reach: 0.8,
+    importerMargin: 1.15,
+    importerFee: 1,
+    tariff: 1.6,
+    ban: 1.8,
+    capex: 0.75,
+    freight: 1.2,
+    capexHome: 1.15,
+    voyage: 1.15,
+    lineHome: 1.15,
+    strategy: '깊게 지키기',
+    strategyLine: '관세가 1.6배, 운임도 비싸고 통관이 길게 막혀요. 해외 공장은 25% 싸서 1~2년이면 운임과 관세로 본전을 뽑아요. 큰 나라는 현지 공장으로 지키는 쪽이 빨라요.',
   },
   {
     name: '아주 매운맛',
@@ -612,8 +661,28 @@ export const DIFFICULTY = [
     rate: 0.025,
     spy: -0.15,
     notes: ['4년 반 안에 세계 1위가 못 되면 해임', '시작 자본금 -60억', '연구 포인트 -40%', '경쟁사가 훨씬 빠르고 악재가 잦아요'],
+    reach: 0.75,
+    importerMargin: 1.2,
+    importerFee: 1.2,
+    tariff: 1.8,
+    ban: 2,
+    capex: 0.7,
+    freight: 1.3,
+    capexHome: 1.2,
+    voyage: 1.2,
+    lineHome: 1.2,
+    strategy: '깊고 빠르게',
+    strategyLine: '본국에서 보내기만 해서는 기한 안에 이기기 어려워요. 관세와 통관 중단이 가장 커요. 큰 시장에 법인과 현지 공장부터 세워요.',
   },
 ] as const;
+
+/**
+ * Shortages (supply.ts). A case opens when a market's smoothed fill drops under `open` while at least
+ * `minGap` kilos a day are missing, and closes after `okDays` days back above `closeAt`. `smooth` is the
+ * weight of each new day in the smoothing (about a week). Plants count as flat out at `flatOut` of
+ * their line.
+ */
+export const SHORT = { open: 0.85, closeAt: 0.97, okDays: 7, minGap: 150, smooth: 0.2, flatOut: 0.97, keepClosed: 12, maxFixes: 4 } as const;
 
 /** Good and bad news from outside: days between cards, and the first one. */
 export const EVENT = { first: 36, gapLow: 42, gapHigh: 78 } as const;

@@ -4,6 +4,11 @@
 //   greedy: takes every round of money offered and sells shares whenever it can, control be damned.
 //   trusting: hires the whole team, signs every draft, takes the first answer on every paper and opens
 //             each market a report brings, unless the report warns that the plants are full.
+// The sensible one can lean two ways (style), to see which way of growing each difficulty favours:
+//   wide:   sets up companies abroad like the sensible one but keeps making at home and shipping:
+//           a plant abroad only for a market of 2,500 tons a year;
+//   deep:   localises: its own company early in the thirty biggest markets, and a plant abroad from
+//           300 tons a year.
 // All of them pick up the coins on the map; all but the blind one spend the points on the skill tree.
 import { KIMCHIS } from '../src/data/kimchis';
 import { SKILL } from '../src/data/skills';
@@ -21,7 +26,7 @@ import { readyFactories, utilization } from '../src/sim/production';
 import { canLearn, skillOpen } from '../src/sim/skills';
 import { canSpy, spyTerms } from '../src/sim/spy';
 import { applyAction, keepGoing, stepDay } from '../src/sim/step';
-import type { ChannelId, Difficulty, Doc, GameState, KimchiId, Origin, ScenarioId } from '../src/sim/types';
+import type { ChannelId, CustomSetup, Difficulty, Doc, GameState, KimchiId, Origin, ScenarioId } from '../src/sim/types';
 
 export interface BotOptions {
   seed: number;
@@ -33,7 +38,20 @@ export interface BotOptions {
   difficulty?: Difficulty;
   origin?: Origin;
   scenario?: ScenarioId;
+  style?: 'wide' | 'deep';
+  custom?: CustomSetup;
 }
+
+/** How the sensible chief executive grows, by style: how well a report must fit before exporting,
+ *  how long an importer must sell (and how much) before a company of our own replaces it, and the
+ *  yearly volume worth a plant abroad. Deep sets up early only in the thirty biggest markets. */
+const GROWTH = {
+  plain: { fit: 0.5, margin: 300, branchDays: 80, branchRev: 0.08, plantKg: 900000 },
+  wide: { fit: 0.5, margin: 300, branchDays: 80, branchRev: 0.08, plantKg: 2500000 },
+  deep: { fit: 0.5, margin: 300, branchDays: 80, branchRev: 0.08, plantKg: 300000 },
+} as const;
+const growth = (o: BotOptions, rank: number) => (o.style === 'deep' && rank >= 30 ? GROWTH.plain : GROWTH[o.style ?? 'plain']);
+const rankOf = new Map<number, number>();
 
 /** What a sensible chief executive learns, most useful first. A skill waits its turn until what it needs is learnt. */
 const SKILL_ORDER = [
@@ -180,7 +198,13 @@ function hireTeam(s: GameState, stats: BotStats) {
 
 function signProposals(s: GameState, o: BotOptions, stats: BotStats) {
   for (const p of [...s.inbox]) {
-    const ok = p.cost <= Math.max(0, spendable(s)) * 0.5 && !(o.blind && (p.action.type === 'informant' || p.action.type === 'skill' || p.action.type === 'lineup'));
+    // A company or plant abroad that an executive proposes is signed only on the style's own terms.
+    const a = p.action;
+    const g = 'country' in a ? growth(o, rankOf.get(a.country) ?? 0) : GROWTH.plain;
+    const c = 'country' in a ? s.countries[a.country] : null;
+    const early = !!c && a.type === 'enter' && a.mode !== 'importer' && (s.day - c.modeDay <= g.branchDays || c.last.revenue <= g.branchRev);
+    const small = !!c && a.type === 'build' && a.kind === 'factory' && a.country !== s.startCountry && c.last.kg * 12 <= g.plantKg;
+    const ok = p.cost <= Math.max(0, spendable(s)) * 0.5 && !(o.blind && (a.type === 'informant' || a.type === 'skill' || a.type === 'lineup')) && !(o.style && (early || small));
     if (ok) {
       applyAction(s, { type: 'approve', id: p.id });
       stats.approved++;
@@ -267,7 +291,9 @@ function think(s: GameState, o: BotOptions, stats: BotStats) {
   const list = COUNTRIES.map((_, k) => k)
     .filter((k) => k !== s.startCountry)
     .sort((a, b) => COUNTRIES[b].pop * (0.2 + income(b) ** 2) - COUNTRIES[a].pop * (0.2 + income(a) ** 2));
-  for (const k of list) {
+  for (const [rank, k] of list.entries()) rankOf.set(k, rank);
+  for (const [rank, k] of list.entries()) {
+    const g = growth(o, rank);
     const c = s.countries[k];
     if (MARKETS[k].unstable) continue;
     if (c.mode === 'none') {
@@ -275,7 +301,7 @@ function think(s: GameState, o: BotOptions, stats: BotStats) {
         const best = KIMCHIS.map((p, i) => ({ id: p.id, v: c.intel?.est[i] ?? 0 }))
           .filter((x) => hasProduct(s, x.id))
           .sort((a, b) => b.v - a.v)[0];
-        if (!best || best.v < 0.5) continue;
+        if (!best || best.v < g.fit) continue;
         const was = c.lineup;
         const mode = c.mode;
         c.lineup = [best.id];
@@ -284,13 +310,13 @@ function think(s: GameState, o: BotOptions, stats: BotStats) {
         const margin = netPrice(s, k) - u.cogs - u.freight;
         c.lineup = was;
         c.mode = mode;
-        if (margin < 300) continue;
+        if (margin < g.margin) continue;
       }
       if (!tight && (blind ? s.day > 60 && s.totals.active < 16 && spendable(s) > 8 : !!c.intel && spendable(s) > 6) && canEnter(s, k, 'importer')) applyAction(s, { type: 'enter', country: k, mode: 'importer' });
       continue;
     }
     tuneLineup(s, k, blind);
-    if (!tight && c.mode === 'importer' && c.intel && s.day - c.modeDay > 80 && c.last.revenue > 0.08) {
+    if (!tight && c.mode === 'importer' && c.intel && s.day - c.modeDay > g.branchDays && c.last.revenue > g.branchRev) {
       const mode = income(k) < 0.45 ? 'jv' : 'branch';
       if (canEnter(s, k, mode) && funds(s, setupCost(s, k, mode) * 2)) applyAction(s, { type: 'enter', country: k, mode });
     }
@@ -304,7 +330,7 @@ function think(s: GameState, o: BotOptions, stats: BotStats) {
     const ad = Math.max(0.05, c.last.revenue * 0.07);
     if (Math.abs(c.ad - ad) > 0.1 * ad + 0.02) applyAction(s, { type: 'ad', country: k, amount: netOf(trailing(s, 3)) > -5 ? ad : ad * 0.3 });
     const yearly = c.last.kg * 12;
-    if (k !== s.startCountry && yearly > 900000 && canBuild(s, 'factory', k) && funds(s, siteCost(s, 'factory', k))) applyAction(s, { type: 'build', kind: 'factory', country: k });
+    if (k !== s.startCountry && yearly > growth(o, rankOf.get(k) ?? 0).plantKg && canBuild(s, 'factory', k) && funds(s, siteCost(s, 'factory', k))) applyAction(s, { type: 'build', kind: 'factory', country: k });
     if (k !== s.startCountry && canAcquire(s, k) && c.comp > 0.3 && spendable(s) > 800 + year.revenue * 0.2 && shareOf(s, k) < 0.5) applyAction(s, { type: 'acquire', country: k });
   }
 }
@@ -339,7 +365,7 @@ export interface BotResult {
 const emptyStats = (): BotStats => ({ maxDesk: 0, rounds: 0, listedDay: -1, agms: 0, earnings: 0, raids: 0, strikes: 0, incidents: 0, approved: 0, rejected: 0, hires: 0, skills: 0, spies: 0, caught: 0, cards: 0 });
 
 function run(o: BotOptions, maxDays: number, onYear?: (s: GameState) => void, onDay?: (s: GameState) => void): { s: GameState; stats: BotStats } {
-  const s = newGame({ name: '봇', startCountry: countryIndex.get(o.start ?? 'KOR')!, seed: o.seed, difficulty: o.difficulty, origin: o.origin, scenario: o.scenario });
+  const s = newGame({ name: '봇', startCountry: countryIndex.get(o.start ?? 'KOR')!, seed: o.seed, difficulty: o.difficulty, origin: o.origin, scenario: o.scenario, custom: o.custom });
   const every = o.thinkEvery ?? 5;
   const stats = emptyStats();
   while (s.status === 'playing' && s.day < maxDays) {

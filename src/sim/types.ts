@@ -76,6 +76,15 @@ export interface CountryState {
   banUntil: number;
   /** Share of demand filled yesterday. */
   fill: number;
+  /** The fill smoothed over about a week, and the kilos ordered yesterday that were not on the shelf
+   *  (supply.ts). Missing in games saved before shortages were followed. */
+  fillAvg?: number;
+  gap?: number;
+  /** When kimchi runs short, served right after the markets with a plant of their own, before the
+   *  other markets share what is left. */
+  priority?: boolean;
+  /** A market with a plant of its own also takes the other plants' leftovers when its plant runs short. */
+  topUp?: boolean;
   /** Cached daily so the UI and finance read the same numbers. */
   appeal: number;
   coverage: number;
@@ -184,8 +193,86 @@ export type MomentId =
 export type SiteKind = 'lab' | 'factory';
 export type MomentData = Record<string, number | string>;
 
+/** Where a shortage comes from (supply.ts): the plants cannot make enough, they could but the cold
+ *  store ran dry, or the kimchi exists and cannot reach the shelf. */
+export type ShortCause = 'capacity' | 'stock' | 'shipping';
+/** What the chief executive (or an executive) did about one. */
+export type FixKind = 'expand' | 'build' | 'plan' | 'target' | 'tier' | 'priority' | 'topUp';
+
+export interface ShortFix {
+  kind: FixKind;
+  /** What the shortage was put down to when this was done: a fix for another cause does little. */
+  cause: ShortCause;
+  day: number;
+  /** The shelf when it was done: smoothed fill and kilos a day missing. */
+  fill: number;
+  gap: number;
+  /** Day it starts to work: a new line or plant takes weeks. */
+  ready: number;
+}
+
+/** One market running short, from the first empty shelf to the day it is full again. */
+export interface Shortage {
+  id: number;
+  country: number;
+  /** The plant that supplies the market, or should: -1 when there is none. */
+  plant: number;
+  cause: ShortCause;
+  /** The first diagnosis, kept when the cause moves on (a plant expanded, now the stock is short). */
+  cause0: ShortCause;
+  /** What exactly: 'local', 'pool', 'strike', 'none', 'plan', 'target', 'ban', 'route' (supply.ts). */
+  why: string;
+  start: number;
+  /** Smoothed share of orders on the shelf: when it opened, at its worst, and now. */
+  fill0: number;
+  worst: number;
+  fill: number;
+  /** Kilos a day missing (smoothed), and all kilos missed since it opened. */
+  gap: number;
+  lost: number;
+  /** What was done about it, oldest first. */
+  fixes: ShortFix[];
+  /** Days in a row the shelf has been full again; a week of that closes it. */
+  okDays: number;
+  /** Day it closed, -1 while open. */
+  closed: number;
+}
+
+/** A routine draft an executive signed alone, inside the budget the chief executive gave. */
+export interface DelegatedItem {
+  day: number;
+  role: ExecRole;
+  title: string;
+  cost: number;
+}
+
+/** What the chief executive leaves to each executive (delegate.ts). */
+export interface DelegationState {
+  /** Monthly budget per executive in 억; a seat that is not here signs nothing alone. */
+  budget: Partial<Record<ExecRole, number>>;
+  /** Spent on routine drafts so far this month. */
+  spent: Partial<Record<ExecRole, number>>;
+  /** Signed alone, newest last. */
+  log: DelegatedItem[];
+}
+
+/** Settings chosen one by one instead of the presets of the difficulty (setup's 세부 설정). */
+export interface CustomSetup {
+  /** Start-up money, 억. */
+  cash: number;
+  /** Named competitors in the game, 1..5. */
+  rivals: number;
+  /** How fast they grow, against 보통맛. */
+  pace: number;
+  /** Chance a card from outside is bad news. */
+  bad: number;
+}
+
 export type FeedEvent =
   | { t: 'news'; item: NewsItem }
+  | { t: 'shortage'; id: number; opened: boolean }
+  | { t: 'delegated'; role: ExecRole; title: string; cost: number }
+  | { t: 'review'; kind: SiteKind; country: number; title: string; lines: string[]; good: boolean }
   | { t: 'moment'; id: MomentId; country?: number; project?: string; data?: MomentData }
   | { t: 'toast'; text: string; tone: 'good' | 'bad' | 'info' }
   | { t: 'entered'; country: number }
@@ -259,6 +346,9 @@ export interface Site {
   /** Kilos made today, and the smoothed kilos shipped a day. */
   made: number;
   flow: number;
+  /** Kilos asked of the plant today, the ones it could not fill included: what the shortages are
+   *  judged by, since the smoothed flow lags a sudden rush. Missing in older saves. */
+  asked?: number;
 }
 
 /** One month of the income statement and the cash flow statement. */
@@ -697,6 +787,14 @@ export interface GameState {
   rivals: Rival[];
   /** Where we stand among the kimchi makers by sales. Missing in games saved before the race existed. */
   race?: RaceState;
+  /** Shelves that ran short and what came of them (supply.ts). Missing in older saves. */
+  shortages?: Shortage[];
+  /** Routine drafts the executives may sign alone (delegate.ts). Missing: none may. */
+  delegation?: DelegationState;
+  /** Settings picked one by one at founding (세부 설정); missing when the difficulty's own were used. */
+  custom?: CustomSetup;
+  /** New plants and laboratories being watched for a month after they open, to say what they did. */
+  reviews?: SiteReview[];
 
   /** Cost of a reefer container, 1 is normal. */
   freightIndex: number;
@@ -780,4 +878,19 @@ export type GameAction =
   | { type: 'buyRival'; rival: number }
   | { type: 'approve'; id: number }
   | { type: 'reject'; id: number }
-  | { type: 'answer'; id: number; choice: number };
+  | { type: 'answer'; id: number; choice: number }
+  | { type: 'priority'; country: number; on: boolean }
+  | { type: 'topUp'; country: number; on: boolean }
+  | { type: 'delegate'; role: ExecRole; budget: number };
+
+/** A plant or laboratory just opened: the numbers it is judged against a month later. */
+export interface SiteReview {
+  kind: SiteKind;
+  country: number;
+  day: number;
+  /** Shelf fill of the markets it serves, and freight and tariffs a month on them, when it opened. */
+  fill: number;
+  shipping: number;
+  /** Research points a month from laboratories when it opened. */
+  rp: number;
+}

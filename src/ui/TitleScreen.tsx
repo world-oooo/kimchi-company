@@ -6,7 +6,7 @@ import { Icon } from './Icon';
 import { BACKUP_EVERY, type ShelfEntry } from '../game/saves';
 import { launchVars, useExit } from './motion';
 import { SettingsPanel } from './SettingsPanel';
-import { asset } from './util';
+import { asset, randomName } from './util';
 import { grouped } from '../data/korean';
 import { useDialogFocus } from './focus';
 import { PHONE_QUERY, useMedia } from '../game/phone';
@@ -125,6 +125,7 @@ function Records({ onClose, leaving }: { onClose: () => void; leaving: boolean }
                       {DIFFICULTY[g.difficulty]?.name}
                       {g.scenario !== 'classic' && ` · ${SCENARIO[g.scenario]?.name ?? ''}`}
                       {g.daily && ' · 오늘의 도전'}
+                      {g.custom && ' · 세부 설정'}
                     </td>
                     <td>{dateText(g.at)}</td>
                   </tr>
@@ -249,10 +250,10 @@ function NewOverSaved({ onClose, leaving, onYes, what }: { onClose: () => void; 
 
 export function TitleScreen() {
   const s = useStore();
-  const [want, setWant] = useState<null | 'records' | 'settings' | 'shelf' | 'confirm' | 'confirm-daily'>(null);
+  const [want, setWant] = useState<null | 'records' | 'settings' | 'shelf' | 'confirm' | 'confirm-daily' | 'confirm-quick'>(null);
   // The sheet grows out of the menu item that opened it, and shrinks back into it.
   const [sheet, leaving] = useExit(want, 300);
-  const open = (which: 'records' | 'settings' | 'shelf' | 'confirm' | 'confirm-daily') => {
+  const open = (which: 'records' | 'settings' | 'shelf' | 'confirm' | 'confirm-daily' | 'confirm-quick') => {
     store.markLaunch();
     store.clearNotice();
     setWant(which);
@@ -296,6 +297,10 @@ export function TitleScreen() {
           <button className={`menu-item ${saved ? '' : 'strong'}`} onClick={() => (saved && !phone ? open('confirm') : store.newGameFlow())}>
             회사 세우기
           </button>
+          <button className="menu-item" aria-busy={s.busy} disabled={s.busy} onClick={() => (saved && !phone ? open('confirm-quick') : void store.quickStart(randomName()))} title="이름은 추천으로, 난이도는 보통맛, 창업 질문은 첫 답으로 정하고 바로 시작해요">
+            바로 시작
+            <small>보통맛 · 기본 설정 · 차근차근 배우기</small>
+          </button>
           {!phone && (
             <button className="menu-item" onClick={() => (saved ? open('confirm-daily') : store.dailyFlow())} title="오늘 하루 모두가 같은 세계, 같은 창업자, 같은 출발 조건으로 시작해요">
               오늘의 도전
@@ -324,6 +329,7 @@ export function TitleScreen() {
       {sheet === 'shelf' && <Shelf leaving={leaving} onClose={() => setWant(null)} />}
       {sheet === 'confirm' && <NewOverSaved what="새 회사를 세울까요?" onYes={() => store.newGameFlow()} leaving={leaving} onClose={() => setWant(null)} />}
       {sheet === 'confirm-daily' && <NewOverSaved what="오늘의 도전을 시작할까요?" onYes={() => store.dailyFlow()} leaving={leaving} onClose={() => setWant(null)} />}
+      {sheet === 'confirm-quick' && <NewOverSaved what="기본 설정으로 바로 시작할까요?" onYes={() => void store.quickStart(randomName())} leaving={leaving} onClose={() => setWant(null)} />}
     </div>
   );
 }

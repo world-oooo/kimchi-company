@@ -83,6 +83,17 @@ export function SettingsPanel({ onClose, inGame, leaving, inert }: { onClose: ()
             <small>처음 하는 분께 필요한 순간마다 짧게 알려 드려요.</small>
           </span>
         </label>
+        <Choice
+          label="나라 카드를 보는 동안"
+          sub="빠른 속도에서도 카드 속 버튼을 차분히 누르게 시간을 늦추거나 멈춰요. 누르고 있는 동안은 언제나 멈춰요."
+          value={s.sheetTime}
+          options={[
+            { v: 'run', label: '그대로' },
+            { v: 'slow', label: '1배속' },
+            { v: 'pause', label: '멈춤' },
+          ]}
+          onPick={(sheetTime) => s.updateSettings({ sheetTime })}
+        />
         {/* The screen size and the notification choices are for computer screens; a phone keeps its settings as they were. */}
         {!phone && (
           <>
@@ -109,7 +120,17 @@ export function SettingsPanel({ onClose, inGame, leaving, inert }: { onClose: ()
           </>
         )}
         <p className="keys">
-          마우스 휠로 확대, 끌어서 이동. <kbd>스페이스</kbd> 일시정지 <kbd>1</kbd>
+          마우스 휠로 확대, 끌어서 이동.{' '}
+          {!phone && (
+            <>
+              <kbd>W</kbd>
+              <kbd>A</kbd>
+              <kbd>S</kbd>
+              <kbd>D</kbd> 또는 방향키로 지도 이동(<kbd>Shift</kbd> 빠르게) <kbd>+</kbd>
+              <kbd>-</kbd> 확대·축소{' '}
+            </>
+          )}
+          <kbd>스페이스</kbd> 일시정지 <kbd>1</kbd>
           <kbd>2</kbd>
           <kbd>3</kbd> 속도 <kbd>H</kbd> 동전 전체 수확 <kbd>K</kbd> 스킬 트리 <kbd>E</kbd> 본사 경영실 {!phone && (
             <>

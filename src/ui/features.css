@@ -671,6 +671,15 @@
   flex: 1 1 16em;
   margin: 0;
 }
+.expand-lines {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.4);
+}
+.expand-lines > span {
+  font-size: 0.9em;
+  color: var(--bone-2);
+}
 .ms-fit {
   width: 100%;
   margin-top: 6px;

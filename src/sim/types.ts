@@ -849,8 +849,8 @@ export type GameAction =
   | { type: 'ad'; country: number; amount: number }
   | { type: 'campaign'; id: CampaignId }
   | { type: 'build'; kind: SiteKind; country: number }
-  | { type: 'expand'; country: number }
-  | { type: 'expandAll'; countries: number[] }
+  | { type: 'expand'; country: number; lines?: number }
+  | { type: 'expandAll'; countries: number[]; lines?: number }
   | { type: 'output'; country: number; plan: 'auto' | number }
   | { type: 'target'; days: number }
   | { type: 'contract'; share: number }

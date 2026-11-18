@@ -403,8 +403,10 @@ export function setAd(s: GameState, k: number, amount: number): boolean {
 export const capexPerTon = (s: GameState, k: number) => (SITES.capexLow + (SITES.capexHigh - SITES.capexLow) * income(k)) * relief(s, 'ops', EXEC_EFFECT.capex) * (s.done.smart ? 0.9 : 1) * (k === s.startCountry ? DIFFICULTY[s.difficulty].capexHome : DIFFICULTY[s.difficulty].capex);
 /** Days to pour the concrete. A standard design goes up faster. */
 export const buildDays = (s: GameState, kind: SiteKind) => (kind === 'lab' ? SITES.labDays : Math.round(SITES.factoryDays * (s.done.smart ? 0.7 : 1)));
-/** Days to put in a new line. At home it goes as fast as the difficulty's permits allow (DIFFICULTY.lineHome). */
-export const expandDays = (s: GameState, k = -1) => Math.round(SITES.expandDays * (s.done.smart ? 0.7 : 1) * (k === s.startCountry ? DIFFICULTY[s.difficulty].lineHome : 1));
+/** Days to put in new lines. At home it goes as fast as the difficulty's permits allow (DIFFICULTY.lineHome);
+ *  every line past the first makes the job SITES.lineDays longer. */
+export const expandDays = (s: GameState, k = -1, lines = 1) =>
+  Math.round(SITES.expandDays * (s.done.smart ? 0.7 : 1) * (k === s.startCountry ? DIFFICULTY[s.difficulty].lineHome : 1) * (1 + SITES.lineDays * (lines - 1)));
 export const hasSite = (s: GameState, kind: SiteKind, k: number) => s.sites.some((x) => x.kind === kind && x.country === k);
 
 export function siteCost(s: GameState, kind: SiteKind, k: number): number {
@@ -427,33 +429,35 @@ export function build(s: GameState, kind: SiteKind, k: number): boolean {
 }
 
 export const expandStep = (s: GameState, k: number) => Math.max(SITES.factoryStep, Math.round((s.sites.find((x) => x.kind === 'factory' && x.country === k)?.cap ?? 0) * 0.5));
-export const expandCost = (s: GameState, k: number) => capexPerTon(s, k) * expandStep(s, k);
+/** One job may put in 1 to SITES.maxLines lines at once, each of them expandStep tons. */
+export const expandCost = (s: GameState, k: number, lines = 1) => capexPerTon(s, k) * expandStep(s, k) * lines;
 
-export function canExpand(s: GameState, k: number): boolean {
+export function canExpand(s: GameState, k: number, lines = 1): boolean {
   const site = s.sites.find((x) => x.kind === 'factory' && x.country === k);
-  return !!site && site.readyOn <= s.day && !site.adding && expandCost(s, k) <= s.cash && s.status === 'playing';
+  const fits = Number.isInteger(lines) && lines >= 1 && lines <= SITES.maxLines;
+  return fits && !!site && site.readyOn <= s.day && !site.adding && expandCost(s, k, lines) <= s.cash && s.status === 'playing';
 }
 
-export function expand(s: GameState, k: number): boolean {
-  if (!canExpand(s, k)) return false;
+export function expand(s: GameState, k: number, lines = 1): boolean {
+  if (!canExpand(s, k, lines)) return false;
   const site = s.sites.find((x) => x.kind === 'factory' && x.country === k)!;
-  const cost = expandCost(s, k);
+  const cost = expandCost(s, k, lines);
   invest(s, cost);
-  site.adding = expandStep(s, k);
-  site.addOn = s.day + expandDays(s, k);
+  site.adding = expandStep(s, k) * lines;
+  site.addOn = s.day + expandDays(s, k, lines);
   site.value += cost;
-  pushNews(s, `${s.name}, ${COUNTRIES[k].name} 공장 증설 착수`, 0, k);
+  pushNews(s, `${s.name}, ${COUNTRIES[k].name} 공장 ${lines > 1 ? `라인 ${lines}개 ` : ''}증설 착수`, 0, k);
   return true;
 }
 
-/** "한번에 증설": every plant that can take a new line now, busiest first, as many as the cash covers. */
-export function expandPlan(s: GameState): number[] {
+/** "한번에 증설": every plant that can take `lines` new lines now, busiest first, as many as the cash covers. */
+export function expandPlan(s: GameState, lines = 1): number[] {
   if (s.status !== 'playing') return [];
   let left = s.cash;
   const plan: number[] = [];
   const plants = s.sites.filter((x) => x.kind === 'factory' && x.readyOn <= s.day && !x.adding).sort((a, b) => b.flow / b.cap - a.flow / a.cap);
   for (const site of plants) {
-    const cost = expandCost(s, site.country);
+    const cost = expandCost(s, site.country, lines);
     if (cost > left) continue;
     plan.push(site.country);
     left -= cost;

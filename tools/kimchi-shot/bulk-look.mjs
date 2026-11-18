@@ -1,6 +1,7 @@
-// Pictures and checks of doing at once what took many presses: 한번에 증설 in the production office (every
-// plant that can take a new line, busiest first, as far as the cash goes), and 좋아하는 김치로 한번에 바꾸기
-// on the market card and in the informant's report. The same at phone width. Fails on any page error or check.
+// Pictures and checks of doing at once what took many presses: in the production office, several lines in
+// one plant and 한번에 증설 (every plant that can take a job, busiest first, as far as the cash goes), and
+// 좋아하는 김치로 한번에 바꾸기 on the market card and in the informant's report. The same at phone width.
+// Fails on any page error or check.
 //   node bulk-look.mjs [outdir]     against the dev server (npm run dev)
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -83,7 +84,7 @@ const believe = (page, iso, scores) =>
 
 const lineupOf = (page, iso) => page.evaluate((iso) => window.store.game.countries[window.countryIndex.get(iso)].lineup, iso);
 
-// 1. The production office: a new line in every plant at once.
+// 1. The production office: several lines in one plant, and a job in every plant at once.
 {
   const page = await game();
   await page.evaluate(() => window.store.openOffice('ops'));
@@ -92,9 +93,10 @@ const lineupOf = (page, iso) => page.evaluate((iso) => window.store.game.countri
   await bulk.scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
   await shot(page, '01-ops-bulk');
-  const button = bulk.locator('button');
+  const button = bulk.locator('button.short-fix');
   const label = await button.textContent();
   check('The production office offers all three plants at once', label.includes('공장 3곳 한번에 증설'), label);
+  check('A press puts in one line to begin with', (await bulk.locator('.expand-lines button.on').textContent()) === '1개');
   // Without the money the button says so and stays shut.
   const cash = await page.evaluate(() => {
     const g = window.store.game;
@@ -110,19 +112,44 @@ const lineupOf = (page, iso) => page.evaluate((iso) => window.store.game.countri
     window.store.notify();
   }, cash);
   await page.waitForTimeout(200);
+  // Two lines a press: each plant's own button and the bulk button grow with it.
+  await bulk.locator('.expand-lines button', { hasText: '2개' }).click();
+  await page.waitForTimeout(300);
+  const own = page.locator('.tbl.big tbody tr', { hasText: '본사' }).locator('button.btn');
+  const ownLabel = await own.textContent();
+  check('With two lines the home plant offers +10t', ownLabel.includes('+10t'), ownLabel);
+  const two = await button.textContent();
+  check('With two lines the bulk button puts two in each plant', two.includes('+30t') && two.includes('60일'), two);
+  await shot(page, '01b-ops-two-lines');
+  await own.click();
+  await page.waitForTimeout(400);
+  const home = await page.evaluate(() => {
+    const g = window.store.game;
+    const site = g.sites.find((x) => x.kind === 'factory' && x.country === g.startCountry);
+    return { adding: site.adding, days: site.addOn - g.day };
+  });
+  check('The home plant takes two lines in one job of 60 days', home.adding === 10 && home.days === 60, JSON.stringify(home));
+  const rest = await button.textContent();
+  check('The bulk button then covers the other two', rest.includes('공장 2곳 한번에 증설') && rest.includes('+20t'), rest);
   await button.click();
   await page.waitForTimeout(500);
   const st = await page.evaluate(() => {
     const g = window.store.game;
-    return { adding: g.sites.filter((x) => x.kind === 'factory' && x.adding).length, toasts: window.store.toasts.map((t) => t.text) };
+    return { adding: g.sites.filter((x) => x.kind === 'factory').map((x) => x.adding ?? 0), toasts: window.store.toasts.map((t) => t.text) };
   });
-  check('One press starts a line in all three', st.adding === 3, JSON.stringify(st));
-  check('A toast says what was started', st.toasts.some((t) => t.includes('공장 3곳 증설 착수')), st.toasts.join(' | '));
+  check('One press starts two lines in both', st.adding.length === 3 && st.adding.every((a) => a === 10), JSON.stringify(st));
+  check('A toast says what was started', st.toasts.some((t) => t.includes('공장 2곳 증설 착수, 라인 2개씩') && t.includes('60일 뒤 하루 +20톤')), st.toasts.join(' | '));
   const rows = await page.locator('.tbl.big tbody tr', { hasText: '증설 중' }).count();
-  check('Every plant row shows its line going in', rows === 3, String(rows));
+  check('Every plant row shows its lines going in', rows === 3, String(rows));
   const after = await button.textContent();
   check('Then nothing is left to start', (await button.isDisabled()) && after.includes('증설 중이거나 공사 중'), after);
   await shot(page, '02-ops-bulk-done');
+  // The choice is still there when the office is opened again.
+  await page.evaluate(() => window.store.setPanel(null));
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.store.openOffice('ops'));
+  await page.locator('.expand-lines').waitFor({ timeout: 10000 });
+  check('The office remembers two lines', (await page.locator('.expand-lines button.on').textContent()) === '2개');
   await page.close();
 }
 
@@ -171,7 +198,7 @@ const lineupOf = (page, iso) => page.evaluate((iso) => window.store.game.countri
 {
   const page = await game(390, 844);
   await page.evaluate(() => window.store.openOffice('ops'));
-  const bulk = page.locator('.bulk-expand button');
+  const bulk = page.locator('.bulk-expand button.short-fix');
   await bulk.waitFor({ timeout: 10000 });
   await bulk.scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
@@ -181,6 +208,7 @@ const lineupOf = (page, iso) => page.evaluate((iso) => window.store.game.countri
     return !!box && box.x >= 0 && box.x + box.width <= 390 + 0.5;
   };
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check('Phone: the line choice fits', await fits(page.locator('.expand-lines')));
   check('Phone: the bulk button fits', await fits(bulk));
   check('Phone: the office does not scroll sideways', (await wide()) <= 0, String(await wide()));
   await believe(page, 'USA', { baechu: 0.3, kkakdugi: 0.8, baek: 0.6 });

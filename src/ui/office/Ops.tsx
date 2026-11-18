@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { COUNTRIES } from '../../data/world';
 import { useStore } from '../../game/store';
-import { RAW, STORE } from '../../sim/constants';
+import { RAW, SITES, STORE } from '../../sim/constants';
 import { nearestFactory } from '../../sim/market';
 import { materialIndex, seasonal, stockDays, stockKg, storeLife, utilization } from '../../sim/production';
 import { canBuild, canExpand, expandCost, expandDays, expandPlan, expandStep, siteCost } from '../../sim/ops';
@@ -22,7 +22,7 @@ const PLANS: { v: 'auto' | number; label: string }[] = [
 ];
 const MONTHS = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
 
-function Plant({ site, game, picked, serves }: { site: Site; game: GameState; picked: boolean; serves: number }) {
+function Plant({ site, game, picked, serves, lines }: { site: Site; game: GameState; picked: boolean; serves: number; lines: number }) {
   const s = useStore();
   const ready = site.readyOn <= game.day;
   const u = utilization(site);
@@ -58,8 +58,8 @@ function Plant({ site, game, picked, serves }: { site: Site; game: GameState; pi
             +{site.adding}t 증설 중 {site.addOn! - game.day}일
           </small>
         ) : (
-          <button className="btn ghost small" disabled={!canExpand(game, site.country)} onClick={() => s.dispatch({ type: 'expand', country: site.country })}>
-            +{expandStep(game, site.country)}t {eok(expandCost(game, site.country))}
+          <button className="btn ghost small" disabled={!canExpand(game, site.country, lines)} title={`라인 ${lines}개 · ${expandDays(game, site.country, lines)}일`} onClick={() => s.dispatch({ type: 'expand', country: site.country, lines })}>
+            +{expandStep(game, site.country) * lines}t {eok(expandCost(game, site.country, lines))}
           </button>
         )}
       </td>
@@ -144,38 +144,65 @@ function CabbageYear({ game }: { game: GameState }) {
   );
 }
 
-/** 한번에 증설: a new line in every plant that can take one, busiest first, as far as the cash goes. */
-function BulkExpand({ game }: { game: GameState }) {
+/** Lines a press puts into a plant, remembered while the game is open. */
+let lastLines = 1;
+/** How much longer a job of `n` lines takes than a job of one. */
+const longer = (n: number) => +(1 + SITES.lineDays * (n - 1)).toFixed(2);
+
+/** Over the plants: how many lines a press puts into one plant at once, and 한번에 증설, a job in every
+ *  plant that can take one, busiest first, as far as the cash goes. */
+function ExpandBar({ game, many, lines, setLines }: { game: GameState; many: boolean; lines: number; setLines: (n: number) => void }) {
   const s = useStore();
   const free = game.sites.filter((x) => x.kind === 'factory' && x.readyOn <= game.day && !x.adding).length;
-  const plan = expandPlan(game);
-  const cost = plan.reduce((a, k) => a + expandCost(game, k), 0);
-  const tons = plan.reduce((a, k) => a + expandStep(game, k), 0);
-  const days = plan.length ? Math.max(...plan.map((k) => expandDays(game, k))) : 0;
+  const plan = expandPlan(game, lines);
+  const cost = plan.reduce((a, k) => a + expandCost(game, k, lines), 0);
+  const tons = plan.reduce((a, k) => a + expandStep(game, k) * lines, 0);
+  const days = plan.length ? Math.max(...plan.map((k) => expandDays(game, k, lines))) : 0;
   const names = plan.map((k) => COUNTRIES[k].name);
+  const counts = Array.from({ length: SITES.maxLines }, (_, i) => i + 1);
+  const note = [
+    many && plan.length ? `${names.slice(0, 3).join(', ')}${plan.length > 3 ? ` 외 ${plan.length - 3}곳` : ''}에 라인을 ${lines > 1 ? `${lines}개씩 ` : ''}한꺼번에 놓아요.` : '',
+    many ? '가동률이 높은 공장부터 가진 돈만큼 골라요.' : '',
+    many && plan.length > 0 && free > plan.length ? `돈이 모자라 ${free - plan.length}곳은 빼요.` : '',
+    `라인을 여러 개 놓으면 한 번에 그만큼 커지고, 공사는 ${counts.slice(1).map((n) => `${n}개 ${longer(n)}배`).join(', ')}로 길어져요.`,
+  ].filter(Boolean);
   return (
     <div className="bulk-expand">
-      <button
-        className="short-fix"
-        disabled={!plan.length}
-        title={names.join(', ')}
-        onClick={() => {
-          if (s.dispatch({ type: 'expandAll', countries: plan })) s.toast(`공장 ${plan.length}곳 증설 착수. ${days}일 뒤 하루 +${tons}톤`, 'good');
-        }}
-      >
-        <b>{plan.length ? `공장 ${plan.length}곳 한번에 증설` : '한번에 증설'}</b>
-        <small>{plan.length ? `하루 +${tons}t · ${eok(cost)} · ${days}일` : free ? '돈이 모자라요' : '모든 공장이 증설 중이거나 공사 중이에요'}</small>
-      </button>
-      <p className="dim">
-        {plan.length ? `${names.slice(0, 3).join(', ')}${plan.length > 3 ? ` 외 ${plan.length - 3}곳` : ''}에 라인을 한꺼번에 놓아요. ` : ''}
-        가동률이 높은 공장부터 가진 돈만큼 골라요.{free > plan.length && plan.length > 0 && ` 돈이 모자라 ${free - plan.length}곳은 빼요.`}
-      </p>
+      <div className="expand-lines">
+        <span>한 번에 놓을 라인</span>
+        <div className="seg mini" role="group" aria-label="한 번에 놓을 라인">
+          {counts.map((n) => (
+            <button key={n} className={lines === n ? 'on' : ''} onClick={() => setLines(n)}>
+              {n}개
+            </button>
+          ))}
+        </div>
+      </div>
+      {many && (
+        <button
+          className="short-fix"
+          disabled={!plan.length}
+          title={names.join(', ')}
+          onClick={() => {
+            if (s.dispatch({ type: 'expandAll', countries: plan, lines })) s.toast(`공장 ${plan.length}곳 증설 착수${lines > 1 ? `, 라인 ${lines}개씩` : ''}. ${days}일 뒤 하루 +${tons}톤`, 'good');
+          }}
+        >
+          <b>{plan.length ? `공장 ${plan.length}곳 한번에 증설` : '한번에 증설'}</b>
+          <small>{plan.length ? `하루 +${tons}t · ${eok(cost)} · ${days}일` : free ? '돈이 모자라요' : '모든 공장이 증설 중이거나 공사 중이에요'}</small>
+        </button>
+      )}
+      <p className="dim">{note.join(' ')}</p>
     </div>
   );
 }
 
 export function Ops({ game }: { game: GameState }) {
   const s = useStore();
+  const [lines, pickLines] = useState(lastLines);
+  const setLines = (n: number) => {
+    lastLines = n;
+    pickLines(n);
+  };
   const factories = game.sites.filter((x) => x.kind === 'factory');
   const ready = factories.filter((x) => x.readyOn <= game.day);
   const cap = ready.reduce((a, x) => a + x.cap, 0);
@@ -207,7 +234,7 @@ export function Ops({ game }: { game: GameState }) {
       <Shortages game={game} />
       <section className="box full">
         <h3>공장 {factories.length}곳</h3>
-        {factories.length > 1 && <BulkExpand game={game} />}
+        {factories.length > 0 && <ExpandBar game={game} many={factories.length > 1} lines={lines} setLines={setLines} />}
         <table className="tbl big">
           <thead>
             <tr>
@@ -223,7 +250,7 @@ export function Ops({ game }: { game: GameState }) {
           </thead>
           <tbody>
             {factories.map((f) => (
-              <Plant key={f.country} site={f} game={game} picked={s.opsFocus?.plant === f.country} serves={serves.get(f.country) ?? 0} />
+              <Plant key={f.country} site={f} game={game} picked={s.opsFocus?.plant === f.country} serves={serves.get(f.country) ?? 0} lines={lines} />
             ))}
           </tbody>
         </table>

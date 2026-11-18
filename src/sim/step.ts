@@ -145,9 +145,9 @@ function act(s: GameState, a: GameAction): boolean {
     case 'build':
       return build(s, a.kind, a.country);
     case 'expand':
-      return expand(s, a.country);
+      return expand(s, a.country, a.lines);
     case 'expandAll':
-      return a.countries.map((k) => expand(s, k)).some(Boolean);
+      return a.countries.map((k) => expand(s, k, a.lines)).some(Boolean);
     case 'output':
       return setOutput(s, a.country, a.plan);
     case 'target':

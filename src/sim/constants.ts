@@ -157,6 +157,9 @@ export const SITES = {
   capexHigh: 10.5,
   factoryDays: 108,
   expandDays: 48,
+  /** Lines one expansion may put in at once, and how much longer the job gets for every line past the first. */
+  maxLines: 3,
+  lineDays: 0.25,
   /** Monthly upkeep as a share of book value, and months of straight-line depreciation. */
   upkeep: 0.004,
   lifeMonths: 180,

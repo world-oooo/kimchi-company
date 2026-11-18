@@ -1,13 +1,14 @@
-// Doing at once what took many presses: a new line in every plant (한번에 증설), and a market's shelf
-// turned to the kimchi it likes (좋아하는 김치로 한번에 바꾸기).
+// Doing at once what took many presses: several lines in one plant, a new job in every plant (한번에
+// 증설), and a market's shelf turned to the kimchi it likes (좋아하는 김치로 한번에 바꾸기).
 import { describe, expect, it } from 'vitest';
 import { KIMCHIS } from '../src/data/kimchis';
 import { countryIndex } from '../src/data/world';
+import { SITES } from '../src/sim/constants';
 import { checkBooks } from '../src/sim/finance';
 import { newGame } from '../src/sim/init';
 import { refreshMarket } from '../src/sim/market';
-import { expandCost, expandPlan, likedLineup, lineupFee, lineupSwap, makeSite } from '../src/sim/ops';
-import { applyAction } from '../src/sim/step';
+import { expandCost, expandDays, expandPlan, expandStep, likedLineup, lineupFee, lineupSwap, makeSite } from '../src/sim/ops';
+import { applyAction, stepDay } from '../src/sim/step';
 import type { GameState, KimchiId } from '../src/sim/types';
 
 const id = (iso: string) => countryIndex.get(iso)!;
@@ -50,6 +51,72 @@ const selling = (s: GameState, k: number, lineup: KimchiId[], made: KimchiId[]) 
   s.countries[k].lineup = [...lineup];
   refreshMarket(s, k);
 };
+
+describe('한 공장에 라인 여러 개', () => {
+  it('puts several lines into one plant in one job, for the price of all of them, a little longer', () => {
+    const s = start();
+    const site = plant(s, KOR, 1);
+    fund(s, 1000);
+    const cap = site.cap;
+    const step = expandStep(s, KOR);
+    const one = expandCost(s, KOR);
+    expect(expandCost(s, KOR, 3)).toBeCloseTo(3 * one, 9);
+    expect(expandDays(s, KOR, 3)).toBe(Math.round(expandDays(s, KOR) * (1 + 2 * SITES.lineDays)));
+    // Faster than three jobs one after another, slower than one.
+    expect(expandDays(s, KOR, 3)).toBeGreaterThan(expandDays(s, KOR, 2));
+    expect(expandDays(s, KOR, 2)).toBeGreaterThan(expandDays(s, KOR));
+    expect(expandDays(s, KOR, 3)).toBeLessThan(2 * expandDays(s, KOR));
+    const cash = s.cash;
+    expect(applyAction(s, { type: 'expand', country: KOR, lines: 3 })).toBe(true);
+    expect(site.adding).toBe(3 * step);
+    expect(site.addOn! - s.day).toBe(expandDays(s, KOR, 3));
+    expect(s.cash).toBeCloseTo(cash - 3 * one, 9);
+    expect(checkBooks(s)).toBeLessThan(1e-6);
+    // One job at a time: the plant takes no more until these lines are in.
+    expect(applyAction(s, { type: 'expand', country: KOR })).toBe(false);
+    const done = site.addOn!;
+    while (s.day < done && s.status === 'playing') {
+      stepDay(s);
+      s.feed.length = 0;
+      s.reportQueue.length = 0;
+    }
+    expect(site.cap).toBe(cap + 3 * step);
+    expect(site.adding).toBeUndefined();
+  });
+
+  it('refuses no lines, more than the most, part of a line, or more than the cash covers', () => {
+    const s = start();
+    plant(s, KOR, 1);
+    for (const lines of [0, SITES.maxLines + 1, 1.5, Number.NaN]) expect(applyAction(s, { type: 'expand', country: KOR, lines })).toBe(false);
+    fund(s, expandCost(s, KOR, 2) + 0.1 - s.cash);
+    expect(applyAction(s, { type: 'expand', country: KOR, lines: 3 })).toBe(false);
+    expect(applyAction(s, { type: 'expand', country: KOR, lines: 2 })).toBe(true);
+  });
+
+  it('a draft or a save from before lines existed still puts in one line', () => {
+    const s = start();
+    const site = plant(s, KOR, 1);
+    fund(s, 1000);
+    expect(applyAction(s, { type: 'expand', country: KOR })).toBe(true);
+    expect(site.adding).toBe(expandStep(s, KOR));
+    expect(site.addOn! - s.day).toBe(expandDays(s, KOR));
+  });
+
+  it('한번에 증설 gives every plant the same number of lines, priced at that many', () => {
+    const s = start();
+    plant(s, KOR, 1.2);
+    plant(s, USA, 0.9);
+    plant(s, DEU, 0.3);
+    // Two lines for the two busiest; the third plant's two lines are more than is left.
+    fund(s, expandCost(s, KOR, 2) + expandCost(s, USA, 2) + expandCost(s, DEU) - s.cash);
+    expect(expandPlan(s)).toEqual([KOR, USA, DEU]);
+    expect(expandPlan(s, 2)).toEqual([KOR, USA]);
+    expect(applyAction(s, { type: 'expandAll', countries: expandPlan(s, 2), lines: 2 })).toBe(true);
+    for (const k of [KOR, USA]) expect(s.sites.find((x) => x.country === k)!.adding).toBe(2 * expandStep(s, k));
+    expect(s.sites.find((x) => x.country === DEU)!.adding).toBeUndefined();
+    expect(checkBooks(s)).toBeLessThan(1e-6);
+  });
+});
 
 describe('한번에 증설', () => {
   it('puts a line in every plant that can take one, busiest first, as far as the cash goes', () => {

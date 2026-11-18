@@ -38,6 +38,8 @@ function ceoOnly(a: GameAction): string | null {
       return '세계 캠페인은 큰 계약이라 대표가 정해요';
     case 'regionalHq':
       return '지역본부 설치는 대표가 정해요';
+    case 'regionDeal':
+      return '권역 총판은 여러 나라를 한 번에 여는 큰 계약이라 대표가 정해요';
     case 'contract':
       return '계약재배는 1년 치 큰 계약이라 대표가 정해요';
     case 'skill':

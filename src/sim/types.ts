@@ -272,6 +272,8 @@ export type FeedEvent =
   | { t: 'news'; item: NewsItem }
   | { t: 'shortage'; id: number; opened: boolean }
   | { t: 'delegated'; role: ExecRole; title: string; cost: number }
+  | { t: 'offensive'; id: number }
+  | { t: 'treasury'; text: string; amount: number }
   | { t: 'review'; kind: SiteKind; country: number; title: string; lines: string[]; good: boolean }
   | { t: 'moment'; id: MomentId; country?: number; project?: string; data?: MomentData }
   | { t: 'toast'; text: string; tone: 'good' | 'bad' | 'info' }
@@ -710,6 +712,33 @@ export interface Rival {
   guard: number;
   /** Research points' worth of secrets it holds. A spy carries some away; its own laboratories refill it slowly. */
   secrets: number;
+  /** No new offensive from it before this day: we struck back at home and it is minding its own shop. */
+  truce?: number;
+}
+
+/** What a rival's offensive does (offensive.ts): cut its price, buy up the shelves, copy our recipe, outshout us. */
+export type OffenseKind = 'price' | 'shelf' | 'copycat' | 'blitz';
+/** How we answer: pay to hold the line, take it to court with research points, hit back in its home region, or let it be. */
+export type CounterKind = 'defend' | 'patent' | 'strike' | 'ignore';
+
+/** An offensive a rival has announced against one of our markets. It is heard of before it starts. */
+export interface Offensive {
+  id: number;
+  rival: number;
+  kind: OffenseKind;
+  /** The market it aims at; a copycat reaches the whole region. */
+  country: number;
+  /** Day the trade first heard of it, the day it starts, and the day it is over. */
+  seen: number;
+  start: number;
+  end: number;
+  counter?: CounterKind;
+  /** How much of its effect still stands, 0..1. */
+  power: number;
+  /** What it cost us in sales so far, 억 (an estimate, for the note when it is over). */
+  lost: number;
+  /** Our customers who went over to the rivals when it ended. */
+  defected?: number;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -738,6 +767,24 @@ export interface Doc {
 }
 
 export type CampaignId = 'drama' | 'sns' | 'sports';
+
+/** How the treasury runs the cash on its own (treasury.ts): not at all, or with a smaller or bigger cushion. */
+export type TreasuryPolicy = 'off' | 'safe' | 'balanced' | 'bold';
+
+export interface TreasuryItem {
+  day: number;
+  text: string;
+  /** Money moved, 억; 0 for a change of setting. */
+  amount: number;
+}
+
+export interface TreasuryState {
+  policy: TreasuryPolicy;
+  log: TreasuryItem[];
+}
+
+/** What happens to research points beyond the reserve each month (deep.ts): kept, put into deep research, or sold as licences. */
+export type RpAuto = 'keep' | 'deep' | 'cash';
 
 export interface GameState {
   version: 5;
@@ -795,6 +842,13 @@ export interface GameState {
   custom?: CustomSetup;
   /** New plants and laboratories being watched for a month after they open, to say what they did. */
   reviews?: SiteReview[];
+  /** Rivals' offensives heard of, running or over and not yet forgotten (offensive.ts). Missing in older saves. */
+  offensives?: Offensive[];
+  /** The treasury's standing orders and what it did (treasury.ts). Missing: it runs on the middle setting. */
+  treasury?: TreasuryState;
+  /** Levels of deep research by branch, and what spare points turn into (deep.ts). Missing: none, kept. */
+  deep?: Partial<Record<string, number>>;
+  rpAuto?: RpAuto;
 
   /** Cost of a reefer container, 1 is normal. */
   freightIndex: number;
@@ -882,7 +936,13 @@ export type GameAction =
   | { type: 'answer'; id: number; choice: number }
   | { type: 'priority'; country: number; on: boolean }
   | { type: 'topUp'; country: number; on: boolean }
-  | { type: 'delegate'; role: ExecRole; budget: number };
+  | { type: 'delegate'; role: ExecRole; budget: number }
+  | { type: 'regionDeal'; region: string }
+  | { type: 'counter'; id: number; how: CounterKind }
+  | { type: 'deep'; branch: string }
+  | { type: 'convertRp'; to: 'cash' | 'brand' }
+  | { type: 'rpAuto'; mode: RpAuto }
+  | { type: 'treasury'; policy: TreasuryPolicy };
 
 /** A plant or laboratory just opened: the numbers it is judged against a month later. */
 export interface SiteReview {

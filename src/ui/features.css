@@ -689,3 +689,252 @@
   cursor: default;
   text-decoration: none;
 }
+
+/* ------------------------------------------------------------------ 권역 총판 (overseas business) */
+.region-deals ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 21), 1fr));
+  gap: calc(var(--u) * 0.35) calc(var(--u) * 1);
+  margin: calc(var(--u) * 0.4) 0 calc(var(--u) * 0.5);
+  padding: 0;
+  list-style: none;
+}
+.region-deals li {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 7) 1fr auto;
+  grid-template-areas: 'name count act' 'name left act';
+  align-items: center;
+  gap: 1px calc(var(--u) * 0.6);
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 0.5);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01));
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.region-deals li > b {
+  grid-area: name;
+}
+.region-deals .rd-count {
+  grid-area: count;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: calc(var(--u) * 0.4);
+}
+.region-deals .rd-count small {
+  color: var(--bone-3);
+  font-variant-numeric: tabular-nums;
+}
+.region-deals li > small {
+  grid-area: left;
+  font-size: 0.8em;
+}
+.region-deals li > button {
+  grid-area: act;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ 자금 운용 (finance) */
+.treasury .seg {
+  max-width: calc(var(--u) * 24);
+}
+.tr-band {
+  position: relative;
+  height: calc(var(--u) * 0.7);
+  margin: calc(var(--u) * 0.9) 0 calc(var(--u) * 0.5);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px var(--brass-faint);
+}
+.tr-zone {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(94, 194, 122, 0.25), rgba(94, 194, 122, 0.45), rgba(94, 194, 122, 0.25));
+}
+.tr-tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  translate: -1px 0;
+  background: var(--brass);
+}
+.tr-tick.aim {
+  background: var(--brass-hi);
+  width: 3px;
+}
+.tr-cash {
+  position: absolute;
+  top: 50%;
+  width: calc(var(--u) * 0.95);
+  height: calc(var(--u) * 0.95);
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--cash);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5), 0 0 calc(var(--u) * 0.6) rgba(246, 178, 60, 0.6);
+  transition: left 0.4s ease;
+}
+.tr-cash.low {
+  background: var(--red-2);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5), 0 0 calc(var(--u) * 0.6) rgba(255, 84, 71, 0.6);
+}
+.tr-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 0.3) calc(var(--u) * 1.2);
+  font-size: 0.9em;
+}
+.tr-legend span {
+  display: flex;
+  flex-direction: column;
+}
+.tr-legend b {
+  font-variant-numeric: tabular-nums;
+}
+.tr-legend small {
+  font-size: 0.82em;
+  color: var(--bone-3);
+}
+.tr-legend .tr-now {
+  margin-left: auto;
+  color: var(--cash);
+}
+.treasury h4,
+.deep h4 {
+  margin: calc(var(--u) * 0.7) 0 calc(var(--u) * 0.3);
+  font-size: 0.9em;
+  color: var(--brass);
+}
+
+/* ------------------------------------------------------------------ 심화 연구 (laboratory) */
+.deep-rows {
+  display: grid;
+  gap: 2px;
+  margin: calc(var(--u) * 0.4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.deep-rows li {
+  display: grid;
+  grid-template-columns: auto calc(var(--u) * 7.5) 1fr auto;
+  align-items: center;
+  gap: calc(var(--u) * 0.7);
+  padding: calc(var(--u) * 0.35) calc(var(--u) * 0.7);
+  background: color-mix(in srgb, var(--b) 8%, transparent);
+  border-left: 3px solid var(--b);
+  font-size: calc(var(--u) * 0.9);
+}
+.deep-rows li .icon {
+  color: var(--b);
+}
+.deep-rows li small {
+  margin-left: 0.3em;
+  font-weight: 400;
+  color: var(--bone-3);
+}
+.deep-rows li.locked {
+  opacity: 0.55;
+}
+.deep-rows li > button {
+  white-space: nowrap;
+}
+.rp-auto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--u) * 0.3) calc(var(--u) * 0.8);
+  margin-top: calc(var(--u) * 0.6);
+}
+.rp-auto .seg {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ 경쟁사 공세 (competition) */
+.off-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 26), 1fr));
+  gap: calc(var(--u) * 0.6);
+  margin-top: calc(var(--u) * 0.45);
+}
+.off-card {
+  --c: var(--red-2);
+  display: grid;
+  gap: calc(var(--u) * 0.35);
+  align-content: start;
+  padding: calc(var(--u) * 0.55) calc(var(--u) * 0.7) calc(var(--u) * 0.6) calc(var(--u) * 0.9);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
+  box-shadow: inset 3px 0 0 var(--c), inset 0 0 0 1px var(--brass-faint), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.off-card.soon {
+  --c: var(--cash);
+}
+.off-card.over {
+  --c: rgba(139, 160, 173, 0.6);
+  opacity: 0.8;
+}
+.off-card.picked {
+  animation: picked-glow 1.6s ease-out 2;
+}
+.off-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(var(--u) * 0.2) calc(var(--u) * 0.6);
+}
+.off-card header b {
+  font-size: calc(var(--u) * 0.95);
+  color: #fff;
+}
+.off-where {
+  color: var(--bone-3);
+}
+.off-when {
+  margin-left: auto;
+  padding: 0.05em 0.7em;
+  border-radius: 999px;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 0.82em;
+  font-variant-numeric: tabular-nums;
+  color: #0c1622;
+  background: var(--c);
+}
+.off-card p {
+  margin: 0;
+  font-size: 0.92em;
+  line-height: 1.45;
+}
+.off-card .short-fix {
+  flex: 1 1 calc(var(--u) * 10);
+  min-width: 0;
+}
+.off-card .off-patent b::before {
+  content: '◆ ';
+  color: var(--brass-hi);
+}
+.rival-truce {
+  margin: calc(var(--u) * 0.3) 0;
+  padding: 0.2em 0.6em;
+  border-radius: 6px;
+  font-size: 0.86em;
+  color: #9fe3b5;
+  background: rgba(94, 194, 122, 0.12);
+}
+
+@media (max-width: 700px) {
+  .region-deals li {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: 'name act' 'count act' 'left act';
+  }
+  .deep-rows li {
+    grid-template-columns: auto 1fr;
+  }
+  .deep-rows li > span,
+  .deep-rows li > button {
+    grid-column: 1 / -1;
+  }
+  .off-list {
+    grid-template-columns: 1fr;
+  }
+}

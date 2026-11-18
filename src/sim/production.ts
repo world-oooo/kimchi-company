@@ -4,7 +4,7 @@
 import { KIMCHI } from '../data/kimchis';
 import { COUNTRIES } from '../data/world';
 import { EXEC_EFFECT, PRICE, QUALITY, RAW, SEASON, SITES, STORE } from './constants';
-import { relief, skillFor } from './effects';
+import { deepEffect, relief, skillFor } from './effects';
 import { book, buyOnCredit, pay } from './finance';
 import { demandKg, hasFactory, MARKETS, mix, netPrice, readyFactories, shippingDays, tradeRate, unitCost } from './market';
 
@@ -117,7 +117,7 @@ function avgMaterial(s: GameState): number {
 
 /** 억 per kilo to make kimchi at this factory today: raw material and packaging. */
 export function makeCost(s: GameState, factory: number, material = avgMaterial(s)): number {
-  const cut = s.done.cutting ? 0.88 : 1;
+  const cut = (s.done.cutting ? 0.88 : 1) * (1 - deepEffect(s, 'tech'));
   return (PRICE.material * material * cut * materialIndex(s, factory) + PRICE.packaging) / 1e8;
 }
 

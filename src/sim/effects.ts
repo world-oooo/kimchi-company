@@ -1,5 +1,5 @@
 // How much an executive changes the numbers. Kept apart so every system can read it without import cycles.
-import { PEOPLE } from './constants';
+import { DEEP, PEOPLE } from './constants';
 import type { Exec, ExecRole, GameState, TraitId } from './types';
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -34,3 +34,10 @@ export const dealOf = (s: GameState, role: ExecRole) => (traitOf(s, role) === 'n
 
 /** A frugal executive trims what the department spends. */
 export const thriftOf = (s: GameState, role: ExecRole) => (traitOf(s, role) === 'frugal' ? 0.92 : 1);
+
+/** What a branch's deep research gives now, as a fraction of its own measure (DEEP.max): taste points,
+ *  raw material saved, running costs saved, rivals slowed, advertising strengthened, shelves gained. */
+export function deepEffect(s: GameState, branch: string): number {
+  const n = s.deep?.[branch] ?? 0;
+  return n > 0 ? (DEEP.max[branch] ?? 0) * (1 - Math.pow(DEEP.keep, n)) : 0;
+}

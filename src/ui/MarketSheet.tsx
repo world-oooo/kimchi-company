@@ -5,8 +5,8 @@ import { COUNTRIES } from '../data/world';
 import { useStore } from '../game/store';
 import { engine } from '../render/engine';
 import { AD, CHANNEL_FIT, CHANNEL_IDS, CHANNELS, DIFFICULTY, ENTRY, INFORMANT, PRICE, SITES } from '../sim/constants';
-import { channelReach, freshness, hasFactory, hasProduct, importerMargin, mainChannel, MARKETS, nearestFactory, netPrice, priceFit, regionName, shareOf, shelfPrice, tasteScore, tradeRate, unitCost } from '../sim/market';
-import { acquireCost, believedPref, branchMonthly, buildDays, canAcquire, canBuild, canChannel, canEnter, canExpand, canRegionalHq, canSendInformant, channelFee, expandCost, expandStep, informantIn, knowsMarket, lineupFee, lineupSwap, MODE_NAME, MODE_RANK, regionalHqCost, reportDays, reportHeadline, setupCost, siteCost } from '../sim/ops';
+import { channelReach, freshness, hasFactory, hasProduct, importerMargin, mainChannel, MARKETS, nearestFactory, netPrice, priceFit, pricePressure, regionName, shareOf, shelfPrice, tasteScore, tradeRate, unitCost } from '../sim/market';
+import { acquireCost, believedPref, branchMonthly, buildDays, canAcquire, canBuild, canChannel, canEnter, canExpand, canRegionalHq, canSendInformant, channelFee, expandCost, expandStep, informantIn, knowsMarket, lineupFee, lineupSwap, MODE_NAME, MODE_RANK, regionalHqCost, regionDealBlock, regionDealCost, regionDealCountries, reportDays, reportHeadline, setupCost, siteCost } from '../sim/ops';
 import { salesPay, salesStaff } from '../sim/people';
 import { labMonthly } from '../sim/skills';
 import { FEATURE, isOpen } from '../sim/unlock';
@@ -119,6 +119,20 @@ function Intel({ k, game }: { k: number; game: GameState }) {
   );
 }
 
+/** The same importer deal for the whole region at once, through one distributor. */
+function RegionDealLink({ k, game }: { k: number; game: GameState }) {
+  const s = useStore();
+  const g = MARKETS[k].region;
+  const left = regionDealCountries(game, g);
+  if (left.length < ENTRY.regionMin) return null;
+  const block = regionDealBlock(game, g);
+  return (
+    <button className="ms-link block" disabled={!!block} title={block ?? undefined} onClick={() => s.dispatch({ type: 'regionDeal', region: g })}>
+      <Icon name="globe" /> {regionName(k)} 총판으로 남은 {left.length}개국을 한 번에 계약 · {eok(regionDealCost(game, g))} (수수료 {Math.round(ENTRY.regionDiscount * 100)}% 할인)
+    </button>
+  );
+}
+
 function Entry({ k, game }: { k: number; game: GameState }) {
   const s = useStore();
   const [sure, setSure] = useState(false);
@@ -144,6 +158,7 @@ function Entry({ k, game }: { k: number; game: GameState }) {
         })}
       </div>
       <p className="ms-note">{c.mode === 'importer' || c.mode === 'none' ? importerNote(game) : (MODES.find((x) => x.mode === c.mode) ?? MODES[0]).note}</p>
+      {c.mode === 'none' && <RegionDealLink k={k} game={game} />}
       {c.mode !== 'none' && (
         <button
           className="ms-link"
@@ -345,12 +360,16 @@ function Kilo({ k, game }: { k: number; game: GameState }) {
   const u = unitCost(game, factory, k);
   const trade = net * tradeRate(c);
   const margin = net - trade - u.cogs - u.freight - u.tariff;
+  // What we would get with no competition at all, and what the rivals' hold on this market takes off it.
+  const squeeze = pricePressure(game, k);
+  const free = squeeze < 1 ? net / (1 - squeeze) : net;
   return (
     <section className="ms-sec">
       <h4>1kg 수익 구조</h4>
       <ul className="ms-kilo">
         {row('매장 가격', shelf)}
-        {row(c.mode === 'importer' ? '소매·수입상 몫' : '소매 몫', net - shelf, 'minus')}
+        {row(c.mode === 'importer' ? '소매·수입상 몫' : '소매 몫', free - shelf, 'minus')}
+        {free - net >= 1 && row(`경쟁 가격 압박 ${percent(squeeze)}`, net - free, 'minus')}
         {trade > 0 && row('판촉비', -trade, 'minus')}
         {row(`원재료·포장 (${COUNTRIES[factory].name} 공장)`, -u.cogs, 'minus')}
         {u.freight > 0 && row('운임', -u.freight, 'minus')}
@@ -358,6 +377,7 @@ function Kilo({ k, game }: { k: number; game: GameState }) {
         {row('kg당 남는 돈', margin, margin >= 0 ? 'total' : 'total neg')}
       </ul>
       <p className="ms-note">
+        {free - net >= 1 && `경쟁사가 이 나라 김치 손님을 많이 쥘수록 값을 덜 받아요. 손님을 되찾으면 값도 돌아와요. `}
         공장 인건비, 본사 비용은 빼기 전이에요.{branchMonthly(game, k) > 0 ? ` 법인 운영비 월 ${eok(branchMonthly(game, k))}, 현지 직원 ${salesStaff(game, k)}명 급여 월 ${eok(salesPay(game, k) / 12)} 별도.` : ''}
       </p>
     </section>

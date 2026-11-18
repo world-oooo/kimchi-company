@@ -25,6 +25,7 @@ import { EXEC_ROLES, headcount, hireFee, skillOf } from '../src/sim/people';
 import { materialIndex, seasonDemand, stepSales, stockDays, stockKg, storeLife } from '../src/sim/production';
 import { stepProposals } from '../src/sim/proposals';
 import { applyAction, goalProgress, keepGoing, stepDay } from '../src/sim/step';
+import { setTreasury } from '../src/sim/treasury';
 import type { Doc, GameState, Holder, KimchiId, Proposal, Quarter } from '../src/sim/types';
 
 const id = (iso: string) => countryIndex.get(iso)!;
@@ -563,6 +564,8 @@ describe('the books', () => {
   });
   it('explains every month of cash with the cash flow statement', () => {
     const s = start();
+    // By hand: the treasury would pay this loan straight back.
+    setTreasury(s, 'off');
     applyAction(s, { type: 'build', kind: 'lab', country: KOR });
     borrow(s, 20);
     run(s, 100);
@@ -586,6 +589,7 @@ describe('the books', () => {
   });
   it('lends up to a line and charges for it', () => {
     const s = start();
+    setTreasury(s, 'off');
     const room = canBorrow(s);
     expect(room).toBeGreaterThanOrEqual(FINANCE.minLine);
     const cash = s.cash;
@@ -877,6 +881,8 @@ describe('the in-tray', () => {
   });
   it('quotes the rate after the loan on a borrowing draft, not the base rate', () => {
     const s = start();
+    // The finance head drafts loans only while the treasury is not running the cash itself.
+    setTreasury(s, 'off');
     s.people.execs.push({ ...s.people.candidates.find((c) => c.role === 'finance')!, skill: 0.6, since: 0, morale: 0.7, options: 0, strike: 0 });
     const drop = s.cash - 2;
     s.cash -= drop;

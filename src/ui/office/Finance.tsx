@@ -1,7 +1,7 @@
 // Finance: the three statements, the bank and the bond market, and money across borders.
 import { REGION_NAMES } from '../../data/markets';
 import { useStore } from '../../game/store';
-import { CREDIT_NAMES, FINANCE } from '../../sim/constants';
+import { CREDIT_NAMES, FINANCE, TREASURY } from '../../sim/constants';
 import {
   bondRate,
   bondTotal,
@@ -22,9 +22,89 @@ import {
   totalAssets,
   trailing,
 } from '../../sim/finance';
-import type { GameState, Ledger } from '../../sim/types';
+import { bandOf, monthlyNeed, POLICIES } from '../../sim/treasury';
+import type { GameState, Ledger, TreasuryPolicy } from '../../sim/types';
 import { dateOf, eok } from '../util';
 import { HeadOf } from './parts';
+
+const POLICY_NAME: Record<TreasuryPolicy, string> = { off: '직접', safe: '안정', balanced: '균형', bold: '공격' };
+const POLICY_NOTE: Record<TreasuryPolicy, string> = {
+  off: '재무팀은 손대지 않아요. 빌리고 갚는 일, 회사채, 환헤지, 로열티, 배당을 아래에서 직접 정해요.',
+  safe: '빚을 적게 져요. 현금이 고정비 석 달 치 밑이면 다섯 달 치까지 빌리고, 아홉 달 치를 넘으면 바로 갚아요. 적자일 때는 빌리지 않아요. 상장하면 이익의 30%를 배당해요.',
+  balanced: '투자할 현금을 손에 쥐고 있어요. 고정비 두 달 치 밑이면 다섯 달 치 남짓까지 빌리고, 열두 달 치를 넘어야 갚아요. 대부분의 회사에 맞아요. 상장하면 이익의 20%를 배당해요.',
+  bold: '빚을 넉넉히 내서 현금을 쌓아 두고 기회가 오면 바로 써요. 고정비 두 달 치 밑이면 열한 달 치까지 빌리고, 적자여도 은행 한도의 90%까지 써요. 상장하면 이익의 10%만 배당해요.',
+};
+
+/** The treasury's standing orders: a cash band it keeps by borrowing and paying back, and its log. */
+function Treasury({ game }: { game: GameState }) {
+  const s = useStore();
+  const t = game.treasury ?? { policy: 'balanced' as TreasuryPolicy, log: [] };
+  const on = t.policy !== 'off';
+  const band = bandOf(game, on ? t.policy : 'balanced');
+  const top = Math.max(band.high * 1.15, game.cash * 1.05, 1);
+  const at = (v: number) => `${Math.max(0, Math.min(100, (v / top) * 100)).toFixed(2)}%`;
+  return (
+    <section className="box wide treasury">
+      <h3>
+        자금 운용 <em className="h-note">{on ? '재무팀이 알아서 빌리고 갚아요' : '대표가 직접 운용 중'}</em>
+      </h3>
+      <div className="seg" role="group" aria-label="자금 운용 방식">
+        {POLICIES.map((p) => (
+          <button key={p} className={t.policy === p ? 'on' : ''} aria-pressed={t.policy === p} onClick={() => s.dispatch({ type: 'treasury', policy: p })}>
+            {POLICY_NAME[p]}
+          </button>
+        ))}
+      </div>
+      <p className="dim">{POLICY_NOTE[t.policy]}</p>
+      {on && (
+        <>
+          <div className="tr-band" role="img" aria-label={`지금 현금 ${eok(game.cash)}, 하한 ${eok(band.low)}, 상한 ${eok(band.high)}`}>
+            <i className="tr-zone" style={{ left: at(band.low), width: `calc(${at(band.high)} - ${at(band.low)})` }} />
+            <i className="tr-tick" style={{ left: at(band.low) }} />
+            <i className="tr-tick aim" style={{ left: at(band.aim) }} />
+            <i className="tr-tick" style={{ left: at(band.high) }} />
+            <b className={`tr-cash ${game.cash < band.low ? 'low' : game.cash > band.high ? 'high' : ''}`} style={{ left: at(game.cash) }} />
+          </div>
+          <div className="tr-legend">
+            <span>
+              하한 <b>{eok(band.low)}</b>
+              <small>밑으로 내려가면 빌려요</small>
+            </span>
+            <span>
+              목표 <b>{eok(band.aim)}</b>
+              <small>빌리거나 갚아 여기로 맞춰요</small>
+            </span>
+            <span>
+              상한 <b>{eok(band.high)}</b>
+              <small>넘으면 은행 빚을 갚아요</small>
+            </span>
+            <span className="tr-now">
+              지금 현금 <b>{eok(game.cash)}</b>
+            </span>
+          </div>
+          <p className="dim">
+            범위는 한 달 고정비 {eok(monthlyNeed(game))}로 잡아요(밀러-오어 현금관리 모형). 은행 한도는 {Math.round((TREASURY.lineShare[t.policy] ?? 0.7) * 100)}%까지만 쓰고, 최근 석 달이 적자면 {TREASURY.lossShare[t.policy] ? `${Math.round(TREASURY.lossShare[t.policy] * 100)}%까지만` : '빚으로 현금을 쌓지 않아요'}{TREASURY.lossShare[t.policy] ? ' 써요' : ''}. 범위 안에서는 그대로 두고, 매달 초에는 은행 빚을 더 싼 회사채로 바꾸고, 환차손이 크면 환헤지를 걸고, 세금이 줄면 해외 법인 로열티를 5%로 맞추고, 상장 뒤 흑자면 배당을 정해요. 아래에서 직접
+            해도 돼요.
+          </p>
+        </>
+      )}
+      {t.log.length > 0 && (
+        <>
+          <h4>재무팀이 한 일</h4>
+          <ul className="dl-log">
+            {t.log.slice(0, 6).map((x, i) => (
+              <li key={`${x.day}-${i}`}>
+                <small>{dateOf(x.day)}</small>
+                <span>{x.text}</span>
+                <em>{x.amount > 0 ? eok(x.amount) : ''}</em>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
 
 type Row = { label: string; get: (l: Ledger) => number; sign?: 1 | -1; strong?: boolean; total?: boolean };
 
@@ -66,6 +146,7 @@ export function Finance({ game }: { game: GameState }) {
     <>
       <HeadOf role="finance" game={game} />
       <div className="office-cols">
+        <Treasury game={game} />
         <section className="box">
           <h3>손익계산서</h3>
           <table className="tbl fin">

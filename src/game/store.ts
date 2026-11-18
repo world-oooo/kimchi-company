@@ -152,7 +152,11 @@ export type Note =
   /** Routine drafts the executives signed alone. */
   | { id: number; kind: 'delegated'; day: number; items: DelegatedNoteItem[] }
   /** A plant or laboratory opened, or a month on: what it did. */
-  | { id: number; kind: 'review'; day: number; site: SiteKind; country: number; title: string; lines: string[]; good: boolean };
+  | { id: number; kind: 'review'; day: number; site: SiteKind; country: number; title: string; lines: string[]; good: boolean }
+  /** A rival's offensive: heard of, started or over. One note per offensive, brought up again as it moves on. */
+  | { id: number; kind: 'offensive'; day: number; offensive: number }
+  /** What the treasury did on its own, gathered in one note. */
+  | { id: number; kind: 'treasury'; day: number; items: { text: string; amount: number }[] };
 
 export interface DelegatedNoteItem {
   role: ExecRole;
@@ -211,6 +215,8 @@ const knownNote = (note: Note | undefined): boolean => {
   if (note.kind === 'shortage' || note.kind === 'solved') return Array.isArray(note.cases) && note.cases.length > 0;
   if (note.kind === 'delegated') return Array.isArray(note.items) && note.items.length > 0;
   if (note.kind === 'review') return Array.isArray(note.lines) && typeof note.title === 'string';
+  if (note.kind === 'offensive') return typeof note.offensive === 'number';
+  if (note.kind === 'treasury') return Array.isArray(note.items) && note.items.length > 0;
   return note.kind === 'report' && Array.isArray(note.countries) && note.countries.length > 0;
 };
 
@@ -246,6 +252,8 @@ class GameStore {
   fresh: FeatureId[] = [];
   /** The production room opens with this plant's row and shortage case picked out (from a note). */
   opsFocus: { plant: number | null; shortage: number | null; at: number } | null = null;
+  /** The offensive picked out on the competition page, when a note brought the player there. */
+  pickedOffense: number | null = null;
   /** A part of the market card to light up once when it opens (the shelf, after a shortage note). */
   flash: { what: 'supply'; at: number } | null = null;
   /** A press on the screen (not the map) is under way: the clock waits for it. */
@@ -589,6 +597,12 @@ class GameStore {
       case 'delegated':
         this.addNote({ kind: 'delegated', day: this.game!.day, items: [{ role: ev.role, title: ev.title, cost: ev.cost }] });
         break;
+      case 'offensive':
+        this.addNote({ kind: 'offensive', day: this.game!.day, offensive: ev.id });
+        break;
+      case 'treasury':
+        this.addNote({ kind: 'treasury', day: this.game!.day, items: [{ text: ev.text, amount: ev.amount }] });
+        break;
       case 'skill':
         this.toast(`배웠어요: ${SKILL[ev.id]?.name ?? ev.id}`, 'good');
         audio.sfx('evolve');
@@ -820,6 +834,22 @@ class GameStore {
         this.notes = [same, ...this.notes.filter((n) => n !== same)];
         return;
       }
+    } else if (note.kind === 'treasury') {
+      const same = this.notes.find((n): n is Extract<Note, { kind: 'treasury' }> => n.kind === 'treasury');
+      if (same) {
+        same.items.push(...note.items);
+        same.day = note.day;
+        this.notes = [same, ...this.notes.filter((n) => n !== same)];
+        return;
+      }
+    } else if (note.kind === 'offensive') {
+      // The same offensive moving on (started, over) replaces its note at the top.
+      const same = this.notes.find((n) => n.kind === 'offensive' && n.offensive === note.offensive);
+      if (same) {
+        same.day = note.day;
+        this.notes = [same, ...this.notes.filter((n) => n !== same)];
+        return;
+      }
     }
     this.notes = [{ ...note, id: this.noteId++ } as Note, ...this.notes].slice(0, MAX_NOTES);
   }
@@ -860,6 +890,12 @@ class GameStore {
       case 'delegated':
         this.openOffice('home');
         return;
+      case 'offensive':
+        this.showOffense(note.offensive);
+        return;
+      case 'treasury':
+        this.openOffice('finance');
+        return;
       case 'review':
         if (note.site === 'lab' && this.tabOpen('rnd')) this.openOffice('rnd');
         else if (note.site === 'factory' && this.tabOpen('ops')) this.focusOps(note.country, null);
@@ -875,6 +911,15 @@ class GameStore {
     this.opsFocus = { plant, shortage, at: performance.now() };
     if (this.tabOpen('ops')) this.openOffice('ops');
     else if (plant !== null && plant >= 0) this.showCountry(plant);
+  }
+
+  /** An offensive on the competition page, picked out; the market it aims at while that page is still locked. */
+  showOffense(id: number) {
+    const o = this.game?.offensives?.find((x) => x.id === id);
+    if (!o) return;
+    this.pickedOffense = id;
+    if (this.tabOpen('rivals')) this.openOffice('rivals');
+    else this.showCountry(o.country);
   }
 
   /** Lights up the button a goal points at, once it is on screen. */

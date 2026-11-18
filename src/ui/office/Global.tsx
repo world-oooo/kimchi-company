@@ -3,15 +3,57 @@ import { useState } from 'react';
 import { REGION_NAMES } from '../../data/markets';
 import { COUNTRIES } from '../../data/world';
 import { useStore } from '../../game/store';
-import { INFORMANT } from '../../sim/constants';
+import { ENTRY, INFORMANT } from '../../sim/constants';
 import { MARKETS, regionName } from '../../sim/market';
-import { canHireTeam, informantLimit, MODE_NAME, reportHeadline, teamCost } from '../../sim/ops';
+import { canHireTeam, informantLimit, MODE_NAME, regionDealBlock, regionDealCost, regionDealCountries, reportHeadline, teamCost } from '../../sim/ops';
 import type { GameState } from '../../sim/types';
 import { Icon } from '../Icon';
 import { dateOf, eok, people, percent } from '../util';
-import { HeadOf } from './parts';
+import { HeadOf, Meter } from './parts';
 
 type Sort = 'revenue' | 'profit' | 'people' | 'pop';
+
+/** One distributor for every country left in a region: the whole region in one contract. */
+function RegionDeals({ game }: { game: GameState }) {
+  const s = useStore();
+  const rows = Object.entries(REGION_NAMES)
+    .map(([g, name]) => {
+      const all = game.countries.filter((_, k) => MARKETS[k].region === g && k !== game.startCountry).length;
+      const left = regionDealCountries(game, g);
+      return { g, name, all, left, pop: left.reduce((n, k) => n + COUNTRIES[k].pop, 0) };
+    })
+    .filter((x) => x.all > 0)
+    .sort((a, b) => b.pop - a.pop);
+  return (
+    <section className="box wide region-deals">
+      <h3>
+        권역 총판 계약 <em className="h-note">나라마다 계약하지 않고 권역의 남은 나라를 총판 한 곳에 맡겨요. 수수료 {Math.round(ENTRY.regionDiscount * 100)}% 할인</em>
+      </h3>
+      <ul>
+        {rows.map((x) => {
+          const block = regionDealBlock(game, x.g);
+          const done = x.all - x.left.length;
+          return (
+            <li key={x.g}>
+              <b>{x.name}</b>
+              <span className="rd-count">
+                <Meter v={done / x.all} />
+                <small>
+                  {done}/{x.all}개국 진출
+                </small>
+              </span>
+              <small className="dim">{x.left.length ? `남은 시장 인구 ${people(x.pop)}명` : '모두 진출했어요'}</small>
+              <button className="btn ghost small" disabled={!!block} title={block ?? undefined} onClick={() => s.dispatch({ type: 'regionDeal', region: x.g })}>
+                {x.left.length >= ENTRY.regionMin ? `${x.left.length}개국 계약 ${eok(regionDealCost(game, x.g))}` : x.left.length ? '하나씩 계약해요' : '완료'}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="dim">총판은 수입상과 같은 조건으로 팔아요. 매장은 조금만 닿고 마진을 떼지만, 조사 없이 한 번에 열려요. 나라를 늘리면 공장에서 보낼 김치도 그만큼 더 필요해요.</p>
+    </section>
+  );
+}
 
 export function Global({ game }: { game: GameState }) {
   const s = useStore();
@@ -85,6 +127,7 @@ export function Global({ game }: { game: GameState }) {
             {known.length === 0 && <li className="dim">아직 받은 보고서가 없어요.</li>}
           </ul>
         </section>
+        <RegionDeals game={game} />
         <section className="box wide lazy">
           <div className="filter-row">
             <select value={region} onChange={(e) => setRegion(e.target.value)} aria-label="권역">

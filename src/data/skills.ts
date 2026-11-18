@@ -89,8 +89,8 @@ const HQ = branch('hq', [
 ]);
 
 const RIVAL = branch('rival', [
-  { id: 'watch', name: '경쟁사 분석팀', short: '경쟁사 분석', icon: 'inspect', cost: 9, needs: [], ring: 1, angle: 168.75, desc: '경쟁사의 신제품과 가격을 매주 들여다봐요.', effects: ['경쟁사가 우리를 쫓아오는 속도 -25%', '가격 전쟁 피해 절반'] },
-  { id: 'patent', name: '레시피 특허', short: '레시피 특허', icon: 'patent', cost: 12, needs: [], ring: 1, angle: 191.25, desc: '따라 하기 어렵게 막아요.', effects: ['모든 경쟁사의 성장 -15%'] },
+  { id: 'watch', name: '경쟁사 분석팀', short: '경쟁사 분석', icon: 'inspect', cost: 9, needs: [], ring: 1, angle: 168.75, desc: '경쟁사의 신제품과 가격을 매주 들여다봐요.', effects: ['경쟁사가 우리를 쫓아오는 속도 -25%', '가격 전쟁 피해 절반', '경쟁사 공세를 14일 더 일찍 알아요'] },
+  { id: 'patent', name: '레시피 특허', short: '레시피 특허', icon: 'patent', cost: 12, needs: [], ring: 1, angle: 191.25, desc: '따라 하기 어렵게 막아요.', effects: ['모든 경쟁사의 성장 -15%', '미투 제품 피해 절반'] },
   { id: 'spy', name: '산업 스파이', short: '산업 스파이', icon: 'briefcase', cost: 16, needs: ['watch'], ring: 2, angle: 166, desc: '경쟁사에 사람을 심어 기밀을 빼 와요. 걸리면 벌금과 망신이 따라와요.', effects: ['경쟁사 동향에서 스파이를 보낼 수 있어요', '성공하면 연구 포인트를 크게 얻어요'] },
   { id: 'security', name: '방첩·보안팀', short: '방첩·보안', icon: 'shield', cost: 16, needs: ['watch'], ring: 2, angle: 181, desc: '우리 기밀을 지키고, 우리 스파이의 뒤를 봐줘요.', effects: ['스파이 성공률 +10%p', '임원을 빼 가려는 시도 -60%', '기밀 유출 사고를 막아요'] },
   { id: 'headhunt', name: '인재 스카우트', short: '인재 스카우트', icon: 'headhunt', cost: 14, needs: ['patent'], ring: 2, angle: 196, desc: '경쟁사의 좋은 사람을 먼저 알아봐요.', effects: ['임원 후보의 능력이 올라요', '헤드헌터 비용과 영입 수수료 절반'] },

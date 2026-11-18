@@ -1,6 +1,6 @@
 // Every balance number in the simulation lives here. docs/조사.md says where each one came from and
 // which are plain game estimates.
-import type { CampaignId } from './types';
+import type { CampaignId, OffenseKind } from './types';
 
 /**
  * How much faster this company lives than the textbook curves: markets take to kimchi, plants go up and
@@ -58,6 +58,9 @@ export const PRICE = {
   shelfHigh: 13000,
   tierMul: [0.78, 1, 1.4] as readonly number[],
   retailMargin: 0.34,
+  /** The most of the wholesale price we give up to the competition, where the rivals hold every buyer: the
+   *  harder the rivalry in a market, the less of the price is left to the makers (Porter 1979). */
+  rivalry: 0.25,
   importerMargin: 0.34,
   licensedRoyalty: 0.07,
   /** Won per kilo of ingredients for plain cabbage kimchi in a normal year, and of packaging. Labour is on the payroll. */
@@ -115,6 +118,11 @@ export const ENTRY = {
   regionalHqMonthly: 0.8,
   /** Running costs in the region under a regional headquarters. */
   regionalHqSaving: 0.28,
+  /** One master distributor for a whole region (총판): the importers' fees less this share for taking the
+   *  lot, and the fewest countries left for such a deal to be worth it. Regional rather than global
+   *  reach is how most multinationals actually sell (Rugman & Verbeke 2004). */
+  regionDiscount: 0.3,
+  regionMin: 2,
 } as const;
 
 /** coverage gained, share of sales given back as promotions, fee to get on the shelf. */
@@ -473,8 +481,10 @@ export const RACE = {
   /** Goal progress (the mean of the three goals) where the late game begins, and where its lead is whole. */
   lateFrom: 0.45,
   lateTo: 0.95,
-  /** The rivals' growth is scaled by our lead over that line raised to this power, within these bounds. */
-  push: 3.5,
+  /** The rivals' growth is scaled by our lead over that line raised to this power, within these bounds.
+   *  (3.5 until 11-18: with competition on price a lead grew harder to take back, and first place changed
+   *  hands 2.9 times a game instead of 4.8; 4.5 and the wider swing below bring it back to about 4.2.) */
+  push: 4.5,
   low: 0.25,
   high: 3,
   /** A gap that lasts: each month this share of it (as a log) is added to the push, the sum keeps this
@@ -488,7 +498,7 @@ export const RACE = {
   poolHigh: 2.6,
   /** The rivals' offensives come and go: the line they hold swings this much either way over this many
    *  days, so first place changes hands through the middle of the game. The swing fades as the goal nears. */
-  wave: 0.1,
+  wave: 0.16,
   wavePeriod: 270,
   waveLate: 0.7,
   /** Chance a month of a rival move that makes the news, scaled by the same push within these bounds. */
@@ -529,6 +539,127 @@ export const RESEARCH = {
   execCost: 0.1,
   /** Every skill learnt makes the rest of its branch this many points dearer, so going deep costs more than going wide. */
   crowd: 1,
+} as const;
+
+/**
+ * Deep research (deep.ts): a track in each branch that never runs out, for points the tree has no more
+ * use for. Each level costs a few points more than the last, gently, so a level always stays worth
+ * buying (Factorio's infinite research; Stellaris's steep repeatables taught the opposite), and gives a
+ * little less than the last: a branch's track gives max × (1 - keep^level).
+ */
+export const DEEP = {
+  /** Skills learnt in a branch before its track opens. */
+  opens: 4,
+  base: 18,
+  step: 6,
+  keep: 0.85,
+  /** At most, by branch: taste points, off raw material, off running costs, off the rivals' growth, more
+   *  from every won of advertising, more shelves. */
+  max: { kimchi: 0.08, tech: 0.2, hq: 0.2, rival: 0.25, star: 0.3, local: 0.15 } as Record<string, number>,
+} as const;
+
+/** Turning spare points into something else (deep.ts). Out-licensing what the laboratory knows rather than
+ *  leaving it on the shelf is what research-heavy firms do with know-how they will not use themselves. */
+export const RP_TRADE = {
+  /** Points in one deal. */
+  lot: 10,
+  /** A point licensed out fetches a share of a month's sales, never less than the floor, 억. */
+  cashShare: 0.0015,
+  cashMin: 0.5,
+  /** Ten points of published research lift the brand everywhere we sell by this share of what is left to win. */
+  brand: 0.02,
+  /** Points the monthly automatic use always leaves, or the price of the dearest skill open if more. */
+  reserve: 30,
+} as const;
+
+/**
+ * Rivals' offensives (offensive.ts). Competition is action and response (Chen & MacMillan 1992; Chen,
+ * Su & Tsai 2007): a rival goes for the markets where we take the most from it (motive), where it is
+ * strong itself (capability), and the trade hears of it before it starts (awareness), so there is
+ * time to answer, and every answer costs something different.
+ */
+export const OFFENSE = {
+  /** None in the first months, and none against a market with fewer of our buyers than this. */
+  from: 150,
+  minPeople: 20000,
+  /** Presence a rival needs in a region to attack there. */
+  minPresence: 0.02,
+  /** Chance a month that one is announced, scaled by the race's push within these bounds, and the most at once. */
+  chance: 0.5,
+  pushLow: 0.6,
+  pushHigh: 2,
+  most: 3,
+  /** Days from the first rumour to the start: the trade's grapevine, and more with analysts or a spy inside. */
+  lead: 24,
+  leadWatch: 14,
+  leadSpy: 14,
+  /** How long each kind runs, and what it does at full power: sales lost to the price cut, shelves lost,
+   *  taste points lost to the lookalike across the region, and the share of our brand there worn away
+   *  over the days of the rival's campaign. */
+  days: { price: 60, shelf: 90, copycat: 90, blitz: 45 } as Record<OffenseKind, number>,
+  price: 0.2,
+  shelf: 0.32,
+  copycat: 0.06,
+  blitz: 0.35,
+  /** Share of our customers in the markets it reached who stay with the rival when it ends at full power
+   *  (loyal ones half as many): what was not answered is not just a dip in sales. A lookalike reaches a
+   *  whole region, so fewer in each market. */
+  defect: { price: 0.08, shelf: 0.08, copycat: 0.04, blitz: 0.08 } as Record<OffenseKind, number>,
+  /** Holding the line: this share of a month's sales there, at least the minimum, and what it leaves standing. */
+  defendShare: 0.5,
+  defendMin: 2,
+  defendLeft: 0.3,
+  /** Taking it to court: research points, more for every case already brought. */
+  patentBase: 10,
+  patentStep: 4,
+  /** Hitting back in its home region: the cost, what it takes off the rival's presence there, what is left of
+   *  the offensive, and how long the rival keeps to itself afterwards (mutual forbearance, Gimeno 1999). */
+  strikeShare: 0.8,
+  strikeMin: 4,
+  strikeHit: 0.04,
+  strikeLeft: 0.7,
+  truce: 360,
+  /** When we open a market, the chance a rival follows us into the region, and how far (Knickerbocker 1973). */
+  follow: 0.3,
+  followGain: 0.015,
+  /** Offensives over this long ago are forgotten. */
+  keep: 90,
+  /** The maker on top of the kimchi sales board gets the better shelf. */
+  leader: 1.04,
+} as const;
+
+/**
+ * The treasury on its own (treasury.ts): a cash band after Miller & Orr (1966). Below the floor it borrows
+ * back up to the return point, above the ceiling it pays the bank back down to it, and in between it
+ * leaves the cash alone. The floor is months of the money that goes out whatever sells. The settings
+ * differ in how much debt they will carry: the safe one pays back early and never borrows for losses,
+ * the bold one keeps a war chest on credit. Paying back early holds a growing company back (the bots
+ * grew slower with the ceiling at three floors than at ten: cash in hand is what gets the next plant
+ * built), so the middle setting waits until the cash is well past what the next steps need; not as long as
+ * the bots liked best, though (ten floors made the normal game a tenth quicker than before the treasury).
+ */
+export const TREASURY = {
+  months: { safe: 3, balanced: 2, bold: 2 } as Record<string, number>,
+  /** The most of the bank line it lets borrowings reach, so the rest is there for a bad month; and while the
+   *  last three months lost money, none at all unless the chief executive chose the bold setting: debt that
+   *  pays for losses is how a young company runs out of road (a bot went bankrupt on 아주 매운맛 when the
+   *  middle setting still borrowed 40% of the line while losing), and the band assumes cash that comes and
+   *  goes, not losses. */
+  lineShare: { safe: 0.5, balanced: 0.7, bold: 0.9 } as Record<string, number>,
+  lossShare: { safe: 0, balanced: 0, bold: 0.9 } as Record<string, number>,
+  /** The ceiling over the floor, by setting; the return point sits a third of the way up. */
+  spread: { safe: 3, balanced: 6, bold: 15 } as Record<string, number>,
+  /** The smallest floor, 억. */
+  floor: 4,
+  /** Bank debt worth moving into a cheaper bond, and how much cheaper the bond must be. */
+  bondAt: 30,
+  bondGain: 0.005,
+  /** Currency losses over a year's sales that make hedging worth its price. */
+  hedgeAt: 0.008,
+  /** Share of a year's profit paid out once listed and in the black. */
+  payout: { safe: 0.3, balanced: 0.2, bold: 0.1 } as Record<string, number>,
+  /** Log entries kept. */
+  keep: 24,
 } as const;
 
 export const SPY = {

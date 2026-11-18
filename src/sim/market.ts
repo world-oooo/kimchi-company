@@ -4,8 +4,9 @@ import { KIMCHI, KIMCHI_INDEX, KIMCHIS } from '../data/kimchis';
 import { LEANS, marketOf, REGION_NAMES, tariffOf } from '../data/markets';
 import { COUNTRIES, WORLD, MAP_ASPECT } from '../data/world';
 import { pick, random } from './rng';
-import { AD, CHANNEL_FIT, CHANNELS, DEMAND, DIFFICULTY, ENTRY, EXEC_EFFECT, PACE, PRICE, RIVAL, SHIPPING, SITES } from './constants';
-import { boost } from './effects';
+import { AD, CHANNEL_FIT, CHANNELS, DEMAND, DIFFICULTY, ENTRY, EXEC_EFFECT, OFFENSE, PACE, PRICE, RIVAL, SHIPPING, SITES } from './constants';
+import { boost, deepEffect } from './effects';
+import { offensePrice, offenseShelf, offenseTaste } from './offensive';
 import { materialIndex, seasonDemand } from './production';
 import type { ChannelId, CountryState, GameState, KimchiId } from './types';
 
@@ -114,6 +115,8 @@ export function tasteScore(s: GameState, k: number, id: KimchiId): number {
   if (s.done.lowsalt && income(k) > 0.75) v += 0.04;
   if (s.done.carrot && (m.region === 'westeu' || m.region === 'easteu')) v += 0.08;
   if (s.done.coriander && (m.region === 'latam' || m.region === 'seasia')) v += 0.08;
+  // Deep research in the kimchi branch, and a rival's lookalike on the shelf next to ours.
+  v += deepEffect(s, 'kimchi') - offenseTaste(s, k);
   return clamp01(v);
 }
 
@@ -162,6 +165,8 @@ export function coverageOf(s: GameState, k: number): number {
   if (missing.label) v *= 0.72;
   if (s.done.ambient && income(k) < 0.45) v *= 1.2;
   if (c.mode === 'jv' || c.mode === 'branch') v *= boost(s, 'sales', EXEC_EFFECT.coverage);
+  // Deep research in localisation, a rival buying up the shelves, and the better shelf the sales leader gets.
+  v *= (1 + deepEffect(s, 'local')) * offenseShelf(s, k) * (s.race?.rank === 1 ? OFFENSE.leader : 1);
   return Math.min(0.9, v);
 }
 
@@ -278,10 +283,23 @@ export function tradeRate(c: CountryState): number {
  *  the rivals squeeze them (불맛). */
 export const importerMargin = (s: GameState) => PRICE.importerMargin * DIFFICULTY[s.difficulty].importerMargin;
 
+/**
+ * Share of the wholesale price we give up to the competition in a market: the more of its kimchi buyers
+ * the rivals hold, the more we discount to keep our place on the shelf, and a rival's price offensive
+ * there takes more. This is where the rivals reach the whole company: with the plants full, a market
+ * lost to them still costs money on every kilo sold.
+ */
+export function pricePressure(s: GameState, k: number): number {
+  const c = s.countries[k];
+  const all = c.i + c.d + c.c;
+  const rivals = all > 0 ? c.c / all : 0;
+  return 1 - (1 - PRICE.rivalry * rivals) * offensePrice(s, k);
+}
+
 /** Won per kilo the company receives before trade spend. */
 export function netPrice(s: GameState, k: number): number {
   const c = s.countries[k];
-  const wholesale = shelfPrice(s, k) * (1 - PRICE.retailMargin);
+  const wholesale = shelfPrice(s, k) * (1 - PRICE.retailMargin) * (1 - pricePressure(s, k));
   if (c.mode === 'importer') return wholesale * (1 - importerMargin(s));
   if (c.mode === 'license') return wholesale * PRICE.licensedRoyalty;
   return wholesale;
@@ -292,7 +310,7 @@ export function materialCost(s: GameState, factory: number, k: number): number {
   let material = 0;
   for (const { id, share } of mix(s, k)) material += share * KIMCHI[id].material;
   if (!s.countries[k].lineup.length) material = 1;
-  const cut = s.done.cutting ? 0.88 : 1;
+  const cut = (s.done.cutting ? 0.88 : 1) * (1 - deepEffect(s, 'tech'));
   return PRICE.material * material * cut * materialIndex(s, factory) + PRICE.packaging;
 }
 

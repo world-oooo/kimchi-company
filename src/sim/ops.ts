@@ -3,9 +3,10 @@
 // headquarters. Selling and the cold store live in production.ts, diffusion in adoption.ts, and what
 // the laboratories and the skill tree do in skills.ts.
 import { KIMCHIS } from '../data/kimchis';
+import { REGION_NAMES, type RegionId } from '../data/markets';
 import { COUNTRIES } from '../data/world';
 import { ACQUIRE, AD, CAMPAIGN_GAP, CAMPAIGNS, CHANNELS, DIFFICULTY, ENTRY, EXEC_EFFECT, FINANCE, INFORMANT, RESEARCH, SITES, STORE } from './constants';
-import { boost, dealOf, relief, thriftOf } from './effects';
+import { boost, dealOf, deepEffect, relief, thriftOf } from './effects';
 import { invest, pay } from './finance';
 import { adScale, cageOf, experienceCredit, hasProduct, income, MARKETS, openMarket, refreshAll, refreshMarket } from './market';
 import { pushNews } from './news';
@@ -37,13 +38,13 @@ export function branchMonthly(s: GameState, k: number): number {
   }
   if (c.mode === 'jv') v *= ENTRY.jvShare;
   if (s.done.holding) v *= 0.85;
-  return v;
+  return v * (1 - deepEffect(s, 'hq'));
 }
 
 /** Head office running costs besides people, 억 a month. */
 export const hqMonthly = (s: GameState) => {
   const direct = s.countries.filter((c) => c.mode === 'branch' || c.mode === 'jv').length;
-  return (FINANCE.hqBase + FINANCE.hqPerCountry * direct + FINANCE.hqPerAgent * (s.totals.active - direct) + s.regionalHq.length * ENTRY.regionalHqMonthly) * (s.done.holding ? 0.85 : 1);
+  return (FINANCE.hqBase + FINANCE.hqPerCountry * direct + FINANCE.hqPerAgent * (s.totals.active - direct) + s.regionalHq.length * ENTRY.regionalHqMonthly) * (s.done.holding ? 0.85 : 1) * (1 - deepEffect(s, 'hq'));
 };
 
 /** What the famous faces do for every won of advertising, and for how long people remember it. */
@@ -58,7 +59,7 @@ export function stepCosts(s: GameState) {
   if (s.finance.hedged) pay(s, 'overhead', (monthly * FINANCE.hedgeCost) / 30);
   for (const site of s.sites) if (site.kind === 'lab' && site.readyOn <= s.day) pay(s, 'rnd', SITES.labMonthly / 30);
 
-  const adPower = boost(s, 'marketing', EXEC_EFFECT.ads) * starPower(s);
+  const adPower = boost(s, 'marketing', EXEC_EFFECT.ads) * starPower(s) * (1 + deepEffect(s, 'star'));
   const adThrift = thriftOf(s, 'marketing');
   const decay = brandDecay(s);
   for (let k = 0; k < s.countries.length; k++) {
@@ -251,9 +252,18 @@ export function canEnter(s: GameState, k: number, mode: EntryMode): boolean {
 
 export function enter(s: GameState, k: number, mode: EntryMode): boolean {
   if (!canEnter(s, k, mode)) return false;
+  pay(s, 'overhead', setupCost(s, k, mode));
+  setUp(s, k, mode);
+  const verb = mode === 'importer' ? '수입상과 계약' : mode === 'license' ? '현지 업체에 라이선스' : mode === 'jv' ? '합작법인 설립' : '판매법인 설립';
+  pushNews(s, `${s.name}, ${COUNTRIES[k].name} ${verb}`, 1, k);
+  firsts(s, k, mode);
+  return true;
+}
+
+/** The market opens under its new arrangement. Paid for and announced by the caller. */
+function setUp(s: GameState, k: number, mode: EntryMode) {
   const c = s.countries[k];
   const was = c.mode;
-  pay(s, 'overhead', setupCost(s, k, mode));
   c.mode = mode;
   if (was === 'none' || MODE_RANK[was] < 3) c.modeDay = s.day;
   if (!c.lineup.length) c.lineup = [bestKnownProduct(s, k)];
@@ -265,8 +275,10 @@ export function enter(s: GameState, k: number, mode: EntryMode): boolean {
     c.h -= seed;
     c.i += seed;
   }
-  const verb = mode === 'importer' ? '수입상과 계약' : mode === 'license' ? '현지 업체에 라이선스' : mode === 'jv' ? '합작법인 설립' : '판매법인 설립';
-  pushNews(s, `${s.name}, ${COUNTRIES[k].name} ${verb}`, 1, k);
+}
+
+/** The company's first export and first subsidiary are worth points and a moment. */
+function firsts(s: GameState, k: number, mode: EntryMode) {
   if (mode === 'importer' && !s.warned.first_export) {
     s.warned.first_export = true;
     addCoin(s, k, RESEARCH.firsts.export, 'gift');
@@ -277,7 +289,39 @@ export function enter(s: GameState, k: number, mode: EntryMode): boolean {
     addCoin(s, k, RESEARCH.firsts.branch, 'gift');
     s.feed.push({ t: 'moment', id: 'first_branch', country: k });
   }
-  return true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A master distributor for a whole region
+// ---------------------------------------------------------------------------------------------
+/** The countries of a region a master distributor (총판) would take on: every one we do not sell in yet. */
+export const regionDealCountries = (s: GameState, region: string) =>
+  s.countries.flatMap((c, k) => (MARKETS[k].region === region && k !== s.startCountry && c.mode === 'none' ? [k] : []));
+
+/** One contract for the lot: the importers' fees, less what a distributor knocks off for the whole region. */
+export const regionDealCost = (s: GameState, region: string) => regionDealCountries(s, region).length * setupCost(s, -1, 'importer') * (1 - ENTRY.regionDiscount);
+
+/** Why the region cannot be signed for now, or null when it can. */
+export function regionDealBlock(s: GameState, region: string): string | null {
+  const n = regionDealCountries(s, region).length;
+  if (n === 0) return '이미 모든 나라에서 팔아요';
+  if (n < ENTRY.regionMin) return '남은 나라는 시장 카드에서 하나씩 계약해요';
+  const cost = regionDealCost(s, region);
+  if (cost > s.cash) return `현금이 ${(cost - s.cash).toFixed(1)}억 모자라요`;
+  return null;
+}
+
+/** Every country of the region left goes to importers at once, under one distributor. */
+export function regionDeal(s: GameState, region: string): number[] {
+  if (s.status !== 'playing' || regionDealBlock(s, region)) return [];
+  const ks = regionDealCountries(s, region);
+  pay(s, 'overhead', regionDealCost(s, region));
+  for (const k of ks) setUp(s, k, 'importer');
+  // The biggest market of the lot is where the news and the first-export moment point.
+  const big = ks.reduce((a, b) => (COUNTRIES[b].pop > COUNTRIES[a].pop ? b : a));
+  pushNews(s, `${s.name}, ${REGION_NAMES[region as RegionId]} ${ks.length}개국 총판 계약`, 1, big);
+  firsts(s, big, 'importer');
+  return ks;
 }
 
 export function exitMarket(s: GameState, k: number): boolean {

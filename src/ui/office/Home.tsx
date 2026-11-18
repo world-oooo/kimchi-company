@@ -7,6 +7,7 @@ import { planFor, yearOf } from '../../sim/earnings';
 import { companyValue, founderVote, holderById, listed, marketCap } from '../../sim/equity';
 import { borrowings, creditLine, netOf, operatingProfit, trailing } from '../../sim/finance';
 import { goalProgress } from '../../sim/step';
+import { OFFENSE_NAME } from '../../sim/offensive';
 import { openShortages } from '../../sim/supply';
 import { CAUSE_NAME } from '../Supply';
 import type { GameState } from '../../sim/types';
@@ -42,6 +43,7 @@ export function agenda(game: GameState): { day: number; text: string; icon: stri
   }
   if (game.difficulty === 3 && !game.goalDone) out.push({ day: GOAL.veryHotDays, text: '이사회가 정한 세계 1위 기한', icon: 'hourglass' });
   for (const site of game.sites) if (site.readyOn > game.day) out.push({ day: site.readyOn, text: `${COUNTRIES[site.country].name} ${site.kind === 'lab' ? '연구소' : '공장'} 완공`, icon: site.kind === 'lab' ? 'lab' : 'factory' });
+  for (const o of game.offensives ?? []) if (o.start > game.day && o.power > 0) out.push({ day: o.start, text: `${game.rivals[o.rival]?.name} ${COUNTRIES[o.country].name} ${OFFENSE_NAME[o.kind]} 시작`, icon: 'pricewar' });
   return out.sort((a, b) => a.day - b.day).slice(0, 7);
 }
 

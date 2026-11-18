@@ -110,7 +110,8 @@ function urgent(s: GameState, id: FeatureId): boolean {
     case 'finance':
       return s.cash < 20 || s.finance.debt > 0;
     case 'rivals':
-      return onDesk(s, 'pricewar', 'poach') || !!s.done.spy;
+      // An offensive heard of is answered on the competition page, so the page opens with the rumour.
+      return onDesk(s, 'pricewar', 'poach') || !!s.done.spy || (s.offensives ?? []).some((o) => o.end > s.day);
     case 'stock':
       return onDesk(s, 'termsheet', 'ipo', 'raid', 'egm', 'redeem') || s.equity.rounds.length > 0 || s.equity.listing !== 'private';
     case 'people':

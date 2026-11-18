@@ -6,7 +6,7 @@ import { stepEarnings } from './earnings';
 import { stepEvents } from './events';
 import { buyback, defend, founderWorth, holdAgm, listed, moveToKospi, rights, setPayout, startIpo, stepBoard, stepDeadlines, stepFunding, stepListing, stepRaid, stepStock } from './equity';
 import { borrow, closeMonth, issueBond, repay, settle, stepSolvency, trailing } from './finance';
-import { acquire, build, enter, exitMarket, expand, fitLineup, hireTeam, recallInformant, runCampaign, sendInformant, setAd, setRegionalHq, setTier, stepCosts, stepInformants, stepSites, stepSpill, stepWorld, toggleChannel, toggleLineup } from './ops';
+import { acquire, build, enter, exitMarket, expand, fitLineup, hireTeam, recallInformant, regionDeal, runCampaign, sendInformant, setAd, setRegionalHq, setTier, stepCosts, stepInformants, stepSites, stepSpill, stepWorld, toggleChannel, toggleLineup } from './ops';
 import { fire, grantOptions, hire, scout, setWage, stepPayroll, stepPeople } from './people';
 import { closeOpsMonth, setContract, setOutput, setTarget, stepAging, stepPlantCosts, stepProduction, stepQuality, stepRaw, stepSales, stepTransits } from './production';
 import { sign, stepProposals, turnDown } from './proposals';
@@ -18,6 +18,10 @@ import { stepUnlocks } from './unlock';
 import { noteFix, setPriority, setTopUp, stepShortages } from './supply';
 import { resetDelegation, setDelegation, stepDelegation } from './delegate';
 import { stepReviews } from './reviews';
+import { convertRp, deepen, setRpAuto, stepRpAuto } from './deep';
+import { MARKETS } from './market';
+import { counter, followLeader, stepOffensives } from './offensive';
+import { setTreasury, stepTreasury } from './treasury';
 import type { EndReason, GameAction, GameState } from './types';
 
 export function stepDay(s: GameState) {
@@ -48,6 +52,8 @@ export function stepDay(s: GameState) {
   stepPapers(s);
   stepPeople(s);
   stepReviews(s);
+  stepOffensives(s);
+  stepTreasury(s);
   if (stepRaid(s)) return finish(s, false, 'takeover');
   if (s.day % MONTH === 0) {
     closeMonth(s);
@@ -58,6 +64,7 @@ export function stepDay(s: GameState) {
     stepFunding(s);
     stepDeadlines(s);
     resetDelegation(s);
+    stepRpAuto(s);
     if (s.day % YEAR === 90 && listed(s)) holdAgm(s);
     checkGoal(s);
     if (s.status !== 'playing') return;
@@ -126,8 +133,13 @@ function act(s: GameState, a: GameAction): boolean {
       return s.reportQueue.shift() !== undefined;
     case 'hireTeam':
       return hireTeam(s);
-    case 'enter':
-      return refreshActive(s, enter(s, a.country, a.mode));
+    case 'enter': {
+      // A market new to us may draw a rival in after us.
+      const fresh = s.countries[a.country]?.mode === 'none';
+      const ok = refreshActive(s, enter(s, a.country, a.mode));
+      if (ok && fresh) followLeader(s, MARKETS[a.country].region);
+      return ok;
+    }
     case 'exit':
       return refreshActive(s, exitMarket(s, a.country));
     case 'channel':
@@ -222,6 +234,21 @@ function act(s: GameState, a: GameAction): boolean {
       return setTopUp(s, a.country, a.on);
     case 'delegate':
       return setDelegation(s, a.role, a.budget);
+    case 'regionDeal': {
+      const ok = refreshActive(s, regionDeal(s, a.region).length > 0);
+      if (ok) followLeader(s, a.region, 2);
+      return ok;
+    }
+    case 'counter':
+      return counter(s, a.id, a.how);
+    case 'deep':
+      return deepen(s, a.branch);
+    case 'convertRp':
+      return convertRp(s, a.to);
+    case 'rpAuto':
+      return setRpAuto(s, a.mode);
+    case 'treasury':
+      return setTreasury(s, a.policy);
   }
 }
 

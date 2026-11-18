@@ -3,19 +3,120 @@
 import { REGION_NAMES } from '../../data/markets';
 import { RIVAL_DEFS } from '../../data/rivals';
 import { useStore } from '../../game/store';
-import { EQUITY, RIVAL, SPY } from '../../sim/constants';
+import { COUNTRIES } from '../../data/world';
+import { EQUITY, OFFENSE, RIVAL, SPY } from '../../sim/constants';
 import { marketCap } from '../../sim/equity';
-import { MARKETS } from '../../sim/market';
+import { MARKETS, regionName } from '../../sim/market';
+import { copyHit, COUNTER_NAME, counterBlock, defendCost, offensivesOf, OFFENSE_NAME, patentCost, priceHit, strikeCost } from '../../sim/offensive';
 import { canBuyRival, homeShareWith, rivalCustomers, rivalPrice, rivalSharePrice } from '../../sim/rivals';
 import { has } from '../../sim/skills';
 import { canSpy, spyBlock, spySlots, spyTerms, vaultMax } from '../../sim/spy';
-import type { GameState, Rival } from '../../sim/types';
+import type { CounterKind, GameState, Offensive, Rival } from '../../sim/types';
 import { Icon } from '../Icon';
 import { eok, people, percent, won } from '../util';
 import { Meter } from './parts';
 import { RaceBoard } from './RaceBoard';
 
 const STYLE = { incumbent: '국내 1위', global: '글로벌 식품 그룹', value: '저가 수입 김치' };
+
+const where = (o: Offensive) => (o.kind === 'copycat' ? `${regionName(o.country)} 전체` : COUNTRIES[o.country].name);
+
+/** What the offensive will do at full power, in a line. */
+function threat(game: GameState, o: Offensive): string {
+  const days = OFFENSE.days[o.kind];
+  switch (o.kind) {
+    case 'price':
+      return `값을 크게 내려 ${where(o)}에서 매대에 남으려면 우리도 ${days}일 동안 값을 최대 ${percent(priceHit(game))} 낮춰야 해요. 공장이 다 차 있어도 kg마다 덜 받아요.`;
+    case 'shelf':
+      return `대형 매장 자리를 사들여 ${where(o)}에서 우리 매장 도달이 ${days}일 동안 최대 ${percent(OFFENSE.shelf)} 줄어요.`;
+    case 'copycat':
+      return `우리 김치를 닮은 제품을 깔아 ${where(o)} 취향 점수가 ${days}일 동안 ${(copyHit(game) * 100).toFixed(1).replace(/\.0$/, '')}점 떨어져요.`;
+    case 'blitz':
+      return `광고를 쏟아부어 ${where(o)}에서 우리 인지도가 ${days}일에 걸쳐 ${percent(OFFENSE.blitz)}쯤 깎여요.`;
+  }
+}
+
+/** What an answer costs and does, for the button. */
+function answerNote(game: GameState, o: Offensive, how: CounterKind): string {
+  const r = game.rivals[o.rival];
+  switch (how) {
+    case 'defend':
+      return `${eok(defendCost(game, o))}. 피해의 ${percent(1 - OFFENSE.defendLeft)}를 막아요`;
+    case 'patent':
+      return `연구 포인트 ${patentCost(game)}. 공세를 법으로 막아 무산시켜요`;
+    case 'strike':
+      return `${eok(strikeCost(game, o))}. 피해는 ${percent(1 - OFFENSE.strikeLeft)}만 줄지만 ${r.name} 안방을 흔들고 1년 동안 공세를 멈추게 해요`;
+    case 'ignore':
+      return '돈은 안 들어요. 피해를 그대로 받아요';
+  }
+}
+
+function OffenseCard({ o, game }: { o: Offensive; game: GameState }) {
+  const s = useStore();
+  const r = game.rivals[o.rival];
+  const before = game.day < o.start;
+  const over = game.day >= o.end;
+  const answered = o.counter ? `대응: ${COUNTER_NAME[o.kind][o.counter]} · 남은 위력 ${percent(o.power)}` : '';
+  return (
+    <div className={`off-card ${o.kind} ${over ? 'over' : before ? 'soon' : 'live'} ${s.pickedOffense === o.id ? 'picked' : ''}`}>
+      <header>
+        <b>
+          {r?.name} · {OFFENSE_NAME[o.kind]}
+        </b>
+        <span className="off-where">{where(o)}</span>
+        <em className="off-when">{over ? '끝났어요' : before ? `D-${o.start - game.day}` : `남은 ${o.end - game.day}일`}</em>
+      </header>
+      <p>
+        {over ? `${OFFENSE_NAME[o.kind]}가 끝났어요.` : `${threat(game, o)} 막지 못하면 끝날 때 손님 ${percent(OFFENSE.defect[o.kind])}가 경쟁사에 남아요.`} {answered}
+      </p>
+      {!o.counter && !over && (
+        <div className="short-fixes">
+          {(['defend', 'patent', 'strike', 'ignore'] as CounterKind[]).map((how) => {
+            const block = counterBlock(game, o, how);
+            return (
+              <button key={how} className={`short-fix off-${how}`} disabled={!!block} title={block ?? undefined} onClick={() => s.dispatch({ type: 'counter', id: o.id, how })}>
+                <b>{COUNTER_NAME[o.kind][how]}</b>
+                <small>{block ?? answerNote(game, o, how)}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {o.lost >= 0.05 && (
+        <small className="dim">
+          {over ? '잃은 매출' : '지금까지 잃은 매출'} 약 {eok(o.lost)}
+          {over && (o.defected ?? 0) >= 1 && ` · 경쟁사로 넘어간 손님 ${people(o.defected ?? 0)}명`}
+        </small>
+      )}
+    </div>
+  );
+}
+
+/** The rivals' offensives: heard of, running, and lately over. */
+function Offensives({ game }: { game: GameState }) {
+  const list = offensivesOf(game)
+    .slice()
+    .sort((a, b) => Number(a.end <= game.day) - Number(b.end <= game.day) || a.start - b.start);
+  return (
+    <section className="box full offensives">
+      <h3>
+        경쟁사 공세{' '}
+        <em className="h-note">{list.some((o) => o.end > game.day) ? '시작 전에 대응하면 피해를 처음부터 막아요' : '지금은 조용해요. 우리가 앞설수록 경쟁사가 자주 공세를 펴요'}</em>
+      </h3>
+      {list.length ? (
+        <div className="off-list">
+          {list.map((o) => (
+            <OffenseCard key={o.id} o={o} game={game} />
+          ))}
+        </div>
+      ) : (
+        <p className="dim">
+          경쟁사는 우리가 많이 가져간 시장, 자기가 강한 곳, 자기 안방 가까운 곳부터 노려요. 소문은 시작 {OFFENSE.lead}일쯤 전에 돌고, 경쟁사 분석팀이나 그 회사에 들어간 스파이가 있으면 더 일찍 알아요.
+        </p>
+      )}
+    </section>
+  );
+}
 
 /** One of the two jobs a spy can be sent on, with the odds shown before the money is spent. */
 function Job({ r, deep, game }: { r: Rival; deep: boolean; game: GameState }) {
@@ -121,6 +222,7 @@ function RivalCard({ r, game }: { r: Rival; game: GameState }) {
               <em>{g === r.focus ? '공략 중' : ''}</em>
             </div>
           ))}
+          {(r.truce ?? 0) > game.day && <p className="rival-truce">본거지 역공 뒤 {(r.truce ?? 0) - game.day}일 동안 공세를 멈췄어요</p>}
           <Espionage r={r} game={game} />
           <div className="rival-buy">
             <button className="btn ghost small" disabled={!canBuyRival(game, r.id)} onClick={() => s.dispatch({ type: 'buyRival', rival: r.id })}>
@@ -157,6 +259,7 @@ export function Rivals({ game }: { game: GameState }) {
   return (
     <>
       <RaceBoard game={game} />
+      <Offensives game={game} />
       <section className="box full">
         <h3>
           세계 김치 시장 점유율 <em className="h-note">우리 {percent(all > 0 ? ours / all : 0, 1)} · 시가총액 {eok(marketCap(game))}</em>

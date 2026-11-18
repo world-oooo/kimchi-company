@@ -9,7 +9,11 @@
 //           a plant abroad only for a market of 2,500 tons a year;
 //   deep:   localises: its own company early in the thirty biggest markets, and a plant abroad from
 //           300 tons a year.
-// All of them pick up the coins on the map; all but the blind one spend the points on the skill tree.
+// All of them pick up the coins on the map; all but the blind one spend the points on the skill tree,
+// put what the tree cannot use into deep research, and answer the rivals' offensives (the trusting one
+// with money, the others in court when there are points to spare, with money where the market is worth
+// it, or not at all). All but the blind one sign up the rest of a region at once where they already sell
+// and the plants can take it. The treasury runs the cash on its middle setting for all of them.
 import { KIMCHIS } from '../src/data/kimchis';
 import { SKILL } from '../src/data/skills';
 import { COUNTRIES, countryIndex } from '../src/data/world';
@@ -19,14 +23,15 @@ import { canRights, founderVote, ipoReady, listed, marketCap } from '../src/sim/
 import { canBorrow, netOf, trailing } from '../src/sim/finance';
 import { newGame } from '../src/sim/init';
 import { demandKg, hasProduct, income, MARKETS, marketRisk, nearestFactory, netPrice, shareOf, tasteScore, unitCost } from '../src/sim/market';
-import { canAcquire, canBuild, canEnter, canExpand, canSendInformant, channelFee, informantLimit, setupCost, siteCost, expandCost, lineupFee } from '../src/sim/ops';
+import { canAcquire, canBuild, canEnter, canExpand, canSendInformant, channelFee, informantLimit, setupCost, siteCost, expandCost, lineupFee, regionDealBlock, regionDealCost, regionDealCountries } from '../src/sim/ops';
+import { defendCost, liveOffensives, patentCost } from '../src/sim/offensive';
 import { canHire, EXEC_ROLES } from '../src/sim/people';
 import { shortOfKimchi } from '../src/sim/proposals';
 import { readyFactories, utilization } from '../src/sim/production';
 import { canLearn, skillOpen } from '../src/sim/skills';
 import { canSpy, spyTerms } from '../src/sim/spy';
 import { applyAction, keepGoing, stepDay } from '../src/sim/step';
-import type { ChannelId, CustomSetup, Difficulty, Doc, GameState, KimchiId, Origin, ScenarioId } from '../src/sim/types';
+import type { ChannelId, CounterKind, CustomSetup, Difficulty, Doc, GameState, KimchiId, Origin, ScenarioId, TreasuryPolicy } from '../src/sim/types';
 
 export interface BotOptions {
   seed: number;
@@ -40,6 +45,8 @@ export interface BotOptions {
   scenario?: ScenarioId;
   style?: 'wide' | 'deep';
   custom?: CustomSetup;
+  /** How the treasury runs the cash; the middle setting when missing. */
+  treasury?: TreasuryPolicy;
 }
 
 /** How the sensible chief executive grows, by style: how well a report must fit before exporting,
@@ -79,6 +86,10 @@ export interface BotStats {
   spies: number;
   caught: number;
   cards: number;
+  /** Rivals' offensives answered, by how. */
+  counters: Record<CounterKind, number>;
+  /** Regions signed up through one distributor. */
+  regionDeals: number;
 }
 
 const reserve = (s: GameState) => 8 + (s.finance.ledgers[s.finance.ledgers.length - 1]?.overhead ?? 0) * 1.5 + (s.finance.ledgers[s.finance.ledgers.length - 1]?.officePay ?? 0);
@@ -165,6 +176,7 @@ function trust(s: GameState, stats: BotStats) {
     applyAction(s, { type: 'approve', id: p.id });
     stats.approved++;
   }
+  answerOffensives(s, { seed: 0, trusting: true }, stats);
 }
 
 /** Puts the kimchi people like most on the shelf, by what we believe or what we actually measured. */
@@ -226,6 +238,33 @@ function learnNext(s: GameState, stats: BotStats) {
   }
 }
 
+/** A rival's offensive: in court while there are points to spare, else money where the market is worth
+ *  it, else let it be. The trusting one pays whenever it can. */
+function answerOffensives(s: GameState, o: BotOptions, stats: BotStats) {
+  for (const x of liveOffensives(s)) {
+    if (x.counter) continue;
+    const order: CounterKind[] = o.trusting ? ['defend'] : [];
+    if (!o.trusting && s.rp >= patentCost(s) + 20) order.push('patent');
+    if (!o.trusting && spendable(s) > defendCost(s, x) * 3) order.push('defend');
+    order.push('ignore');
+    for (const how of order)
+      if (applyAction(s, { type: 'counter', id: x.id, how })) {
+        stats.counters[how]++;
+        break;
+      }
+  }
+}
+
+/** The rest of a region through one distributor, where we already sell and the plants can take more. */
+function signRegions(s: GameState, stats: BotStats) {
+  const regions = new Set(s.countries.flatMap((c, k) => (k !== s.startCountry && c.mode !== 'none' && c.last.revenue > 0.05 ? [MARKETS[k].region] : [])));
+  for (const g of regions) {
+    if (regionDealCountries(s, g).length < 3 || regionDealBlock(s, g) || regionDealCost(s, g) * 3 > spendable(s)) continue;
+    if (applyAction(s, { type: 'regionDeal', region: g })) stats.regionDeals++;
+    return;
+  }
+}
+
 /** A spy wherever one can go, deep when the odds are decent and the fine would not hurt. */
 function spy(s: GameState, stats: BotStats) {
   if (!s.done.spy) return;
@@ -268,6 +307,9 @@ function think(s: GameState, o: BotOptions, stats: BotStats) {
   if (!blind) {
     learnNext(s, stats);
     spy(s, stats);
+    answerOffensives(s, o, stats);
+    if (s.rpAuto !== 'deep') applyAction(s, { type: 'rpAuto', mode: 'deep' });
+    if (!tight) signRegions(s, stats);
   }
 
   // Research the biggest markets by money, nearest level the budget allows.
@@ -362,12 +404,13 @@ export interface BotResult {
   years: string[];
 }
 
-const emptyStats = (): BotStats => ({ maxDesk: 0, rounds: 0, listedDay: -1, agms: 0, earnings: 0, raids: 0, strikes: 0, incidents: 0, approved: 0, rejected: 0, hires: 0, skills: 0, spies: 0, caught: 0, cards: 0 });
+const emptyStats = (): BotStats => ({ maxDesk: 0, rounds: 0, listedDay: -1, agms: 0, earnings: 0, raids: 0, strikes: 0, incidents: 0, approved: 0, rejected: 0, hires: 0, skills: 0, spies: 0, caught: 0, cards: 0, counters: { defend: 0, patent: 0, strike: 0, ignore: 0 }, regionDeals: 0 });
 
 function run(o: BotOptions, maxDays: number, onYear?: (s: GameState) => void, onDay?: (s: GameState) => void): { s: GameState; stats: BotStats } {
   const s = newGame({ name: '봇', startCountry: countryIndex.get(o.start ?? 'KOR')!, seed: o.seed, difficulty: o.difficulty, origin: o.origin, scenario: o.scenario, custom: o.custom });
   const every = o.thinkEvery ?? 5;
   const stats = emptyStats();
+  if (o.treasury) applyAction(s, { type: 'treasury', policy: o.treasury });
   while (s.status === 'playing' && s.day < maxDays) {
     stepDay(s);
     for (const ev of s.feed) {

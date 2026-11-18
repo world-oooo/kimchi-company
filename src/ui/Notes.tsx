@@ -10,12 +10,13 @@ import { useStore, type Note } from '../game/store';
 import { EVENTS } from '../sim/events';
 import { ROLES } from '../data/people';
 import { reportHeadline } from '../sim/ops';
+import { OFFENSE_NAME } from '../sim/offensive';
 import { shortageById } from '../sim/supply';
 import type { GameState, Shortage } from '../sim/types';
 import { Icon } from './Icon';
 import { momentLine, spyLine, type NoteLine } from './MomentModal';
 import { CAUSE_NAME, causeLine, FIX_NAME } from './Supply';
-import { eok, percent } from './util';
+import { eok, people, percent } from './util';
 
 /** Notes shown before "더 보기". */
 const VISIBLE = 4;
@@ -47,6 +48,20 @@ function lineOf(game: GameState, note: Note): NoteLine {
     return { title: `위임 처리 ${note.items.length}건${total > 0 ? ` · ${eok(total)}` : ''}`, sub: `${ROLES[last.role].name}: ${last.title}`, tone: 'info', icon: 'briefcase' };
   }
   if (note.kind === 'review') return { title: note.title, sub: note.lines[0] ?? '', tone: note.good ? 'good' : 'bad', icon: note.site === 'lab' ? 'lab' : 'factory' };
+  if (note.kind === 'offensive') {
+    const o = game.offensives?.find((x) => x.id === note.offensive);
+    if (!o) return { title: '경쟁사 공세', sub: '', tone: 'info', icon: 'pricewar' };
+    const name = `${game.rivals[o.rival]?.name ?? '경쟁사'} ${OFFENSE_NAME[o.kind]}`;
+    const where = COUNTRIES[o.country].name;
+    if (game.day >= o.end)
+      return { title: `공세 끝: ${name}`, sub: `${where} · 잃은 매출 약 ${eok(o.lost)}${(o.defected ?? 0) >= 1 ? ` · 손님 ${people(o.defected ?? 0)}명 이탈` : ''}${o.counter ? '' : ' · 대응하지 않았어요'}`, tone: o.lost < 1 ? 'good' : 'info', icon: 'pricewar' };
+    if (game.day < o.start) return { title: `공세 예고: ${name}`, sub: `${where} D-${o.start - game.day} · ${o.counter ? '대응을 마쳤어요' : '눌러서 대응을 고르세요'}`, tone: 'bad', icon: 'pricewar' };
+    return { title: `공세 중: ${name}`, sub: `${where} · ${o.counter ? `남은 위력 ${percent(o.power)} · ${o.end - game.day}일 남음` : '아직 대응하지 않았어요'}`, tone: 'bad', icon: 'pricewar' };
+  }
+  if (note.kind === 'treasury') {
+    const last = note.items[note.items.length - 1];
+    return { title: `재무팀 자동 운용 ${note.items.length}건`, sub: last.text, tone: 'info', icon: 'bank' };
+  }
   if (note.kind === 'report') {
     const names = note.countries.map((k) => COUNTRIES[k].name);
     if (names.length === 1) return { title: `정보원 보고서: ${names[0]}`, sub: reportHeadline(game, note.countries[0]), tone: 'info', icon: 'informant' };

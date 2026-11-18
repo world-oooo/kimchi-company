@@ -3,14 +3,85 @@ import type { CSSProperties } from 'react';
 import { BRANCHES, SKILLS } from '../../data/skills';
 import { COUNTRIES } from '../../data/world';
 import { useStore } from '../../game/store';
+import { DEEP, RP_TRADE } from '../../sim/constants';
+import { deepBlock, deepCost, deepEffect, deepLevel, deepNext, deepOpen, licenceValue, rpReserve } from '../../sim/deep';
 import { canBuild, siteCost } from '../../sim/ops';
-import { affordable, branchProgress, coinRate, coinsWaiting, labMonthly, labsMonthly, skillCost, skillOpen } from '../../sim/skills';
-import type { GameState, RpSource } from '../../sim/types';
+import { affordable, branchProgress, coinRate, coinsWaiting, labMonthly, labsMonthly, learntIn, skillCost, skillOpen } from '../../sim/skills';
+import type { GameState, RpAuto, RpSource } from '../../sim/types';
 import { Icon } from '../Icon';
 import { eok } from '../util';
 import { HeadOf, Kpi } from './parts';
 
 const SOURCE_NAME: Record<RpSource, string> = { coins: '동전', labs: '연구소', reports: '시장 보고서', spies: '산업 스파이', news: '호재', firsts: '첫 성과' };
+
+const pct1 = (v: number) => `${(v * 100).toFixed(1).replace(/\.0$/, '')}%`;
+/** What a branch's deep research does, for an amount of it. */
+const DEEP_WORD: Record<string, (v: number) => string> = {
+  kimchi: (v) => `모든 김치 취향 +${(v * 100).toFixed(1).replace(/\.0$/, '')}%p`,
+  tech: (v) => `원료비 -${pct1(v)}`,
+  hq: (v) => `본사·법인 운영비 -${pct1(v)}`,
+  rival: (v) => `경쟁사 성장 -${pct1(v)}`,
+  star: (v) => `광고 효과 +${pct1(v)}`,
+  local: (v) => `매장 도달 +${pct1(v)}`,
+};
+const AUTO_NAME: Record<RpAuto, string> = { keep: '모아 두기', deep: '심화 연구', cash: '기술 수출' };
+
+/** Where points go once the tree has little left to give: deep research, licences, publicity, and a standing order. */
+function DeepResearch({ game }: { game: GameState }) {
+  const s = useStore();
+  const auto = game.rpAuto ?? 'keep';
+  return (
+    <section className="box wide deep">
+      <h3>
+        심화 연구 <em className="h-note">스킬을 다 배운 뒤에도 연구 포인트를 쓸 곳이에요. 단계마다 조금씩 비싸지고 효과는 조금씩 줄어요</em>
+      </h3>
+      <ul className="deep-rows">
+        {BRANCHES.map((b) => {
+          const lv = deepLevel(game, b.id);
+          const open = deepOpen(game, b.id);
+          const block = deepBlock(game, b.id);
+          return (
+            <li key={b.id} className={open ? '' : 'locked'} style={{ '--b': b.color } as CSSProperties}>
+              <Icon name={b.icon} size="1.4em" />
+              <b>
+                {b.name} <small>{lv}단계</small>
+              </b>
+              <span>{lv ? DEEP_WORD[b.id](deepEffect(game, b.id)) : open ? '아직 연구하지 않았어요' : `이 갈래 스킬을 ${DEEP.opens}개 배우면 열려요 (${learntIn(game, b.id)}/${DEEP.opens})`}</span>
+              <button className="btn ghost small" disabled={!!block} title={block ?? undefined} onClick={() => s.dispatch({ type: 'deep', branch: b.id })}>
+                +1단계 {deepCost(game, b.id)}포인트 · {DEEP_WORD[b.id](deepNext(game, b.id))}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <h4>남는 포인트 바꾸기</h4>
+      <div className="short-fixes">
+        <button className="short-fix" disabled={game.rp < RP_TRADE.lot} onClick={() => s.dispatch({ type: 'convertRp', to: 'cash' })}>
+          <b>
+            기술 수출 {RP_TRADE.lot}포인트 → {eok(licenceValue(game))}
+          </b>
+          <small>쓰지 않는 레시피와 공정 기술을 해외 업체에 팔아요. 매출이 클수록 비싸게 팔려요</small>
+        </button>
+        <button className="short-fix" disabled={game.rp < RP_TRADE.lot} onClick={() => s.dispatch({ type: 'convertRp', to: 'brand' })}>
+          <b>연구 성과 발표 {RP_TRADE.lot}포인트 → 인지도</b>
+          <small>파는 모든 나라에서 인지도가 남은 몫의 {Math.round(RP_TRADE.brand * 100)}%만큼 올라요</small>
+        </button>
+      </div>
+      <div className="rp-auto">
+        <span>매달 말 남는 포인트</span>
+        <div className="seg" role="group" aria-label="남는 연구 포인트">
+          {(['keep', 'deep', 'cash'] as RpAuto[]).map((m) => (
+            <button key={m} className={auto === m ? 'on' : ''} aria-pressed={auto === m} onClick={() => s.dispatch({ type: 'rpAuto', mode: m })}>
+              {AUTO_NAME[m]}
+            </button>
+          ))}
+        </div>
+        <small className="dim">{auto === 'keep' ? '그대로 모아 둬요' : `${rpReserve(game)}포인트(지금 배울 수 있는 가장 비싼 스킬 몫)는 남기고 나머지를 ${auto === 'deep' ? '가장 싼 심화 연구에 넣어요' : '기술 수출로 팔아요'}`}</small>
+      </div>
+      <p className="dim">경쟁사 공세가 오면 경쟁사 동향에서 연구 포인트로 특허·법무 대응을 해 막을 수도 있어요.</p>
+    </section>
+  );
+}
 
 export function Rnd({ game }: { game: GameState }) {
   const s = useStore();
@@ -23,7 +94,7 @@ export function Rnd({ game }: { game: GameState }) {
     <>
       <HeadOf role="rnd" game={game} />
       <div className="kpis">
-        <Kpi label="연구 포인트" value={`${game.rp}`} note={ready.length ? `지금 배울 수 있는 스킬 ${ready.length}개` : '조금 더 모아야 해요'} icon="lab" />
+        <Kpi label="연구 포인트" value={`${game.rp}`} note={ready.length ? `지금 배울 수 있는 스킬 ${ready.length}개` : learnt === SKILLS.length ? '스킬을 다 배웠어요 · 심화 연구에 써요' : '조금 더 모아야 해요'} icon="lab" />
         <Kpi label="지도에 떠 있는 동전" value={`+${Math.floor(coinsWaiting(game))}`} note={`한 달에 약 ${(coinRate(game) * 30).toFixed(1)}개씩 떠요`} icon="coins" />
         <Kpi label="연구소" value={labsMonthly(game) > 0 ? `월 +${labsMonthly(game).toFixed(1)}` : '없음'} note={`${labs.length}곳`} icon="microscope" />
         <Kpi label="배운 스킬" value={`${learnt} / ${SKILLS.length}`} note={`지금까지 ${game.rpEarned} 포인트`} icon="medal" />
@@ -88,6 +159,7 @@ export function Rnd({ game }: { game: GameState }) {
             <p className="dim">아직 모은 포인트가 없어요. 지도의 동전부터 수확해 보세요.</p>
           )}
         </section>
+        <DeepResearch game={game} />
       </div>
     </>
   );

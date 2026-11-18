@@ -6,7 +6,8 @@ import { KIMCHIS } from '../data/kimchis';
 import { ROLES } from '../data/people';
 import { SKILLS } from '../data/skills';
 import { COUNTRIES } from '../data/world';
-import { CAMPAIGN_GAP, CAMPAIGNS, CHANNEL_IDS, CHANNELS, EQUITY, FINANCE, INFORMANT, PROPOSAL, RAW, STORE } from './constants';
+import { REGION_NAMES, type RegionId } from '../data/markets';
+import { CAMPAIGN_GAP, CAMPAIGNS, CHANNEL_IDS, CHANNELS, ENTRY, EQUITY, FINANCE, INFORMANT, PROPOSAL, RAW, STORE } from './constants';
 import { execOf, skillFor } from './effects';
 import { canKospi, ipoReady, listed } from './equity';
 import { bondTotal, borrow, borrowings, canBorrow, ebitda, facilityLoan, headroomAfter, monthlyBurn, plantFinancing, rateWith, trailing } from './finance';
@@ -28,6 +29,9 @@ import {
   lineupFee,
   managed,
   regionalHqCost,
+  regionDealBlock,
+  regionDealCost,
+  regionDealCountries,
   reportDays,
   setupCost,
   siteCost,
@@ -35,6 +39,7 @@ import {
 import { readyFactories, utilization } from './production';
 import { random, range } from './rng';
 import { canLearn, labMonthly, skillCost } from './skills';
+import { treasuryOn } from './treasury';
 import type { CampaignId, Exec, ExecRole, GameAction, GameState, Proposal, Site, Tier } from './types';
 
 const eok = (v: number) => (v >= 10000 ? `${(v / 10000).toFixed(1)}조` : `${v >= 100 ? grouped(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '')}억`);
@@ -98,6 +103,17 @@ function global(s: GameState, e: Exec): Proposal | null {
     if (!canEnter(s, k, mode) || setupCost(s, k, mode) > spare(s)) continue;
     const cost = setupCost(s, k, mode);
     return draft(s, e, `${COUNTRIES[k].name} ${mode === 'jv' ? '합작법인' : '판매법인'} 설립`, `수입상이 지난달 ${josa(eok(c.last.revenue), '을', '를')} 팔았어요. 직접 법인을 세우면 매장, 가격, 광고를 우리가 정하고 대형마트에도 들어갈 수 있어요.`, '매장, 가격, 광고를 직접 정해요. 매달 운영비와 현지 직원 급여가 나가요', cost, { type: 'enter', country: k, mode });
+  }
+  // One distributor for the rest of a region where we already sell: one contract instead of many, while
+  // the plants can take more.
+  const regions = short ? new Set<string>() : new Set(s.countries.flatMap((c, k) => (k !== s.startCountry && c.mode !== 'none' && c.last.revenue > 0 ? [MARKETS[k].region] : [])));
+  const deal = [...regions]
+    .map((g) => ({ g, ks: regionDealCountries(s, g) }))
+    .filter((x) => x.ks.length >= 3 && !regionDealBlock(s, x.g) && regionDealCost(s, x.g) <= spare(s))
+    .sort((a, b) => b.ks.reduce((n, k) => n + COUNTRIES[k].pop, 0) - a.ks.reduce((n, k) => n + COUNTRIES[k].pop, 0))[0];
+  if (deal) {
+    const name = REGION_NAMES[deal.g as RegionId];
+    return draft(s, e, `${name} ${deal.ks.length}개국 총판 계약`, `${name}에서 이미 팔고 있어요. 남은 ${deal.ks.length}개국을 총판 한 곳에 맡기면 하나씩 계약하는 것보다 수수료가 ${Math.round(ENTRY.regionDiscount * 100)}% 싸요.`, `${deal.ks.length}개국에 한 번에 수입상이 생겨요`, regionDealCost(s, deal.g), { type: 'regionDeal', region: deal.g });
   }
   // A report on the biggest market we know nothing about.
   if (s.informants.length < informantLimit(s)) {
@@ -281,8 +297,11 @@ function rnd(s: GameState, e: Exec): Proposal | null {
 }
 
 function finance(s: GameState, e: Exec): Proposal | null {
+  // With the treasury running the cash (treasury.ts), the loans, bonds, hedge and dividend are its job;
+  // the listing is still put to the chief executive.
+  const auto = treasuryOn(s);
   const r = reserve(s);
-  if (s.cash < r && canBorrow(s) > 5) {
+  if (!auto && s.cash < r && canBorrow(s) > 5) {
     const amount = Math.min(canBorrow(s), Math.max(10, Math.ceil((r * 2 - s.cash) / 10) * 10));
     return draft(s, e, `운영자금 ${eok(amount)} 차입`, `현금이 ${eok(s.cash)}까지 줄었어요. 거래처 대금과 급여가 밀리면 안 돼요.`, `빌린 뒤 금리 연 ${(rateWith(s, amount) * 100).toFixed(1)}%`, 0, { type: 'borrow', amount });
   }
@@ -291,6 +310,7 @@ function finance(s: GameState, e: Exec): Proposal | null {
     return draft(s, e, '코스닥 상장 추진', '상장 요건을 채웠어요. 공모로 큰돈이 들어오고 이름이 알려져요. 대신 분기마다 실적으로 평가받고 지분이 줄어요.', `거래소 심사 ${EQUITY.ipo.reviewDays}일`, EQUITY.ipo.prep, { type: 'ipo', big });
   }
   if (canKospi(s)) return draft(s, e, '코스피 이전 상장', '시가총액이 1조를 넘었어요. 코스피로 옮기면 기관 자금이 들어오고 주가 변동이 줄어요.', `${EQUITY.kospi.days}일 걸려요`, 5, { type: 'kospi' });
+  if (auto) return null;
   if (s.finance.debt > 30 && s.equity.credit <= FINANCE.bondGrade) {
     const amount = Math.round(s.finance.debt);
     return draft(s, e, `회사채 ${eok(amount)} 발행`, `신용등급이 좋아 은행보다 싸게 빌릴 수 있어요. 발행한 돈으로 은행 빚을 갚겠습니다.`, `${FINANCE.bondYears}년 만기, 은행 대출보다 낮은 금리`, 0, { type: 'bond', amount });

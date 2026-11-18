@@ -9,7 +9,8 @@ import { consumption, MARKETS, openMarket, refreshAll, rivalStrength, shelfPrice
 import { makeSite } from './ops';
 import { pushNews } from './news';
 import { chance, pick, random } from './rng';
-import { pushDoc } from './desk';
+import { deepEffect } from './effects';
+import { planOffensive } from './offensive';
 import type { GameState, RaceState, Rival } from './types';
 import { grouped, josa } from '../data/korean';
 import { scenarioOf } from './scenarios';
@@ -179,8 +180,9 @@ export function stepRivals(s: GameState) {
   if (s.day >= RACE.settle) race.bias = Math.max(-RACE.biasMax, Math.min(RACE.biasMax, race.bias * RACE.leak + RACE.integral * raceGap(s, board)));
   const push = racePush(s, board);
   race.push = push;
-  // How hard they are to live with: the difficulty, a patent that slows everyone, and analysts who see them coming.
-  const pace = (s.custom?.pace ?? DIFFICULTY[s.difficulty].rival) * scenarioOf(s).rival * (s.done.patent ? 0.85 : 1) * push;
+  // How hard they are to live with: the difficulty, a patent that slows everyone, deep research in the
+  // rivals branch, and analysts who see them coming.
+  const pace = (s.custom?.pace ?? DIFFICULTY[s.difficulty].rival) * scenarioOf(s).rival * (s.done.patent ? 0.85 : 1) * (1 - deepEffect(s, 'rival')) * push;
   const chase = RIVAL.chase * (s.done.watch ? 0.75 : 1);
   for (const r of s.rivals) {
     if (r.acquired) continue;
@@ -202,24 +204,19 @@ export function stepRivals(s: GameState) {
     r.value = r.revenue * multiple * (0.92 + random(s) * 0.16) * (s.equity.index / Math.max(0.5, s.equity.indexAvg));
   }
 
+  // An offensive against one of our markets, announced ahead (offensive.ts): more likely while we lead.
+  planOffensive(s, push);
+
   // Now and then one of them makes a move that makes the news: more often while we lead.
   if (!chance(s, RACE.move * Math.max(RACE.moveLow, Math.min(RACE.moveHigh, push)))) return;
   const live = s.rivals.filter((r) => !r.acquired);
   if (!live.length) return;
   const r = pick(s, live);
   const roll = random(s);
-  if (roll < 0.35) {
+  if (roll < 0.45) {
     r.presence[r.focus] = Math.min(RIVAL.cap, r.presence[r.focus] + 0.03);
     pushNews(s, `${r.name}, ${REGION_NAMES[r.focus as keyof typeof REGION_NAMES]} 시장에 새 김치 출시`, 1);
-  } else if (roll < 0.6) {
-    // A price war where we are strong in its own region.
-    const targets = s.countries.map((c, k) => ({ c, k })).filter((x) => MARKETS[x.k].region === r.focus && x.c.mode !== 'none' && x.c.i + x.c.d > 20000);
-    if (!targets.length || s.desk.some((d) => d.kind === 'pricewar')) return;
-    const t = targets.reduce((a, b) => (b.c.i + b.c.d > a.c.i + a.c.d ? b : a));
-    s.mods.push({ country: t.k, mul: priceWarMul(s), until: s.day + RIVAL.priceWarDays });
-    pushNews(s, `${r.name}, ${COUNTRIES[t.k].name}에서 김치값 대폭 인하`, 2, t.k);
-    pushDoc(s, 'pricewar', { country: t.k, rival: r.id });
-  } else if (roll < 0.8) {
+  } else if (roll < 0.72) {
     const g = pick(s, REGIONS);
     r.presence[g] = Math.min(RIVAL.cap, r.presence[g] + 0.05);
     pushNews(s, `${r.name}, ${REGION_NAMES[g as keyof typeof REGION_NAMES]} 현지 김치 공장 인수`, 1);

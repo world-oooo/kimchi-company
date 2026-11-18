@@ -1,5 +1,6 @@
 // The kimchi sales board: us and the rivals, best seller first, and what the rivals are doing about it.
 import { josa } from '../../data/korean';
+import { OFFENSE } from '../../sim/constants';
 import { raceBoard, type RaceRow } from '../../sim/rivals';
 import type { GameState } from '../../sim/types';
 import { eok, percent } from '../util';
@@ -57,6 +58,7 @@ export function RaceBoard({ game }: { game: GameState }) {
       </ol>
       <p className="dim race-mood">
         {rivalsMood(game, head.rank)} 매출은 최근 석 달을 1년으로 환산했어요.
+        {game.race?.rank === 1 && ` 1위 김치라서 유통사가 매대를 먼저 내줘요: 매장 도달 +${Math.round((OFFENSE.leader - 1) * 100)}%.`}
       </p>
     </section>
   );

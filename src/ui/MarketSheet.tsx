@@ -6,13 +6,13 @@ import { useStore } from '../game/store';
 import { engine } from '../render/engine';
 import { AD, CHANNEL_FIT, CHANNEL_IDS, CHANNELS, DIFFICULTY, ENTRY, INFORMANT, PRICE, SITES } from '../sim/constants';
 import { channelReach, freshness, hasFactory, hasProduct, importerMargin, mainChannel, MARKETS, nearestFactory, netPrice, priceFit, regionName, shareOf, shelfPrice, tasteScore, tradeRate, unitCost } from '../sim/market';
-import { acquireCost, believedPref, branchMonthly, buildDays, canAcquire, canBuild, canChannel, canEnter, canExpand, canRegionalHq, canSendInformant, channelFee, expandCost, expandStep, informantIn, knowsMarket, lineupFee, MODE_NAME, MODE_RANK, regionalHqCost, reportDays, reportHeadline, setupCost, siteCost } from '../sim/ops';
+import { acquireCost, believedPref, branchMonthly, buildDays, canAcquire, canBuild, canChannel, canEnter, canExpand, canRegionalHq, canSendInformant, channelFee, expandCost, expandStep, informantIn, knowsMarket, lineupFee, lineupSwap, MODE_NAME, MODE_RANK, regionalHqCost, reportDays, reportHeadline, setupCost, siteCost } from '../sim/ops';
 import { salesPay, salesStaff } from '../sim/people';
 import { labMonthly } from '../sim/skills';
 import { FEATURE, isOpen } from '../sim/unlock';
 import { openShortages } from '../sim/supply';
 import { plantPayback } from '../sim/reviews';
-import type { EntryMode, GameState, ResearchLevel, Tier } from '../sim/types';
+import type { EntryMode, GameState, KimchiId, ResearchLevel, Tier } from '../sim/types';
 import { Icon } from './Icon';
 import { SupplyBox } from './Supply';
 import { asset, eok, people, percent } from './util';
@@ -213,6 +213,22 @@ function channelHint(game: GameState, k: number): string {
   return `이 나라 김치는 주로 ${names}에서 팔려요. 그런 매장은 주 유통이 아닌 매장보다 ${Math.round((CHANNEL_FIT.main / CHANNEL_FIT.other - 1) * 100)}% 더 멀리 닿아요.`;
 }
 
+/** One press puts what this market likes on the shelf and takes the rest off, as the report says. */
+function FitLineup({ k, game }: { k: number; game: GameState }) {
+  const s = useStore();
+  const swap = lineupSwap(game, k);
+  if (!swap || !(swap.on.length || swap.off.length)) return null;
+  const names = (ids: KimchiId[]) => ids.map((id) => KIMCHI[id].name).join('·');
+  const short = swap.cost > game.cash;
+  const what = [swap.on.length ? `${names(swap.on)} 올리기` : '', swap.off.length ? `${names(swap.off)} 내리기` : '', swap.cost > 0 ? `진열비 ${eok(swap.cost)}` : '', short ? '돈이 모자라요' : ''].filter(Boolean).join(' · ');
+  return (
+    <button className="short-fix ms-fit" disabled={short} onClick={() => s.dispatch({ type: 'fitLineup', country: k })}>
+      <b>{swap.liked ? '좋아하는 김치로 한번에 바꾸기' : '가장 맞는 김치로 한번에 바꾸기'}</b>
+      <small>{what}</small>
+    </button>
+  );
+}
+
 function Selling({ k, game }: { k: number; game: GameState }) {
   const s = useStore();
   const c = game.countries[k];
@@ -245,6 +261,7 @@ function Selling({ k, game }: { k: number; game: GameState }) {
           );
         })}
       </div>
+      <FitLineup k={k} game={game} />
       {managed ? (
         <>
           <h4>가격대</h4>

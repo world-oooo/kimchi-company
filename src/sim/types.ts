@@ -844,6 +844,7 @@ export type GameAction =
   | { type: 'exit'; country: number }
   | { type: 'channel'; country: number; channel: ChannelId }
   | { type: 'lineup'; country: number; kimchi: KimchiId }
+  | { type: 'fitLineup'; country: number }
   | { type: 'tier'; country: number; tier: Tier }
   | { type: 'ad'; country: number; amount: number }
   | { type: 'campaign'; id: CampaignId }

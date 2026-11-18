@@ -6,7 +6,7 @@ import { stepEarnings } from './earnings';
 import { stepEvents } from './events';
 import { buyback, defend, founderWorth, holdAgm, listed, moveToKospi, rights, setPayout, startIpo, stepBoard, stepDeadlines, stepFunding, stepListing, stepRaid, stepStock } from './equity';
 import { borrow, closeMonth, issueBond, repay, settle, stepSolvency, trailing } from './finance';
-import { acquire, build, enter, exitMarket, expand, hireTeam, recallInformant, runCampaign, sendInformant, setAd, setRegionalHq, setTier, stepCosts, stepInformants, stepSites, stepSpill, stepWorld, toggleChannel, toggleLineup } from './ops';
+import { acquire, build, enter, exitMarket, expand, fitLineup, hireTeam, recallInformant, runCampaign, sendInformant, setAd, setRegionalHq, setTier, stepCosts, stepInformants, stepSites, stepSpill, stepWorld, toggleChannel, toggleLineup } from './ops';
 import { fire, grantOptions, hire, scout, setWage, stepPayroll, stepPeople } from './people';
 import { closeOpsMonth, setContract, setOutput, setTarget, stepAging, stepPlantCosts, stepProduction, stepQuality, stepRaw, stepSales, stepTransits } from './production';
 import { sign, stepProposals, turnDown } from './proposals';
@@ -134,6 +134,8 @@ function act(s: GameState, a: GameAction): boolean {
       return toggleChannel(s, a.country, a.channel);
     case 'lineup':
       return toggleLineup(s, a.country, a.kimchi);
+    case 'fitLineup':
+      return fitLineup(s, a.country);
     case 'tier':
       return setTier(s, a.country, a.tier);
     case 'ad':

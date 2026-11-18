@@ -5,7 +5,7 @@ import { useStore } from '../game/store';
 import { engine } from '../render/engine';
 import { CHANNELS, INFORMANT } from '../sim/constants';
 import { cageOf, hasProduct, marketRisk, MARKETS, regionName, shelfPrice } from '../sim/market';
-import { believedPref, canEnter, MODE_NAME, reportHeadline, setupCost, tasteWord } from '../sim/ops';
+import { believedPref, canEnter, lineupSwap, MODE_NAME, reportHeadline, setupCost, tasteWord } from '../sim/ops';
 import { shortOfKimchi } from '../sim/proposals';
 import type { GameState } from '../sim/types';
 import { Cutout } from './Icon';
@@ -32,6 +32,7 @@ function Verdict({ k, game, rows }: { k: number; game: GameState; rows: { p: (ty
   const worth = develop && develop.v > (best?.v ?? 0) + 0.1 ? develop : null;
   const go = !best ? '' : best.v >= 0.6 ? '수입상으로 바로 시작해 볼 만해요' : best.v >= 0.45 ? '조금 팔아 보며 지켜볼 만해요' : '가진 김치로는 팔기 어려워요';
   const shops = MARKETS[k].main.map((id) => CHANNELS[id].name).join(', ');
+  const swap = c.mode === 'none' ? null : lineupSwap(game, k);
   return (
     <div className="report-verdict">
       <b>판단</b>
@@ -39,6 +40,15 @@ function Verdict({ k, game, rows }: { k: number; game: GameState; rows: { p: (ty
         {best && (
           <li className={best.v >= 0.45 ? 'good' : 'bad'}>
             가진 김치 중 {best.p.name}({Math.round(best.v * 100)}점)이 가장 맞아요. {c.mode === 'none' ? go : c.lineup.includes(best.p.id) ? '지금 매대에 있어요' : '매대에 올리면 좋아요'}
+            {swap && (swap.on.length > 0 || swap.off.length > 0) && (
+              <>
+                {' '}
+                <button className="ms-link" disabled={swap.cost > game.cash} onClick={() => s.dispatch({ type: 'fitLineup', country: k })}>
+                  {swap.liked ? '좋아하는 김치로 한번에 바꾸기' : '가장 맞는 김치로 한번에 바꾸기'}
+                  {swap.cost > 0 && ` (진열비 ${eok(swap.cost)})`}
+                </button>
+              </>
+            )}
           </li>
         )}
         {worth && (

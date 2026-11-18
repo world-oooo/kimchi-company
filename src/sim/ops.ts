@@ -350,6 +350,40 @@ export function toggleLineup(s: GameState, k: number, id: KimchiId): boolean {
   return true;
 }
 
+/** 좋아해요 and up, as the report words it (tasteWord). */
+const LIKED = 0.5;
+
+/** The shelf this market wants, as head office believes it: every kimchi we make that it likes, best
+ *  first, or the one that fits best when it likes none of them. Null while we know nothing of its taste. */
+export function likedLineup(s: GameState, k: number): { ids: KimchiId[]; liked: boolean } | null {
+  if (!knowsMarket(s, k)) return null;
+  const owned = KIMCHIS.map((p, i) => ({ id: p.id, v: believedPref(s, k, i) ?? 0 }))
+    .filter((x) => hasProduct(s, x.id))
+    .sort((a, b) => b.v - a.v);
+  const liked = owned.filter((x) => x.v >= LIKED);
+  return { ids: (liked.length ? liked : owned.slice(0, 1)).map((x) => x.id), liked: liked.length > 0 };
+}
+
+/** What putting that shelf up changes: the kimchi to put on, the ones to take off, and the listing fees. */
+export function lineupSwap(s: GameState, k: number) {
+  const want = likedLineup(s, k);
+  if (!want) return null;
+  const line = s.countries[k].lineup;
+  const on = want.ids.filter((id) => !line.includes(id));
+  return { want: want.ids, liked: want.liked, on, off: line.filter((id) => !want.ids.includes(id)), cost: on.length * lineupFee(s, k) };
+}
+
+/** "좋아하는 김치로 한번에": the shelf becomes the kimchi this market likes, in one go. */
+export function fitLineup(s: GameState, k: number): boolean {
+  const c = s.countries[k];
+  const swap = lineupSwap(s, k);
+  if (c.mode === 'none' || !swap || !(swap.on.length || swap.off.length) || swap.cost > s.cash) return false;
+  if (swap.cost > 0) pay(s, 'trade', swap.cost);
+  c.lineup = [...c.lineup.filter((id) => swap.want.includes(id)), ...swap.on];
+  refreshMarket(s, k);
+  return true;
+}
+
 export function setTier(s: GameState, k: number, tier: Tier): boolean {
   if (!managed(s, k) || ![0, 1, 2].includes(tier)) return false;
   s.countries[k].tier = tier;
@@ -410,6 +444,21 @@ export function expand(s: GameState, k: number): boolean {
   site.value += cost;
   pushNews(s, `${s.name}, ${COUNTRIES[k].name} 공장 증설 착수`, 0, k);
   return true;
+}
+
+/** "한번에 증설": every plant that can take a new line now, busiest first, as many as the cash covers. */
+export function expandPlan(s: GameState): number[] {
+  if (s.status !== 'playing') return [];
+  let left = s.cash;
+  const plan: number[] = [];
+  const plants = s.sites.filter((x) => x.kind === 'factory' && x.readyOn <= s.day && !x.adding).sort((a, b) => b.flow / b.cap - a.flow / a.cap);
+  for (const site of plants) {
+    const cost = expandCost(s, site.country);
+    if (cost > left) continue;
+    plan.push(site.country);
+    left -= cost;
+  }
+  return plan;
 }
 
 export function stepSites(s: GameState) {

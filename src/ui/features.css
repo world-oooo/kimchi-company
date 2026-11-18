@@ -658,3 +658,25 @@
 .su-body > :last-child {
   margin-bottom: auto;
 }
+
+/* ------------------------------------------------------------------ at once: a line in every plant, the shelf a market likes */
+.bulk-expand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--u) * 0.35) calc(var(--u) * 0.8);
+  margin: 0 0 calc(var(--u) * 0.5);
+}
+.bulk-expand p {
+  flex: 1 1 16em;
+  margin: 0;
+}
+.ms-fit {
+  width: 100%;
+  margin-top: 6px;
+}
+.ms-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+  text-decoration: none;
+}

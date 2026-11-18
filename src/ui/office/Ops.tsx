@@ -6,7 +6,7 @@ import { useStore } from '../../game/store';
 import { RAW, STORE } from '../../sim/constants';
 import { nearestFactory } from '../../sim/market';
 import { materialIndex, seasonal, stockDays, stockKg, storeLife, utilization } from '../../sim/production';
-import { canBuild, canExpand, expandCost, expandStep, siteCost } from '../../sim/ops';
+import { canBuild, canExpand, expandCost, expandDays, expandPlan, expandStep, siteCost } from '../../sim/ops';
 import { openShortages } from '../../sim/supply';
 import type { GameState, Site } from '../../sim/types';
 import { Icon } from '../Icon';
@@ -144,6 +144,36 @@ function CabbageYear({ game }: { game: GameState }) {
   );
 }
 
+/** 한번에 증설: a new line in every plant that can take one, busiest first, as far as the cash goes. */
+function BulkExpand({ game }: { game: GameState }) {
+  const s = useStore();
+  const free = game.sites.filter((x) => x.kind === 'factory' && x.readyOn <= game.day && !x.adding).length;
+  const plan = expandPlan(game);
+  const cost = plan.reduce((a, k) => a + expandCost(game, k), 0);
+  const tons = plan.reduce((a, k) => a + expandStep(game, k), 0);
+  const days = plan.length ? Math.max(...plan.map((k) => expandDays(game, k))) : 0;
+  const names = plan.map((k) => COUNTRIES[k].name);
+  return (
+    <div className="bulk-expand">
+      <button
+        className="short-fix"
+        disabled={!plan.length}
+        title={names.join(', ')}
+        onClick={() => {
+          if (s.dispatch({ type: 'expandAll', countries: plan })) s.toast(`공장 ${plan.length}곳 증설 착수. ${days}일 뒤 하루 +${tons}톤`, 'good');
+        }}
+      >
+        <b>{plan.length ? `공장 ${plan.length}곳 한번에 증설` : '한번에 증설'}</b>
+        <small>{plan.length ? `하루 +${tons}t · ${eok(cost)} · ${days}일` : free ? '돈이 모자라요' : '모든 공장이 증설 중이거나 공사 중이에요'}</small>
+      </button>
+      <p className="dim">
+        {plan.length ? `${names.slice(0, 3).join(', ')}${plan.length > 3 ? ` 외 ${plan.length - 3}곳` : ''}에 라인을 한꺼번에 놓아요. ` : ''}
+        가동률이 높은 공장부터 가진 돈만큼 골라요.{free > plan.length && plan.length > 0 && ` 돈이 모자라 ${free - plan.length}곳은 빼요.`}
+      </p>
+    </div>
+  );
+}
+
 export function Ops({ game }: { game: GameState }) {
   const s = useStore();
   const factories = game.sites.filter((x) => x.kind === 'factory');
@@ -177,6 +207,7 @@ export function Ops({ game }: { game: GameState }) {
       <Shortages game={game} />
       <section className="box full">
         <h3>공장 {factories.length}곳</h3>
+        {factories.length > 1 && <BulkExpand game={game} />}
         <table className="tbl big">
           <thead>
             <tr>
